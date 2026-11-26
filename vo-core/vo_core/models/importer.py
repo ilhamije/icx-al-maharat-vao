@@ -72,6 +72,8 @@ class VoImporter(models.AbstractModel):
         return recs
 
     def _same_version(self, rec, row):
+        if row.get("force"):  # the worker resends a record whose references were not resolvable the first time
+            return False
         return bool(rec) and _second(rec.x_source_write_date) == _second(row["source_write_date"])
 
     def _meta_values(self, row, batch_id):

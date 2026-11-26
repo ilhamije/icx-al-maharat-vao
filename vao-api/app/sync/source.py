@@ -10,6 +10,7 @@ import httpx
 
 # The only Odoo methods the client may call. Anything else raises before a request is made.
 READ_ONLY_METHODS = frozenset({"search_read", "search_count", "fields_get"})
+_ID_CHUNK = 200  # ids per request when reading by id list
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,14 @@ class Source(Protocol):
         """(id, write_date) pairs ordered by id, for the nightly deletion and drift pass."""
         ...
 
+    def read_ids(self, model: str, fields: list[str], ids: list[int]) -> list[dict[str, Any]]:
+        """The records with these ids (ids that no longer exist are simply absent), ordered by id."""
+        ...
+
+    def read_children(self, model: str, parent_field: str, parent_ids: list[int], fields: list[str]) -> list[dict[str, Any]]:
+        """Every record of `model` whose many2one `parent_field` is one of `parent_ids` (a move's complete line set)."""
+        ...
+
 
 class FakeSource:
     """In-memory source for tests. `data[model]` is a list of dicts with at least id and write_date."""
@@ -87,6 +96,24 @@ class FakeSource:
         self.calls.append(("versions", model, after_id, limit))
         rows = sorted((r for r in self.data.get(model, []) if r["id"] > after_id), key=lambda r: r["id"])
         return [(r["id"], r["write_date"]) for r in rows[:limit]]
+
+    def read_ids(self, model, fields, ids):
+        self.calls.append(("read_ids", model, tuple(ids)))
+        wanted = set(fields) | {"id", "write_date"}
+        rows = sorted((r for r in self.data.get(model, []) if r["id"] in set(ids)), key=lambda r: r["id"])
+        return [{k: v for k, v in r.items() if k in wanted} for r in rows]
+
+    def read_children(self, model, parent_field, parent_ids, fields):
+        self.calls.append(("read_children", model, parent_field, tuple(parent_ids)))
+        wanted = set(fields) | {"id", "write_date", parent_field}
+        parents = set(parent_ids)
+
+        def pid(v):
+            return v[0] if isinstance(v, (list, tuple)) else v
+
+        rows = sorted((r for r in self.data.get(model, []) if pid(r.get(parent_field)) in parents),
+                      key=lambda r: r["id"])
+        return [{k: v for k, v in r.items() if k in wanted} for r in rows]
 
 
 class Json2Source:
@@ -165,3 +192,26 @@ class Json2Source:
              "context": _ALL},
         )
         return [(r["id"], r["write_date"]) for r in rows]
+
+    def read_ids(self, model, fields, ids):
+        out: list[dict[str, Any]] = []
+        for i in range(0, len(ids), _ID_CHUNK):
+            out += self._call(
+                model,
+                "search_read",
+                {"domain": [["id", "in", ids[i : i + _ID_CHUNK]]], "fields": sorted(set(fields) | {"id", "write_date"}),
+                 "order": "id asc", "context": _ALL},
+            )
+        return out
+
+    def read_children(self, model, parent_field, parent_ids, fields):
+        out: list[dict[str, Any]] = []
+        for i in range(0, len(parent_ids), _ID_CHUNK):
+            out += self._call(
+                model,
+                "search_read",
+                {"domain": [[parent_field, "in", parent_ids[i : i + _ID_CHUNK]]],
+                 "fields": sorted(set(fields) | {"id", "write_date", parent_field}), "order": "id asc",
+                 "context": _ALL},
+            )
+        return out

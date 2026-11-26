@@ -1,0 +1,354 @@
+"""The sync runner (design sections 3, 6, 7): cursors, overlap, keyset paging, errors, one run at a time.
+
+One pass per model in load order. A page is read from the source, mapped, written to the mirror, and only then are the
+id map and the cursor committed in our own Postgres: a crash anywhere re-reads at most one page, and writing is
+idempotent (the mirror skips a record whose source write date it already has).
+"""
+
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field, replace
+from datetime import timedelta
+from typing import Any
+
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+
+from app.models import AppSetting, IdMapRow, SyncCursor, SyncError, SyncRun, utcnow
+from app.sync.mapper import SYSTEM_KEYS, DictIdMap, Mapped, Unresolved, map_move, map_record, ref_id
+from app.sync.source import Cursor, Source, SourceError, after_key, parse_dt
+from app.sync.specs import ORDERED, SPECS, ModelSpec
+from app.sync.writer import Writer, WriterRejected, WriterUnavailable
+
+log = logging.getLogger("vao.sync")
+
+OVERLAP = timedelta(minutes=2)
+PAGE_SIZE = 500
+LOCK_KEY = 7_204_001  # arbitrary, one per deployment
+LIGHT_MODELS = frozenset({"res.partner", "account.move", "account.move.line", "account.partial.reconcile"})
+RECONCILE_MODEL = "account.partial.reconcile"
+SETTING_KEY = "sync"  # app_settings value {"enabled": false} stops the worker without a deploy
+
+
+@dataclass
+class RunResult:
+    status: str  # ok | partial | failed | already_running | disabled
+    run_id: int | None = None
+    counts: dict[str, dict[str, int]] = field(default_factory=dict)
+    open_errors: int = 0
+
+
+_local_locks: set[int] = set()  # fallback for databases without advisory locks (the SQLite tests)
+
+
+@asynccontextmanager
+async def advisory_lock(engine: AsyncEngine):
+    """Yields True if this process holds the lock. Postgres session lock on its own connection (a pooled session
+    connection would hand the lock to whoever gets that connection next)."""
+    if engine.dialect.name != "postgresql":
+        got = LOCK_KEY not in _local_locks
+        if got:
+            _local_locks.add(LOCK_KEY)
+        try:
+            yield got
+        finally:
+            if got:
+                _local_locks.discard(LOCK_KEY)
+        return
+    async with engine.connect() as conn:
+        got = bool((await conn.execute(text("select pg_try_advisory_lock(:k)"), {"k": LOCK_KEY})).scalar())
+        try:
+            yield got
+        finally:
+            if got:
+                await conn.execute(text("select pg_advisory_unlock(:k)"), {"k": LOCK_KEY})
+            await conn.rollback()
+
+
+def _shift(write_date: str, delta: timedelta) -> str:
+    return (parse_dt(write_date) - delta).strftime("%Y-%m-%d %H:%M:%S.%f")
+
+
+def _extra_names(known: list[str], spec: ModelSpec) -> list[str]:
+    """Custom fields (x_...) the spec does not list: kept in x_source_extra instead of being lost. Only custom names:
+    reading every field of a model would also read heavy computed ones."""
+    have = set(spec.read_fields()) | set(spec.fields) | SYSTEM_KEYS
+    return sorted(n for n in known if n.startswith("x_") and n not in have)
+
+
+class _Ctx:
+    def __init__(self, sm: async_sessionmaker[AsyncSession], source: Source, writer: Writer, run_id: int,
+                 ids: DictIdMap, page_size: int):
+        self.sm, self.source, self.writer, self.run_id, self.ids, self.page_size = sm, source, writer, run_id, ids, page_size
+        self.counts: dict[str, dict[str, int]] = {}
+        self.extras: dict[str, list[str]] = {}
+        self.stored: list[dict] = []  # values to reapply after the reconciliations of this run were imported
+        self.sent_moves: set[int] = set()
+
+    def count(self, model: str, key: str, n: int = 1):
+        c = self.counts.setdefault(model, {"created": 0, "updated": 0, "skipped": 0, "errors": 0})
+        c[key] += n
+
+
+# ---------------------------------------------------------------------------------------------- state helpers
+async def _enabled(sm) -> bool:
+    async with sm() as s:
+        row = await s.get(AppSetting, SETTING_KEY)
+        return not (row and row.value.get("enabled") is False)
+
+
+async def _load_ids(sm) -> DictIdMap:
+    # Whole map in memory: fine for phase 1; page it per model if the table passes a few million rows.
+    async with sm() as s:
+        rows = (await s.execute(select(IdMapRow).where(IdMapRow.deleted_at.is_(None)))).scalars().all()
+    return DictIdMap({(r.model, r.source_id): r.local_id for r in rows})
+
+
+async def _record_error(ctx: _Ctx, model: str, source_id: int, reason: str):
+    ctx.count(model, "errors")
+    async with ctx.sm() as s:
+        row = (await s.execute(select(SyncError).where(
+            SyncError.model == model, SyncError.source_id == source_id, SyncError.resolved_at.is_(None)))).scalar_one_or_none()
+        if row:
+            row.reason, row.run_id, row.at = reason[:500], ctx.run_id, utcnow()
+        else:
+            s.add(SyncError(run_id=ctx.run_id, model=model, source_id=source_id, reason=reason[:500]))
+        await s.commit()
+
+
+async def _resolve_errors(s: AsyncSession, model: str, source_ids: list[int]):
+    if not source_ids:
+        return
+    rows = (await s.execute(select(SyncError).where(
+        SyncError.model == model, SyncError.source_id.in_(source_ids), SyncError.resolved_at.is_(None)))).scalars().all()
+    for r in rows:
+        r.resolved_at = utcnow()
+
+
+async def _open_error_ids(sm, model: str) -> list[int]:
+    async with sm() as s:
+        return list((await s.execute(select(SyncError.source_id).where(
+            SyncError.model == model, SyncError.resolved_at.is_(None)).order_by(SyncError.source_id))).scalars())
+
+
+async def _get_cursor(sm, model: str) -> Cursor | None:
+    async with sm() as s:
+        c = await s.get(SyncCursor, model)
+    return Cursor(c.write_date, c.last_id) if c and c.write_date else None
+
+
+# ---------------------------------------------------------------------------------------------- writing a batch
+async def _write(ctx: _Ctx, call, rows: list[dict], model: str) -> list[tuple[dict, dict]]:
+    """Writes rows; a refused batch is retried row by row so one bad record does not block the others.
+    Returns [(row, result)] for the rows that went in; refused rows become errors."""
+    if not rows:
+        return []
+    try:
+        res = await asyncio.to_thread(call, rows)
+        return list(zip(rows, res, strict=True))
+    except WriterRejected as exc:
+        if len(rows) == 1:
+            await _record_error(ctx, model, rows[0]["source_id"], f"mirror refused: {exc}")
+            return []
+    out: list[tuple[dict, dict]] = []
+    for row in rows:
+        out += await _write(ctx, call, [row], model)
+    return out
+
+
+async def _write_batch(ctx: _Ctx, spec: ModelSpec, recs: list[dict], *, force: bool = False,
+                       final: bool = False) -> list[dict]:
+    """Map, write and record one batch of source records. Returns the records still waiting for an optional reference
+    (never when `final`: then an unresolved reference is an error)."""
+    if not recs:
+        return []
+    line_spec = next((s for s in SPECS.values() if s.parent == spec.model), None) if spec.importer == "moves" else None
+    lines_by_parent: dict[int, list[dict]] = {}
+    if line_spec:
+        extra_l = _extra_names_for(ctx, line_spec)
+        for ln in await asyncio.to_thread(
+            ctx.source.read_children, line_spec.model, line_spec.parent_field, [r["id"] for r in recs],
+            sorted({*line_spec.read_fields(), *extra_l}),
+        ):
+            lines_by_parent.setdefault(ref_id(ln[line_spec.parent_field]), []).append(ln)
+    use = replace(spec, optional_refs=frozenset()) if final else spec
+    use_line = replace(line_spec, optional_refs=frozenset()) if (line_spec and final) else line_spec
+    rows: list[dict] = []
+    waiting: list[dict] = []
+    for rec in recs:
+        try:
+            if line_spec:
+                m: Mapped = map_move(use, use_line, rec, lines_by_parent.get(rec["id"], []), ctx.ids,
+                                     _extra_names_for(ctx, spec), _extra_names_for(ctx, line_spec))
+            else:
+                m = map_record(use, rec, ctx.ids, _extra_names_for(ctx, spec))
+        except Unresolved as exc:
+            await _record_error(ctx, spec.model, rec["id"], str(exc))
+            continue
+        if m.pending:
+            waiting.append(rec)
+        if force:
+            m.row["force"] = True
+            for ln in m.row.get("lines", []):
+                ln["force"] = True
+        rows.append(m.row)
+
+    if spec.importer == "moves":
+        results = await _write(ctx, lambda r: ctx.writer.import_moves(r, ctx.run_id), rows, spec.model)
+    else:
+        results = await _write(ctx, lambda r: ctx.writer.import_records(spec.model, r, ctx.run_id), rows, spec.model)
+
+    async with ctx.sm() as s:
+        for row, res in results:
+            ctx.count(spec.model, res["action"])
+            ctx.ids.set(spec.model, res["source_id"], res["local_id"])
+            await s.merge(IdMapRow(model=spec.model, source_id=res["source_id"], local_id=res["local_id"],
+                                   deleted_at=None))
+            for lr in res.get("lines", []):
+                ctx.ids.set("account.move.line", lr["source_id"], lr["local_id"])
+                await s.merge(IdMapRow(model="account.move.line", source_id=lr["source_id"], local_id=lr["local_id"],
+                                       deleted_at=None))
+            if spec.importer == "moves":
+                ctx.sent_moves.add(res["source_id"])
+                if row.get("stored"):
+                    ctx.stored.append({"model": "account.move", "source_id": row["source_id"], "stored": row["stored"]})
+                for ln in row.get("lines", []):
+                    if ln.get("stored"):
+                        ctx.stored.append({"model": "account.move.line", "source_id": ln["source_id"],
+                                           "stored": ln["stored"]})
+        # an error is resolved only when the record is written and has nothing left waiting
+        waiting_ids = {r["id"] for r in waiting}
+        await _resolve_errors(s, spec.model, [res["source_id"] for _, res in results if res["source_id"] not in waiting_ids])
+        await s.commit()
+    return waiting
+
+
+def _extra_names_for(ctx: _Ctx, spec: ModelSpec) -> list[str]:
+    if spec.model not in ctx.extras:
+        known = ctx.source.fields_get(spec.model)
+        ctx.extras[spec.model] = _extra_names(known, spec)
+    return ctx.extras[spec.model]
+
+
+def _fields_for(ctx: _Ctx, spec: ModelSpec) -> list[str]:
+    return sorted({*spec.read_fields(), *_extra_names_for(ctx, spec)})
+
+
+# ---------------------------------------------------------------------------------------------- one model
+async def _retry_open_errors(ctx: _Ctx, spec: ModelSpec):
+    """A record that failed before (a reference was missing, the mirror refused it) is read again by id, because the
+    overlap window would not reach it. Records that are gone from the source stop being errors."""
+    if spec.parent:
+        return  # a line's errors are recorded against its move
+    ids = await _open_error_ids(ctx.sm, spec.model)
+    if not ids:
+        return
+    recs = await asyncio.to_thread(ctx.source.read_ids, spec.model, _fields_for(ctx, spec), ids)
+    found = {r["id"] for r in recs}
+    async with ctx.sm() as s:
+        await _resolve_errors(s, spec.model, [i for i in ids if i not in found])  # deleted in the source
+        await s.commit()
+    await _write_batch(ctx, spec, recs, force=True, final=True)
+
+
+async def _pass_model(ctx: _Ctx, spec: ModelSpec):
+    await _retry_open_errors(ctx, spec)
+    cur = await _get_cursor(ctx.sm, spec.model)
+    after = Cursor(_shift(cur.write_date, OVERLAP), 0) if cur else None
+    fields = _fields_for(ctx, spec)
+    waiting: list[dict] = []
+    while True:
+        if not await _enabled(ctx.sm):
+            raise _Stopped()
+        recs = await asyncio.to_thread(ctx.source.page, spec.model, fields, after, ctx.page_size)
+        if not recs:
+            break
+        if spec.parent:
+            await _lines_changed(ctx, spec, recs)
+        else:
+            waiting += await _write_batch(ctx, spec, recs)
+        last = Cursor(recs[-1]["write_date"], recs[-1]["id"])
+        async with ctx.sm() as s:
+            row = await s.get(SyncCursor, spec.model)
+            if row is None:
+                s.add(SyncCursor(model=spec.model, write_date=last.write_date, last_id=last.id, run_id=ctx.run_id))
+            elif not row.write_date or after_key(last) > after_key(Cursor(row.write_date, row.last_id)):
+                row.write_date, row.last_id, row.run_id, row.updated_at = last.write_date, last.id, ctx.run_id, utcnow()
+            await s.commit()
+        after = last
+        if len(recs) < ctx.page_size:
+            break
+    if waiting:  # optional references (a partner's parent) that were not there yet: now the model is complete
+        await _write_batch(ctx, spec, waiting, force=True, final=True)
+
+
+async def _lines_changed(ctx: _Ctx, line_spec: ModelSpec, recs: list[dict]):
+    """Lines travel inside their move. A changed line makes the worker resend its whole move (unless this run already did)."""
+    move_spec = SPECS[line_spec.parent]
+    parents = sorted({ref_id(r.get(line_spec.parent_field)) for r in recs} - {None} - ctx.sent_moves)
+    if not parents:
+        return
+    moves = await asyncio.to_thread(ctx.source.read_ids, move_spec.model, _fields_for(ctx, move_spec), parents)
+    await _write_batch(ctx, move_spec, moves)
+
+
+class _Stopped(Exception):
+    pass
+
+
+# ---------------------------------------------------------------------------------------------- the run
+async def run_sync(
+    sm: async_sessionmaker[AsyncSession],
+    source: Source,
+    writer: Writer,
+    *,
+    kind: str = "light",
+    triggered_by=None,
+    page_size: int = PAGE_SIZE,
+) -> RunResult:
+    """kind: light (the models that change all day) | full | bootstrap (all models). One run at a time."""
+    engine = sm.kw["bind"]
+    async with advisory_lock(engine) as got:
+        if not got:
+            return RunResult("already_running")
+        if not await _enabled(sm):
+            return RunResult("disabled")
+        async with sm() as s:
+            run = SyncRun(kind=kind, triggered_by=triggered_by)
+            s.add(run)
+            await s.commit()
+            run_id = run.id
+        ctx = _Ctx(sm, source, writer, run_id, await _load_ids(sm), page_size)
+        status, failure = "ok", None
+        try:
+            for spec in ORDERED:
+                if kind == "light" and spec.model not in LIGHT_MODELS:
+                    continue
+                await _pass_model(ctx, spec)
+                if spec.model == RECONCILE_MODEL:
+                    await _restore(ctx)
+        except _Stopped:
+            status, failure = "failed", "stopped by the kill switch"
+        except (SourceError, WriterUnavailable) as exc:
+            status, failure = "failed", str(exc)
+        except Exception as exc:  # noqa: BLE001 - a bug must end the run visibly, not leave it "running"
+            log.exception("sync run %s crashed", run_id)
+            status, failure = "failed", f"{type(exc).__name__}: {exc}"[:300]
+        async with sm() as s:
+            open_errors = len((await s.execute(select(SyncError.id).where(SyncError.resolved_at.is_(None)))).all())
+            row = await s.get(SyncRun, run_id)
+            if status == "ok" and open_errors:
+                status = "partial"
+            counts: dict[str, Any] = dict(ctx.counts)
+            if failure:
+                counts["_failure"] = failure
+            row.status, row.finished_at, row.counts = status, utcnow(), counts
+            await s.commit()
+        return RunResult(status, run_id, ctx.counts, open_errors)
+
+
+async def _restore(ctx: _Ctx):
+    """Importing reconciliations makes Odoo recompute residuals: put the source's stored values back (design section 12)."""
+    for i in range(0, len(ctx.stored), 500):
+        await asyncio.to_thread(ctx.writer.restore_stored, ctx.stored[i : i + 500])

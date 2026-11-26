@@ -186,6 +186,18 @@ class TestImporter(TransactionCase):
         self.assertEqual(res[0]["action"], "updated")
         self.assertEqual(self.env["res.partner"].browse(res[0]["local_id"]).name, "Acme Ltd")
 
+    def test_force_rewrites_a_record_with_the_same_version(self):
+        row = {"source_id": 57, "source_write_date": WD1, "values": {"name": "Child"}}
+        res = self.imp.import_records("res.partner", [row], 1)
+        local = res[0]["local_id"]
+        parent = self.imp.import_records("res.partner", [{"source_id": 58, "source_write_date": WD1,
+                                                          "values": {"name": "Parent"}}], 1)[0]["local_id"]
+        # same version, with the reference that was missing the first time: skipped without force, written with it
+        patched = dict(row, values={"name": "Child", "parent_id": parent})
+        self.assertEqual(self.imp.import_records("res.partner", [patched], 2)[0]["action"], "skipped")
+        self.assertEqual(self.imp.import_records("res.partner", [dict(patched, force=True)], 3)[0]["action"], "updated")
+        self.assertEqual(self.env["res.partner"].browse(local).parent_id.id, parent)
+
     def test_soft_delete_keeps_the_record_and_a_comeback_clears_the_flag(self):
         row = {"source_id": 56, "source_write_date": WD1, "values": {"name": "Gone"}}
         local = self.imp.import_records("res.partner", [row], 1)[0]["local_id"]

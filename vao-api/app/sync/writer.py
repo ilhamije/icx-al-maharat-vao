@@ -1,0 +1,132 @@
+"""Writing the mirror. The mirror is our own Odoo Community with the vo_core module; only this module talks to it."""
+
+import time
+from collections.abc import Callable
+from typing import Any, Protocol
+
+import httpx
+
+
+class WriterRejected(Exception):
+    """The mirror refused these rows (a bad record). The runner retries them one by one and records an error."""
+
+
+class WriterUnavailable(Exception):
+    """The mirror could not be reached or failed: the run stops, nothing is recorded against a record."""
+
+
+class Writer(Protocol):
+    def import_records(self, model: str, rows: list[dict], batch_id: int) -> list[dict]: ...
+    def import_moves(self, rows: list[dict], batch_id: int) -> list[dict]: ...
+    def restore_stored(self, items: list[dict]) -> int: ...
+
+
+class FakeWriter:
+    """In-memory mirror for tests. Mimics vo_core: same source_write_date (to the second) is a skip unless `force`."""
+
+    def __init__(self):
+        self.records: dict[tuple[str, int], dict] = {}
+        self.local_ids: dict[tuple[str, int], int] = {}
+        self.calls: list[tuple] = []
+        self.restored: list[dict] = []
+        self.reject: set[tuple[str, int]] = set()  # (model, source_id) the mirror refuses
+        self.fail_after: int | None = None  # raise WriterUnavailable once this many write calls were made
+        self._next = 100
+
+    def _local(self, model, source_id):
+        key = (model, source_id)
+        if key not in self.local_ids:
+            self._next += 1
+            self.local_ids[key] = self._next
+        return self.local_ids[key]
+
+    def _guard(self):
+        writes = sum(1 for c in self.calls if c[0] in ("import_records", "import_moves"))
+        if self.fail_after is not None and writes >= self.fail_after:
+            raise WriterUnavailable("mirror down")
+
+    def _one(self, model, row):
+        if (model, row["source_id"]) in self.reject:
+            raise WriterRejected(f"{model} {row['source_id']} refused")
+        key = (model, row["source_id"])
+        old = self.records.get(key)
+        same = old and old["source_write_date"][:19] == row["source_write_date"][:19] and not row.get("force")
+        action = "skipped" if same else ("updated" if old else "created")
+        if action != "skipped":
+            self.records[key] = row
+        return {"source_id": row["source_id"], "local_id": self._local(model, row["source_id"]), "action": action}
+
+    def import_records(self, model, rows, batch_id):
+        self._guard()
+        self.calls.append(("import_records", model, [r["source_id"] for r in rows], batch_id))
+        if any((model, r["source_id"]) in self.reject for r in rows):
+            raise WriterRejected("batch refused")
+        return [self._one(model, r) for r in rows]
+
+    def import_moves(self, rows, batch_id):
+        self._guard()
+        self.calls.append(("import_moves", [r["source_id"] for r in rows], batch_id))
+        if any(("account.move", r["source_id"]) in self.reject for r in rows):
+            raise WriterRejected("batch refused")
+        out = []
+        for r in rows:
+            res = self._one("account.move", r)
+            res["lines"] = [
+                {"source_id": l["source_id"], "local_id": self._local("account.move.line", l["source_id"])}
+                for l in r.get("lines", [])
+            ]
+            for l in r.get("lines", []):
+                self.records[("account.move.line", l["source_id"])] = l
+            out.append(res)
+        return out
+
+    def restore_stored(self, items):
+        self.calls.append(("restore_stored", len(items)))
+        self.restored += items
+        return len(items)
+
+
+class Json2Writer:
+    """vo_core methods over Odoo JSON-2 (POST {base}/json/2/vo.importer/{method}). UNPROVEN against a running mirror:
+    the call shape is from Odoo's documentation. A 4xx answer is taken as 'the mirror refused these rows'
+    (Odoo's UserError), anything else that is not 200 as 'unavailable'."""
+
+    def __init__(self, base_url: str, database: str, api_key: str, *, client: httpx.Client | None = None,
+                 retries: int = 3, sleep: Callable[[float], None] = time.sleep, timeout: float = 300.0):
+        self.base_url = base_url.rstrip("/")
+        self.database = database
+        self._api_key = api_key
+        self.retries = retries
+        self._sleep = sleep
+        self._client = client or httpx.Client(timeout=timeout)
+
+    def _call(self, method: str, payload: dict[str, Any]) -> Any:
+        url = f"{self.base_url}/json/2/vo.importer/{method}"
+        headers = {"Authorization": f"bearer {self._api_key}", "X-Odoo-Database": self.database,
+                   "Content-Type": "application/json"}
+        delay = 1.0
+        for attempt in range(self.retries + 1):
+            try:
+                resp = self._client.post(url, json=payload, headers=headers)
+            except httpx.TransportError as exc:
+                if attempt == self.retries:
+                    raise WriterUnavailable(f"{method}: {type(exc).__name__}") from None
+            else:
+                if resp.status_code == 200:
+                    return resp.json()
+                if 400 <= resp.status_code < 500 and resp.status_code != 429:
+                    raise WriterRejected(f"{method}: HTTP {resp.status_code}")  # body not echoed: it holds records
+                if attempt == self.retries:
+                    raise WriterUnavailable(f"{method}: HTTP {resp.status_code}")
+            self._sleep(delay)
+            delay = min(delay * 2, 30.0)
+        raise WriterUnavailable("unreachable")
+
+    def import_records(self, model, rows, batch_id):
+        return self._call("import_records", {"model": model, "rows": rows, "batch_id": batch_id})
+
+    def import_moves(self, rows, batch_id):
+        return self._call("import_moves", {"rows": rows, "batch_id": batch_id})
+
+    def restore_stored(self, items):
+        return int(self._call("restore_stored", {"items": items}))
