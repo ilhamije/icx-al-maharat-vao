@@ -1,0 +1,85 @@
+# Production stack for one server: Postgres, migrations, API, web app, Caddy (HTTPS).
+# Only Caddy publishes ports (80, 443). Postgres, the API and the app are reachable only
+# inside the compose network.
+#
+# Paths assume the server layout from RUNBOOK.md:
+#   /opt/vao is a clone of the product repo: /opt/vao/vao-api  /opt/vao/vao-app  /opt/vao/deploy (this folder)
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: vao
+      POSTGRES_DB: vao
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vao -d vao"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    logging: *logging
+
+  migrate:
+    build: ../vao-api
+    image: vao-api:local
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    environment: &api-env
+      VAO_DATABASE_URL: postgresql+asyncpg://vao:${POSTGRES_PASSWORD}@postgres:5432/vao
+      VAO_JWT_SECRET: ${VAO_JWT_SECRET:?set VAO_JWT_SECRET in .env}
+      VAO_COOKIE_SECURE: ${VAO_COOKIE_SECURE:-true}
+      VAO_CORS_ORIGINS: ${VAO_APP_URL:?set VAO_APP_URL in .env}
+    depends_on:
+      postgres: { condition: service_healthy }
+    logging: *logging
+
+  api:
+    image: vao-api:local
+    restart: unless-stopped
+    environment: *api-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    mem_limit: 768m
+    logging: *logging
+
+  app:
+    build:
+      context: ../vao-app
+      args:
+        NEXT_PUBLIC_API_URL: ${VAO_API_URL:?set VAO_API_URL in .env}
+        NEXT_PUBLIC_CLIENT_NAME_EN: ${VAO_CLIENT_NAME_EN:-}
+        NEXT_PUBLIC_CLIENT_NAME_AR: ${VAO_CLIENT_NAME_AR:-}
+    image: vao-app:local
+    restart: unless-stopped
+    mem_limit: 512m
+    logging: *logging
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "${VAO_HTTP_PORT:-80}:80"
+      - "${VAO_HTTPS_PORT:-443}:443"
+    environment:
+      VAO_APP_HOST: ${VAO_APP_HOST:?set VAO_APP_HOST in .env}
+      VAO_API_HOST: ${VAO_API_HOST:?set VAO_API_HOST in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+      - app
+    logging: *logging
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

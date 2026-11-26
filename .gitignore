@@ -1,0 +1,6 @@
+# Secrets and per-deployment state never go in the product repo.
+.env
+.env.*
+!.env.example
+DEPLOYED
+.DS_Store

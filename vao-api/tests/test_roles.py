@@ -1,0 +1,171 @@
+import pytest
+
+from app.models import User
+from app.permissions import ROLE_CAPABILITIES, Capability, Role
+from tests.conftest import PASSWORD, bearer
+
+C = Capability
+
+
+@pytest.mark.parametrize(
+    "role,cap,allowed",
+    [
+        # straight from the table in plan v2.1
+        (Role.MANAGEMENT, C.VIEW_DASHBOARDS, True),
+        (Role.MANAGEMENT, C.VIEW_FINDINGS, True),
+        (Role.MANAGEMENT, C.DECIDE_FINDINGS, False),
+        (Role.MANAGEMENT, C.DRAFT_ENTRIES, True),
+        (Role.MANAGEMENT, C.APPROVE_PROPOSALS, False),
+        (Role.MANAGEMENT, C.CHANGE_RULES, False),
+        (Role.MANAGEMENT, C.READ_AUDIT_LOG, False),
+        (Role.MANAGEMENT, C.READ_AUDIT_SUMMARY, True),
+        (Role.MANAGEMENT, C.MANAGE_USERS, False),
+        (Role.REVIEWER, C.DECIDE_FINDINGS, True),
+        (Role.REVIEWER, C.APPROVE_PROPOSALS, True),
+        (Role.REVIEWER, C.CHANGE_RULES, True),
+        (Role.REVIEWER, C.DRAFT_ENTRIES, True),
+        (Role.REVIEWER, C.READ_AUDIT_LOG, True),
+        (Role.REVIEWER, C.MANAGE_USERS, False),
+        (Role.AUDITOR, C.VIEW_DASHBOARDS, True),
+        (Role.AUDITOR, C.VIEW_FINDINGS, True),
+        (Role.AUDITOR, C.READ_AUDIT_LOG, True),
+        (Role.AUDITOR, C.DECIDE_FINDINGS, False),
+        (Role.AUDITOR, C.DRAFT_ENTRIES, False),
+        (Role.AUDITOR, C.APPROVE_PROPOSALS, False),
+        (Role.AUDITOR, C.CHANGE_RULES, False),
+        (Role.AUDITOR, C.MANAGE_USERS, False),
+        (Role.ICX_ADMIN, C.MANAGE_USERS, True),
+        (Role.ICX_ADMIN, C.CHANGE_RULES, True),
+        (Role.ICX_ADMIN, C.READ_AUDIT_LOG, True),
+        (Role.ICX_ADMIN, C.VIEW_DASHBOARDS, False),  # "limited": needs support access (not built)
+        (Role.ICX_ADMIN, C.VIEW_FINDINGS, False),
+        (Role.ICX_ADMIN, C.APPROVE_PROPOSALS, False),
+    ],
+)
+def test_role_matrix(role, cap, allowed):
+    assert (cap in ROLE_CAPABILITIES[role]) is allowed
+
+
+def test_every_role_is_mapped():
+    assert set(ROLE_CAPABILITIES) == set(Role)
+
+
+@pytest.mark.parametrize("role", [Role.MANAGEMENT, Role.REVIEWER, Role.AUDITOR])
+async def test_non_admin_cannot_use_admin_endpoints(client, make_user, login, role):
+    await make_user(role)
+    r = await login(f"{role.value}@example.com")
+    assert (await client.get("/admin/users", headers=bearer(r))).status_code == 403
+    body = {
+        "email": "x@example.com",
+        "full_name": "X",
+        "password": PASSWORD,
+        "role": "icx_admin",
+    }
+    assert (await client.post("/admin/users", headers=bearer(r), json=body)).status_code == 403
+
+
+async def test_admin_endpoints_need_a_token(client):
+    assert (await client.get("/admin/users")).status_code == 401
+
+
+async def test_admin_creates_user_who_can_login(client, make_user, login):
+    await make_user(Role.ICX_ADMIN)
+    a = await login("icx_admin@example.com")
+    body = {
+        "email": "New.Person@Example.com",
+        "full_name": "New Person",
+        "password": "twelve chars plus",
+        "role": "management",
+        "language": "en",
+    }
+    r = await client.post("/admin/users", headers=bearer(a), json=body)
+    assert r.status_code == 201
+    assert r.json()["email"] == "new.person@example.com"
+    assert "password" not in r.text
+
+    dup = await client.post("/admin/users", headers=bearer(a), json=body)
+    assert dup.status_code == 409
+
+    n = await login("new.person@example.com", "twelve chars plus")
+    assert n.status_code == 200
+    me = await client.get("/me", headers=bearer(n))
+    assert me.json()["role"] == "management" and me.json()["language"] == "en"
+
+
+async def test_short_password_and_bad_role_rejected(client, make_user, login):
+    await make_user(Role.ICX_ADMIN)
+    a = await login("icx_admin@example.com")
+    base = {"email": "y@example.com", "full_name": "Y", "password": "short", "role": "auditor"}
+    assert (await client.post("/admin/users", headers=bearer(a), json=base)).status_code == 422
+    bad = {**base, "password": "long enough password", "role": "superuser"}
+    assert (await client.post("/admin/users", headers=bearer(a), json=bad)).status_code == 422
+
+
+async def test_role_change_applies_immediately_to_existing_token(client, make_user, login):
+    await make_user(Role.ICX_ADMIN)
+    target = await make_user(Role.ICX_ADMIN, email="second@example.com")
+    t = await login("second@example.com")
+    assert (await client.get("/admin/users", headers=bearer(t))).status_code == 200
+
+    a = await login("icx_admin@example.com")
+    r = await client.patch(
+        f"/admin/users/{target.id}", headers=bearer(a), json={"role": "auditor"}
+    )
+    assert r.status_code == 200
+    # same access token as before, but the database role now decides
+    assert (await client.get("/admin/users", headers=bearer(t))).status_code == 403
+
+
+async def test_deactivated_user_loses_access_at_once(client, make_user, login):
+    await make_user(Role.ICX_ADMIN)
+    target = await make_user(Role.AUDITOR)
+    t = await login("auditor@example.com")
+    saved = client.cookies.get("vao_refresh")
+    a = await login("icx_admin@example.com")
+
+    r = await client.patch(
+        f"/admin/users/{target.id}", headers=bearer(a), json={"is_active": False}
+    )
+    assert r.status_code == 200
+    assert (await client.get("/me", headers=bearer(t))).status_code == 401
+    client.cookies.clear()
+    client.cookies.set("vao_refresh", saved, path="/auth")
+    assert (await client.post("/auth/refresh")).status_code == 401
+
+
+async def test_admin_cannot_lock_themselves_out(client, make_user, login):
+    admin = await make_user(Role.ICX_ADMIN)
+    a = await login("icx_admin@example.com")
+    r1 = await client.patch(
+        f"/admin/users/{admin.id}", headers=bearer(a), json={"is_active": False}
+    )
+    r2 = await client.patch(f"/admin/users/{admin.id}", headers=bearer(a), json={"role": "auditor"})
+    assert r1.status_code == r2.status_code == 400
+
+
+async def test_admin_password_reset_clears_lock_and_sessions(
+    client, make_user, login, sessionmaker
+):
+    await make_user(Role.ICX_ADMIN)
+    target = await make_user(Role.AUDITOR)
+    for _ in range(5):
+        await login("auditor@example.com", "nope nope nope")
+    a = await login("icx_admin@example.com")
+    r = await client.patch(
+        f"/admin/users/{target.id}", headers=bearer(a), json={"new_password": "reset by admin ok"}
+    )
+    assert r.status_code == 200
+    assert (await login("auditor@example.com", "reset by admin ok")).status_code == 200
+    async with sessionmaker() as s:
+        assert (await s.get(User, target.id)).failed_logins == 0
+
+
+async def test_update_unknown_user_404(client, make_user, login):
+    await make_user(Role.ICX_ADMIN)
+    a = await login("icx_admin@example.com")
+    r = await client.patch(
+        "/admin/users/00000000-0000-0000-0000-000000000000",
+        headers=bearer(a),
+        json={"full_name": "Z"},
+    )
+    assert r.status_code == 404

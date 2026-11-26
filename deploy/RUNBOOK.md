@@ -1,0 +1,189 @@
+# Deploying the Virtual Accountant Office on DigitalOcean
+
+One server, Docker Compose, Caddy for HTTPS. Everything below is done by you: nothing here has been
+run against DigitalOcean, Cloudflare or GitHub. The stack itself was tested locally with Docker
+(build, migrations, login through Caddy, cookie between the two subdomains, backup).
+
+This runbook is generic: one deployment per client. The client's own values (domain, region, server IP,
+names, backup space) are written in that client's folder, in `client/deploy-notes.md`
+(template: `/Users/ilham/Runway/Work/vao/client-template`). Below, `<app-host>` and `<api-host>` are
+that client's two host names.
+
+Folder: `/Users/ilham/Runway/Work/vao/deploy`
+
+## 0. Decide first
+
+| Decision | Recommendation | Why |
+|---|---|---|
+| Domain | two subdomains of one parent domain, `<app-host>` and `<api-host>` | They share one site, which the refresh cookie (SameSite=Strict) needs. If the domain belongs to the client, keep the DNS access in your hands. |
+| Region | Frankfurt (FRA1) or Bangalore (BLR1). DigitalOcean has no Middle East region. | Not measured. Pick one, test the speed from the client's city, move if bad. |
+| Size | 2 vCPU / 4 GB RAM, regular droplet, Ubuntu 24.04 LTS | The Next.js build needs about 2 GB. Check current DigitalOcean prices yourself. |
+| Repo | one product repo (`vao`) holding vao-api, vao-app and deploy | One tag deploys all three together. Client-specific files are never in it. |
+| Off-site backups | a DigitalOcean Space (or any S3 storage) used through `rclone` | Lesson from the AWS suspension: a backup only on the server dies with the server. |
+
+## 1. Create the droplet (DigitalOcean control panel)
+
+1. Create droplet: Ubuntu 24.04, the size above, your region, **SSH key** login only (no root password).
+2. Turn on **Monitoring** and **Backups** (weekly snapshots) for the droplet. Snapshots are not a
+   replacement for step 9.
+3. Create a **Cloud Firewall** and attach it: inbound TCP 22 from your own IP only, TCP 80 and 443 from
+   anywhere, nothing else. Outbound: allow all.
+   Docker publishes ports around `ufw`, so the cloud firewall is the real barrier. The compose file
+   publishes only 80 and 443 (Caddy). Postgres, the API and the app are never published.
+
+## 2. Prepare the server (SSH in as root once)
+
+    adduser --disabled-password --gecos "" deploy
+    usermod -aG sudo deploy
+    mkdir -p /home/deploy/.ssh && cp ~/.ssh/authorized_keys /home/deploy/.ssh/ && \
+      chown -R deploy:deploy /home/deploy/.ssh
+    echo "deploy ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/deploy
+
+    # swap, so the build cannot run out of memory
+    fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+    echo "/swapfile none swap sw 0 0" >> /etc/fstab
+
+    apt-get update && apt-get -y upgrade
+    apt-get -y install unattended-upgrades git rclone
+    # Docker: follow https://docs.docker.com/engine/install/ubuntu/ (apt repository method)
+    usermod -aG docker deploy
+
+    # then forbid root and password SSH login
+    sed -i 's/^#\?PermitRootLogin.*/PermitRootLogin no/; s/^#\?PasswordAuthentication.*/PasswordAuthentication no/' \
+      /etc/ssh/sshd_config && systemctl reload ssh
+
+Log in as `deploy` from now on.
+
+## 3. Give the server read access to the private repo
+
+On the server, as `deploy`, create a key (a deploy key is read-only and limited to one repo):
+
+    ssh-keygen -t ed25519 -f ~/.ssh/vao -N "" -C "vao deploy"
+
+On GitHub: the repo > Settings > Deploy keys > Add deploy key, paste `~/.ssh/vao.pub`, leave
+"Allow write access" **off**. Then tell SSH to use it:
+
+    cat >> ~/.ssh/config <<'EOF'
+    Host gh-vao
+      HostName github.com
+      User git
+      IdentityFile ~/.ssh/vao
+      IdentitiesOnly yes
+    EOF
+    chmod 600 ~/.ssh/config
+
+Clone (replace `<owner>` with the GitHub owner of the product repo):
+
+    sudo mkdir -p /opt/vao && sudo chown deploy:deploy /opt/vao
+    git clone git@gh-vao:<owner>/vao.git /opt/vao
+
+## 4. DNS (Cloudflare)
+
+In the client's zone add two **A** records pointing to the droplet's IP: the `<app-host>` and `<api-host>` names.
+First check that no Cloudflare Worker route on that zone is a wildcard such as `*.example.com/*`;
+it would catch these hosts before they reach the droplet. Set them to **DNS only** (grey
+cloud) for the first deploy so Caddy can get its Let's Encrypt certificate. Afterwards you may turn the
+orange proxy on; if you do, set Cloudflare SSL/TLS mode to **Full (strict)**.
+
+## 5. Configure
+
+    cd /opt/vao/deploy
+    cp .env.example .env && chmod 600 .env
+    nano .env
+
+Fill in: two generated secrets (the command is in the file), the two host names, the two full URLs
+(`https://<app-host>` and `https://<api-host>`), the optional client name for the login page, and
+`VAO_COOKIE_SECURE=true`. Never commit `.env`. A copy of the finished values (without the secrets) goes in the
+client's `client/deploy-notes.md`.
+
+## 6. Release and deploy
+
+Deploys use git tags only. On your Mac, after your own commit and push:
+
+    git tag v0.1.0 && git push origin v0.1.0
+
+On the server:
+
+    cd /opt/vao/deploy
+    ./scripts/deploy.sh v0.1.0
+
+The script takes a backup, checks out the tag (the whole repo, so API and app move together), builds,
+starts (the migration runs first), waits for both services to report healthy and appends the tag to
+`DEPLOYED`. The first Next.js build takes a few minutes.
+
+Caddy fetches the certificates on the first request to each host name. If it fails, check that DNS is
+grey-cloud and that ports 80 and 443 are open: `docker compose logs --tail=50 caddy`.
+
+## 7. Create the first ICX admin
+
+    cd /opt/vao/deploy
+    docker compose run --rm api python -m app.cli create-user \
+      --email you@your-domain --name "Your Name" --role icx_admin
+
+It asks for the password on the terminal (12 characters minimum). Then open `https://<app-host>`,
+sign in, and create the other users in the Admin screen.
+
+## 8. Verify
+
+- `https://<api-host>/health` returns `{"status":"ok"}`.
+- Sign in, reload the page: you stay signed in. Switch Arabic/English.
+- From your Mac: `nc -z <droplet-ip> 5432` and `nc -z <droplet-ip> 8000` must both **fail**.
+- After a login, check the recorded IP is yours, not a 172.x address:
+  `docker compose exec -T postgres psql -U vao -d vao -c "select event, ip from audit_events order by id desc limit 3"`
+
+## 9. Backups (do this before real data goes in)
+
+Off-site target: create a DigitalOcean Space, make an access key, then on the server:
+
+    rclone config        # new remote, type s3, provider DigitalOcean Spaces, name it "vaospace"
+    echo 'VAO_BACKUP_REMOTE=vaospace:your-space-name/vao' >> /opt/vao/deploy/.env
+    sudo mkdir -p /var/backups/vao && sudo chown deploy:deploy /var/backups/vao
+    /opt/vao/deploy/scripts/backup.sh          # run once by hand, check it says "copied off-site"
+
+Nightly at 02:30 server time:
+
+    ( crontab -l 2>/dev/null; echo '30 2 * * * /opt/vao/deploy/scripts/backup.sh >> /var/log/vao-backup.log 2>&1' ) | crontab -
+    sudo touch /var/log/vao-backup.log && sudo chown deploy:deploy /var/log/vao-backup.log
+
+The script keeps 14 days on the server and copies every dump to the Space. Dumps are not encrypted by
+the script; enable server-side encryption on the Space or encrypt with `rclone crypt`.
+
+**Test a restore once** on a scratch machine or a scratch compose project:
+
+    gunzip -c vao-XXXX.sql.gz | docker compose exec -T postgres psql -U vao -d vao
+
+A backup you never restored is a hope, not a backup.
+
+## 10. Monitoring (minimum)
+
+- An uptime check on `https://<api-host>/health` (DigitalOcean Uptime, or any free monitor)
+  alerting your email.
+- DigitalOcean Monitoring alerts on disk above 80% and CPU above 90% for 10 minutes.
+- Logs: `docker compose logs --tail=100 api` (rotated: 10 MB x 3 per container).
+
+## 11. Rollback
+
+Look at `DEPLOYED` for the previous tag and run `./scripts/deploy.sh <old tag>`.
+Migrations only go forward. Keep each migration backward compatible with the previous release, or
+restore the pre-deploy backup that the script took (`/var/backups/vao`).
+
+## 12. Not covered yet
+
+- CI (tests on push) and building images in GitHub Actions: today the server builds from source.
+- Push notifications (the app has no service worker yet) and email sending (no mail provider chosen).
+- A staging server. Until there is one, test releases locally with the compose file and plain-http host
+  names (see the local test below).
+- Content-Security-Policy header (Next.js needs a nonce setup first).
+- Per-IP rate limit on login (only the per-account lockout exists).
+
+## Local test of this exact stack
+
+    cd /opt-or-local/deploy
+    # an env file outside the repo, with plain-http host names and spare ports:
+    #   VAO_APP_HOST=http://vao.localhost      VAO_API_HOST=http://api.vao.localhost
+    #   VAO_APP_URL=http://vao.localhost:8080  VAO_API_URL=http://api.vao.localhost:8080
+    #   VAO_COOKIE_SECURE=false  VAO_HTTP_PORT=8080  VAO_HTTPS_PORT=8443  (+ the two secrets)
+    # (the local stack uses the same compose file and the same images as a client deployment)
+    docker compose --env-file /path/to/local.env -p vaotest up -d --build
+    # open http://vao.localhost:8080
+    docker compose --env-file /path/to/local.env -p vaotest down -v
