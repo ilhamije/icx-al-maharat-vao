@@ -1,0 +1,263 @@
+"""The one door through which the sync worker writes synced records into the mirror.
+
+Rows arrive with every reference already translated to LOCAL ids (the worker owns the id map).
+Proven on a local Odoo 19 Community (see tests/test_importer.py and the notes in
+Al-Maharat-VAO/plans/sync-design.md):
+  * account.move + lines are created in draft with context flags that stop Odoo adding or recomputing lines,
+  * the original number and posted state are then set with SQL, because the normal posting path generates a
+    new sequence number and runs the posting checks,
+  * a move that changed in the source is put back to draft by SQL, updated, and re-finalised.
+Nothing here is reachable by an ordinary user: the worker's technical user is the only caller.
+"""
+
+import logging
+
+from odoo import api, fields, models
+from odoo.exceptions import UserError
+
+_logger = logging.getLogger(__name__)
+
+SYNC_CTX = {
+    "check_move_validity": False,  # the source is the truth: do not rebalance or reject
+    "skip_invoice_sync": True,  # do not regenerate tax / payment-term lines
+    "skip_account_move_synchronization": True,
+    "tracking_disable": True,
+    "mail_notrack": True,
+    "mail_create_nolog": True,
+    "mail_auto_subscribe_no_notify": True,
+}
+
+# Stored COMPUTED fields that are copied from the source instead of trusting Odoo's own recompute.
+# Why: in Odoo 19 amount_residual comes from tax_totals, which needs every product line's price_unit, quantity
+# and taxes; and creating a reconciliation makes Odoo recompute residuals. The source is the truth, so the
+# importer writes these values with SQL after every import and `restore_stored` can reapply them later.
+# Only names in these tuples ever reach the SQL (they are column names, never taken from a row).
+STORED_COLUMNS = {
+    "account.move": (
+        "amount_untaxed", "amount_tax", "amount_total", "amount_residual", "amount_untaxed_signed",
+        "amount_tax_signed", "amount_total_signed", "amount_residual_signed", "payment_state",
+    ),
+    "account.move.line": ("amount_residual", "amount_residual_currency", "reconciled"),
+}
+_TABLES = {"account.move": "account_move", "account.move.line": "account_move_line"}
+
+# Keys of a row that the importer handles itself; everything else in "values" is written as a field.
+_META = ("x_source_id", "x_source_write_date", "x_sync_batch_id", "x_source_extra", "x_source_deleted_at")
+
+
+def _second(value):
+    """Datetime or string to a datetime without microseconds (the mirror keeps second precision)."""
+    if not value:
+        return None
+    if isinstance(value, str):
+        # the source returns "2026-11-26 07:55:37.474108"; Odoo's own parser refuses the fraction
+        value = value.strip()[:19]
+    dt = fields.Datetime.to_datetime(value)
+    return dt.replace(microsecond=0) if dt else None
+
+
+class VoImporter(models.AbstractModel):
+    _name = "vo.importer"
+    _description = "Import records from the source into the mirror"
+
+    @api.model
+    def ping(self):
+        return "vo_core ok"
+
+    # ------------------------------------------------------------------ helpers
+    def _find(self, model, source_id):
+        recs = self.env[model].with_context(active_test=False).search([("x_source_id", "=", source_id)])
+        if len(recs) > 1:
+            raise UserError(f"{model}: source id {source_id} exists {len(recs)} times in the mirror")
+        return recs
+
+    def _same_version(self, rec, row):
+        return bool(rec) and _second(rec.x_source_write_date) == _second(row["source_write_date"])
+
+    def _meta_values(self, row, batch_id):
+        return {
+            "x_source_id": row["source_id"],
+            "x_source_write_date": _second(row["source_write_date"]),
+            "x_sync_batch_id": batch_id,
+            "x_source_extra": row.get("extra") or False,
+            "x_source_deleted_at": False,  # a record that comes back from the source is not deleted
+        }
+
+    @staticmethod
+    def _check_row(row):
+        for key in ("source_id", "source_write_date", "values"):
+            if key not in row:
+                raise UserError(f"Row without '{key}': {row!r}")
+        bad = [k for k in row["values"] if k in _META]
+        if bad:
+            raise UserError(f"Row values may not set {bad}")
+
+    # ------------------------------------------------------------------ simple models
+    @api.model
+    def import_records(self, model, rows, batch_id):
+        """Upsert plain records (partners, accounts, journals, taxes, reconciliations...).
+        Returns [{"source_id", "local_id", "action"}], action = created | updated | skipped."""
+        if model in ("account.move", "account.move.line"):
+            raise UserError("Moves go through import_moves")
+        out = []
+        Model = self.env[model].with_context(**SYNC_CTX)
+        for row in rows:
+            self._check_row(row)
+            rec = self._find(model, row["source_id"])
+            if self._same_version(rec, row):
+                out.append({"source_id": row["source_id"], "local_id": rec.id, "action": "skipped"})
+                continue
+            vals = dict(row["values"], **self._meta_values(row, batch_id))
+            if rec:
+                rec.with_context(**SYNC_CTX).write(vals)
+                action = "updated"
+            else:
+                rec = Model.create(vals)
+                action = "created"
+            out.append({"source_id": row["source_id"], "local_id": rec.id, "action": action})
+        return out
+
+    # ------------------------------------------------------------------ moves
+    @api.model
+    def import_moves(self, rows, batch_id):
+        """Upsert account.move with its complete set of lines.
+
+        row = {source_id, source_write_date, extra, values: {header fields},
+               name, state, sequence_prefix, sequence_number,
+               lines: [{source_id, source_write_date, extra, values: {line fields}}]}
+        The line list is the complete set: a line that is in the mirror but not in the row was removed in the source."""
+        out = []
+        for row in rows:
+            self._check_row(row)
+            if row.get("state") not in ("draft", "posted", "cancel"):
+                raise UserError(f"Move {row['source_id']}: unknown state {row.get('state')!r}")
+            for line in row.get("lines", []):
+                self._check_row(line)
+            move = self._find("account.move", row["source_id"])
+            if self._same_version(move, row):
+                out.append(
+                    {
+                        "source_id": row["source_id"],
+                        "local_id": move.id,
+                        "action": "skipped",
+                        "lines": [{"source_id": l.x_source_id, "local_id": l.id} for l in move.line_ids],
+                    }
+                )
+                continue
+            action = "updated" if move else "created"
+            if move:
+                self._unlock(move)
+                move = self._update_move(move, row, batch_id)
+            else:
+                move = self._create_move(row, batch_id)
+            self._finalise(move, row)
+            out.append(
+                {
+                    "source_id": row["source_id"],
+                    "local_id": move.id,
+                    "action": action,
+                    "lines": [{"source_id": l.x_source_id, "local_id": l.id} for l in move.line_ids],
+                }
+            )
+        return out
+
+    def _create_move(self, row, batch_id):
+        vals = dict(row["values"], **self._meta_values(row, batch_id))
+        vals["line_ids"] = [(0, 0, self._line_vals(l, batch_id)) for l in row.get("lines", [])]
+        return self.env["account.move"].with_context(**SYNC_CTX).create(vals)
+
+    def _line_vals(self, line, batch_id):
+        return dict(line["values"], **self._meta_values(line, batch_id))
+
+    def _update_move(self, move, row, batch_id):
+        ctx_move = move.with_context(**SYNC_CTX)
+        ctx_move.write(dict(row["values"], **self._meta_values(row, batch_id)))
+        existing = {l.x_source_id: l for l in move.line_ids}
+        wanted = {l["source_id"]: l for l in row.get("lines", [])}
+        commands = []
+        for sid, line in existing.items():
+            if sid not in wanted:
+                commands.append((2, line.id, 0))
+        for sid, line in wanted.items():
+            if sid in existing:
+                if not self._same_version(existing[sid], line):
+                    commands.append((1, existing[sid].id, self._line_vals(line, batch_id)))
+            else:
+                commands.append((0, 0, self._line_vals(line, batch_id)))
+        if commands:
+            ctx_move.write({"line_ids": commands})
+        return move
+
+    def _unlock(self, move):
+        """Back to draft with SQL so the ORM accepts the update (a posted entry is otherwise immutable)."""
+        if move.state != "draft":
+            self.env.flush_all()  # pending ORM writes must reach the database before our SQL, not after it
+            self.env.cr.execute("UPDATE account_move SET state='draft' WHERE id=%s", (move.id,))
+            self.env.cr.execute("UPDATE account_move_line SET parent_state='draft' WHERE move_id=%s", (move.id,))
+            move.invalidate_recordset(["state"])
+            move.line_ids.invalidate_recordset(["parent_state"])
+
+    def _finalise(self, move, row):
+        """Original state and number. SQL on purpose: action_post() would take a new sequence number."""
+        state = row["state"]
+        self.env.flush_all()  # pending ORM writes (computed parent_state...) first, or they overwrite the SQL below
+        self.env.cr.execute(
+            "UPDATE account_move SET state=%s, name=%s, sequence_prefix=%s, sequence_number=%s, "
+            "posted_before=%s WHERE id=%s",
+            (
+                state,
+                row.get("name") or "/",
+                row.get("sequence_prefix"),
+                row.get("sequence_number") or 0,
+                state == "posted" or bool(row.get("posted_before")),
+                move.id,
+            ),
+        )
+        self.env.cr.execute("UPDATE account_move_line SET parent_state=%s WHERE move_id=%s", (state, move.id))
+        self._write_stored("account.move", move.id, row.get("stored"))
+        by_source = {l.x_source_id: l.id for l in move.line_ids}
+        for line in row.get("lines", []):
+            self._write_stored("account.move.line", by_source.get(line["source_id"]), line.get("stored"))
+        self.env.invalidate_all()
+
+    def _write_stored(self, model, local_id, stored):
+        """Copy source-computed values straight into the columns (see STORED_COLUMNS)."""
+        if not stored or not local_id:
+            return
+        allowed = STORED_COLUMNS[model]
+        unknown = [k for k in stored if k not in allowed]
+        if unknown:
+            raise UserError(f"{model}: stored fields not allowed: {unknown}")
+        cols = list(stored)
+        self.env.cr.execute(
+            f"UPDATE {_TABLES[model]} SET " + ", ".join(f"{c}=%s" for c in cols) + " WHERE id=%s",
+            [stored[c] for c in cols] + [local_id],
+        )
+
+    @api.model
+    def restore_stored(self, items):
+        """Reapply source values after something made Odoo recompute them (for example a reconciliation import).
+        items = [{"model": "account.move" | "account.move.line", "source_id": int, "stored": {...}}].
+        Returns how many records were found."""
+        found = 0
+        self.env.flush_all()
+        for item in items:
+            if item["model"] not in STORED_COLUMNS:
+                raise UserError(f"restore_stored: model {item['model']!r} not allowed")
+            rec = self._find(item["model"], item["source_id"])
+            if rec:
+                self._write_stored(item["model"], rec.id, item["stored"])
+                found += 1
+        self.env.invalidate_all()
+        return found
+
+    # ------------------------------------------------------------------ deletions
+    @api.model
+    def mark_deleted(self, model, source_ids, when=None):
+        """Soft delete: the record stays (audit trail), it is only flagged. Returns how many were flagged."""
+        when = _second(when) or fields.Datetime.now()
+        recs = self.env[model].with_context(active_test=False).search(
+            [("x_source_id", "in", list(source_ids)), ("x_source_deleted_at", "=", False)]
+        )
+        recs.write({"x_source_deleted_at": when})
+        return len(recs)

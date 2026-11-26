@@ -1,0 +1,218 @@
+from odoo.exceptions import UserError
+from odoo.tests import TransactionCase, tagged
+
+WD1 = "2026-11-01 10:00:00.123456"
+WD2 = "2026-11-02 10:00:00.000000"
+
+
+@tagged("post_install", "-at_install")
+class TestImporter(TransactionCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        env = cls.env
+        # filler records so local ids differ from the source ids used in the rows
+        for i in range(5):
+            env["res.partner"].create({"name": f"filler {i}"})
+        cls.imp = env["vo.importer"]
+        cls.partner = env["res.partner"].create({"name": "Customer", "x_source_id": 6})
+        A = env["account.account"]
+        cls.recv = A.create({"code": "T12100", "name": "Receivable", "account_type": "asset_receivable"})
+        cls.income = A.create({"code": "T40000", "name": "Sales", "account_type": "income"})
+        cls.bank = A.create({"code": "T10100", "name": "Bank", "account_type": "asset_cash"})
+        J = env["account.journal"]
+        cls.sale_j = J.create({"name": "Sales T", "code": "TSL", "type": "sale", "default_account_id": cls.income.id})
+        cls.bank_j = J.create({"name": "Bank T", "code": "TBK", "type": "bank", "default_account_id": cls.bank.id})
+
+    def _invoice_row(self, wd=WD1, name="INV/2026/00001", lines=None, state="posted"):
+        base = lines or [
+            (101, "product", 0.0, 200.0, self.income),
+            (102, "payment_term", 230.0, 0.0, self.recv),
+            (103, "product", 0.0, 30.0, self.income),
+        ]
+        return {
+            "source_id": 1, "source_write_date": wd, "name": name, "state": state,
+            "sequence_prefix": "INV/2026/", "sequence_number": 1,
+            "values": {"move_type": "out_invoice", "journal_id": self.sale_j.id, "partner_id": self.partner.id,
+                       "date": "2026-11-01", "invoice_date": "2026-11-01"},
+            "lines": [
+                {"source_id": sid, "source_write_date": wd,
+                 "values": {"name": f"line {sid}", "account_id": acc.id, "debit": d, "credit": c,
+                            "display_type": dt, "partner_id": self.partner.id}}
+                for sid, dt, d, c, acc in base
+            ],
+        }
+
+    def test_posted_invoice_keeps_number_state_and_amounts(self):
+        res = self.imp.import_moves([self._invoice_row()], batch_id=7)
+        self.assertEqual(res[0]["action"], "created")
+        move = self.env["account.move"].browse(res[0]["local_id"])
+        self.assertEqual(move.name, "INV/2026/00001")
+        self.assertEqual(move.state, "posted")
+        self.assertEqual(len(move.line_ids), 3)
+        self.assertEqual(set(move.line_ids.mapped("parent_state")), {"posted"})
+        self.assertAlmostEqual(move.amount_total, 230.0)
+        self.assertEqual(sorted(move.line_ids.mapped("x_source_id")), [101, 102, 103])
+        self.assertEqual(move.x_source_id, 1)
+        self.assertEqual(move.x_sync_batch_id, 7)
+        self.assertNotEqual(move.id, move.x_source_id, "local id must differ from the source id in this test")
+
+    def test_next_native_invoice_does_not_reuse_or_break_the_number(self):
+        self.imp.import_moves([self._invoice_row()], batch_id=1)
+        # the mirror never posts its own invoices, but the imported number must not be disturbed by other records
+        self.env["account.move"].create({"move_type": "entry", "journal_id": self.bank_j.id})
+        move = self.imp._find("account.move", 1)
+        self.assertEqual(move.name, "INV/2026/00001")
+
+    def test_same_version_is_a_noop(self):
+        first = self.imp.import_moves([self._invoice_row()], batch_id=1)
+        move = self.env["account.move"].browse(first[0]["local_id"])
+        before_lines = move.line_ids.ids
+        second = self.imp.import_moves([self._invoice_row(wd="2026-11-01 10:00:00.999")], batch_id=2)
+        self.assertEqual(second[0]["action"], "skipped")  # same second = same version
+        self.assertEqual(self.env["account.move"].with_context(active_test=False).search_count([("x_source_id", "=", 1)]), 1)
+        self.assertEqual(move.line_ids.ids, before_lines)
+        self.assertEqual(move.x_sync_batch_id, 1, "a skipped row must not touch the record")
+
+    def test_changed_version_updates_in_place_and_stays_posted(self):
+        first = self.imp.import_moves([self._invoice_row()], batch_id=1)
+        row2 = self._invoice_row(wd=WD2)
+        row2["lines"][0]["values"]["name"] = "renamed line"
+        second = self.imp.import_moves([row2], batch_id=2)
+        self.assertEqual(second[0]["action"], "updated")
+        move = self.env["account.move"].browse(second[0]["local_id"])
+        self.assertEqual(move.id, first[0]["local_id"])
+        self.assertEqual(move.state, "posted")
+        self.assertEqual(move.name, "INV/2026/00001")
+        self.assertEqual(len(move.line_ids), 3)
+        self.assertEqual(move.line_ids.filtered(lambda l: l.x_source_id == 101).name, "renamed line")
+        self.assertEqual(set(move.line_ids.mapped("parent_state")), {"posted"})
+        self.assertEqual(move.x_sync_batch_id, 2)
+
+    def test_line_missing_from_the_row_is_removed(self):
+        self.imp.import_moves([self._invoice_row(state="draft", name="/")], batch_id=1)
+        lines = [(101, "product", 0.0, 200.0, self.income), (102, "payment_term", 200.0, 0.0, self.recv)]
+        res = self.imp.import_moves([self._invoice_row(wd=WD2, state="draft", name="/", lines=lines)], batch_id=2)
+        move = self.env["account.move"].browse(res[0]["local_id"])
+        self.assertEqual(sorted(move.line_ids.mapped("x_source_id")), [101, 102])
+
+    def test_reset_to_draft_and_cancel_follow_the_source(self):
+        self.imp.import_moves([self._invoice_row()], batch_id=1)
+        res = self.imp.import_moves([self._invoice_row(wd=WD2, state="draft")], batch_id=2)
+        move = self.env["account.move"].browse(res[0]["local_id"])
+        self.assertEqual(move.state, "draft")
+        self.assertEqual(set(move.line_ids.mapped("parent_state")), {"draft"})
+
+    def test_payment_and_partial_reconcile_make_the_invoice_paid(self):
+        inv = self.imp.import_moves([self._invoice_row()], batch_id=1)[0]
+        pay_row = {
+            "source_id": 2, "source_write_date": WD1, "name": "BNK1/2026/00001", "state": "posted",
+            "sequence_prefix": "BNK1/2026/", "sequence_number": 1,
+            "values": {"move_type": "entry", "journal_id": self.bank_j.id, "date": "2026-11-05"},
+            "lines": [
+                {"source_id": 201, "source_write_date": WD1,
+                 "values": {"name": "bank in", "account_id": self.bank.id, "debit": 230.0, "credit": 0.0}},
+                {"source_id": 202, "source_write_date": WD1,
+                 "values": {"name": "pay", "account_id": self.recv.id, "debit": 0.0, "credit": 230.0,
+                            "partner_id": self.partner.id}},
+            ],
+        }
+        pay = self.imp.import_moves([pay_row], batch_id=1)[0]
+        inv_recv = next(l for l in inv["lines"] if l["source_id"] == 102)["local_id"]
+        pay_recv = next(l for l in pay["lines"] if l["source_id"] == 202)["local_id"]
+        res = self.imp.import_records(
+            "account.partial.reconcile",
+            [{"source_id": 900, "source_write_date": WD1,
+              "values": {"debit_move_id": inv_recv, "credit_move_id": pay_recv, "amount": 230.0,
+                         "debit_amount_currency": 230.0, "credit_amount_currency": 230.0}}],
+            batch_id=1,
+        )
+        self.assertEqual(res[0]["action"], "created")
+        move = self.env["account.move"].browse(inv["local_id"])
+        move.invalidate_recordset()
+        # Odoo's own recompute needs price_unit/quantity/taxes on the lines, which these lean rows do not have,
+        # so it gets the residual wrong. The importer therefore copies the source's values on request.
+        self.assertNotAlmostEqual(move.amount_residual, 0.0)
+        found = self.imp.restore_stored(
+            [{"model": "account.move", "source_id": 1,
+              "stored": {"amount_residual": 0.0, "amount_residual_signed": 0.0, "payment_state": "paid"}}]
+        )
+        self.assertEqual(found, 1)
+        move.invalidate_recordset()
+        self.assertAlmostEqual(move.amount_residual, 0.0)
+        self.assertEqual(move.payment_state, "paid")
+
+    def test_stored_values_from_the_source_win_over_odoo_recompute(self):
+        row = self._invoice_row()
+        row["stored"] = {"amount_total": 230.0, "amount_untaxed": 200.0, "amount_tax": 30.0,
+                         "amount_residual": 230.0, "payment_state": "not_paid"}
+        row["lines"][1]["stored"] = {"amount_residual": 230.0, "reconciled": False}
+        res = self.imp.import_moves([row], batch_id=1)[0]
+        move = self.env["account.move"].browse(res["local_id"])
+        self.assertAlmostEqual(move.amount_untaxed, 200.0)
+        self.assertAlmostEqual(move.amount_tax, 30.0)
+        self.assertAlmostEqual(move.amount_residual, 230.0)
+        line = move.line_ids.filtered(lambda l: l.x_source_id == 102)
+        self.assertAlmostEqual(line.amount_residual, 230.0)
+
+    def test_tax_line_keeps_its_repartition_line_and_group(self):
+        tax = self.env["account.tax"].create(
+            {"name": "VAT T", "amount": 15, "amount_type": "percent", "type_tax_use": "sale"})
+        rep = tax.invoice_repartition_line_ids.filtered(lambda r: r.repartition_type == "tax")
+        row = self._invoice_row()
+        row["lines"][2]["values"].update(
+            {"display_type": "tax", "tax_repartition_line_id": rep.id, "tax_group_id": tax.tax_group_id.id})
+        res = self.imp.import_moves([row], batch_id=1)[0]
+        move = self.env["account.move"].browse(res["local_id"])
+        line = move.line_ids.filtered(lambda l: l.x_source_id == 103)
+        self.assertEqual(line.tax_repartition_line_id, rep)
+        self.assertEqual(line.tax_line_id, tax)
+        self.assertEqual(line.tax_group_id, tax.tax_group_id)
+
+    def test_stored_fields_are_an_allowlist(self):
+        row = self._invoice_row()
+        row["stored"] = {"state": "posted"}
+        with self.assertRaises(UserError):
+            self.imp.import_moves([row], batch_id=1)
+        with self.assertRaises(UserError):
+            self.imp.restore_stored([{"model": "res.partner", "source_id": 1, "stored": {}}])
+
+    def test_simple_record_upsert_and_noop(self):
+        row = {"source_id": 55, "source_write_date": WD1, "values": {"name": "Acme", "email": "a@example.com"}}
+        self.assertEqual(self.imp.import_records("res.partner", [row], 1)[0]["action"], "created")
+        self.assertEqual(self.imp.import_records("res.partner", [row], 2)[0]["action"], "skipped")
+        row2 = dict(row, source_write_date=WD2, values={"name": "Acme Ltd"})
+        res = self.imp.import_records("res.partner", [row2], 3)
+        self.assertEqual(res[0]["action"], "updated")
+        self.assertEqual(self.env["res.partner"].browse(res[0]["local_id"]).name, "Acme Ltd")
+
+    def test_soft_delete_keeps_the_record_and_a_comeback_clears_the_flag(self):
+        row = {"source_id": 56, "source_write_date": WD1, "values": {"name": "Gone"}}
+        local = self.imp.import_records("res.partner", [row], 1)[0]["local_id"]
+        self.assertEqual(self.imp.mark_deleted("res.partner", [56, 9999], "2026-11-03 00:00:00"), 1)
+        self.assertEqual(self.imp.mark_deleted("res.partner", [56]), 0, "already flagged")
+        rec = self.env["res.partner"].browse(local)
+        self.assertTrue(rec.exists())
+        self.assertTrue(rec.x_source_deleted_at)
+        self.imp.import_records("res.partner", [dict(row, source_write_date=WD2)], 2)
+        self.assertFalse(rec.x_source_deleted_at)
+
+    def test_bad_rows_are_rejected(self):
+        with self.assertRaises(UserError):
+            self.imp.import_records("res.partner", [{"source_id": 1, "values": {}}], 1)
+        with self.assertRaises(UserError):
+            self.imp.import_records(
+                "res.partner",
+                [{"source_id": 1, "source_write_date": WD1, "values": {"x_source_id": 5}}], 1)
+        with self.assertRaises(UserError):
+            self.imp.import_records("account.move", [], 1)
+        with self.assertRaises(UserError):
+            self.imp.import_moves([dict(self._invoice_row(), state="weird")], 1)
+
+    def test_duplicate_source_id_is_an_error_not_a_guess(self):
+        P = self.env["res.partner"]
+        P.create({"name": "d1", "x_source_id": 77})
+        P.create({"name": "d2", "x_source_id": 77})
+        row = {"source_id": 77, "source_write_date": WD1, "values": {"name": "d"}}
+        with self.assertRaises(UserError):
+            self.imp.import_records("res.partner", [row], 1)

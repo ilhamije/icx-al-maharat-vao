@@ -1,0 +1,42 @@
+# Throwaway Odoo 19 COMMUNITY for developing and testing vo_core (the mirror module).
+# Own compose project, own Postgres, own volumes. Synthetic data only, never client data.
+# Ports bind to 127.0.0.1 only; 8169 avoids the other local Odoo (8069).
+#
+#   cd /Users/ilham/Runway/Work/vao/vo-core/dev
+#   docker compose up -d db
+#   ./run.sh init        # creates databases vao_src (pretend source) and vao_mirror
+name: vaodev
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: odoo
+      POSTGRES_PASSWORD: odoo-dev-only
+      POSTGRES_DB: postgres
+    volumes:
+      - vaodev-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U odoo"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  odoo:
+    image: odoo:19.0
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      HOST: db
+      USER: odoo
+      PASSWORD: odoo-dev-only
+    volumes:
+      - ../vo_core:/mnt/extra-addons/vo_core:ro
+      - ./scripts:/scripts:ro
+    ports:
+      - "127.0.0.1:8169:8069"
+    command: ["odoo", "--no-database-list"]
+
+volumes:
+  vaodev-db:
