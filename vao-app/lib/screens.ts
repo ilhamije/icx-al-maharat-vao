@@ -31,6 +31,7 @@ export const SCREENS: Screen[] = [
   { key: "rules", path: "/rules", anyOf: ["change_rules"] },
   { key: "audit", path: "/audit", anyOf: ["read_audit_log", "read_audit_summary"] },
   { key: "admin", path: "/admin", anyOf: ["manage_users"] },
+  { key: "sync", path: "/sync", anyOf: ["manage_users"] },
   { key: "settings", path: "/settings", anyOf: [] },
 ];
 

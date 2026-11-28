@@ -89,6 +89,44 @@ class TestImporter(TransactionCase):
         self.assertEqual(set(move.line_ids.mapped("parent_state")), {"posted"})
         self.assertEqual(move.x_sync_batch_id, 2)
 
+    def test_a_new_line_version_makes_the_move_a_change_even_if_the_header_version_is_the_same(self):
+        self.imp.import_moves([self._invoice_row()], batch_id=1)
+        row = self._invoice_row()  # header version unchanged ...
+        row["lines"][0]["source_write_date"] = WD2  # ... but one line was edited in the source
+        row["lines"][0]["values"]["name"] = "edited line"
+        res = self.imp.import_moves([row], batch_id=2)
+        self.assertEqual(res[0]["action"], "updated")
+        move = self.env["account.move"].browse(res[0]["local_id"])
+        self.assertEqual(move.line_ids.filtered(lambda l: l.x_source_id == 101).name, "edited line")
+        self.assertEqual(self.imp.import_moves([row], batch_id=3)[0]["action"], "skipped")  # and now it is the same again
+
+    def test_proof_snapshot_counts_and_sums_by_source_account_and_month(self):
+        self.recv.x_source_id, self.income.x_source_id = 51, 50
+        row = self._invoice_row()
+        row["lines"][1]["stored"] = {"amount_residual": 230.0, "amount_residual_currency": 230.0, "reconciled": False}
+        self.imp.import_moves([row], batch_id=1)
+        light = self.imp.proof_snapshot("light", ["account.move", "account.move.line"])
+        self.assertEqual(light["counts"], {"account.move": 1, "account.move.line": 3})
+        self.assertEqual(light["tb"], {"50": [0.0, 230.0], "51": [230.0, 0.0]})
+        self.assertEqual(light["residual"], {})
+        full = self.imp.proof_snapshot("full", ["account.move"])
+        self.assertEqual(full["tb"], {"50|2026-11": [0.0, 230.0], "51|2026-11": [230.0, 0.0]})
+        self.assertEqual(full["residual"], {"asset_receivable": 230.0})
+
+    def test_proof_snapshot_ignores_drafts_and_soft_deleted_moves(self):
+        self.recv.x_source_id, self.income.x_source_id = 51, 50
+        self.imp.import_moves([self._invoice_row()], batch_id=1)
+        self.imp.mark_deleted("account.move", [1])
+        snap = self.imp.proof_snapshot("light", ["account.move"])
+        self.assertEqual(snap["counts"], {"account.move": 0})
+        self.assertEqual(snap["tb"], {})
+
+    def test_proof_snapshot_refuses_an_unknown_model_and_level(self):
+        with self.assertRaises(UserError):
+            self.imp.proof_snapshot("light", ["res.users"])
+        with self.assertRaises(UserError):
+            self.imp.proof_snapshot("deep", [])
+
     def test_line_missing_from_the_row_is_removed(self):
         self.imp.import_moves([self._invoice_row(state="draft", name="/")], batch_id=1)
         lines = [(101, "product", 0.0, 200.0, self.income), (102, "payment_term", 200.0, 0.0, self.recv)]

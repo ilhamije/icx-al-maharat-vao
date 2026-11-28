@@ -1,0 +1,67 @@
+export type Freshness = {
+  state: "no_data" | "unproven" | "ok" | "stale";
+  data_time: string | null;
+  stale_since: string | null;
+  last_run_at: string | null;
+  last_run_status: string | null;
+};
+
+export type SyncRun = {
+  id: number;
+  kind: string;
+  status: string;
+  started_at: string;
+  finished_at: string | null;
+  created: number;
+  updated: number;
+  errors: number;
+  failure: string | null;
+  proof_ok: boolean | null;
+  proof_level: string | null;
+};
+
+export type ProofCheck = { ok: boolean; n: number; mismatches: Record<string, unknown>[] };
+export type Proof = {
+  ok: boolean | null;
+  level?: string;
+  attempts?: number;
+  checked_at?: string;
+  error?: string;
+  checks: Record<string, ProofCheck>;
+};
+
+export type SyncStatus = {
+  freshness: Freshness;
+  enabled: boolean;
+  runs: SyncRun[];
+  open_errors: number;
+  errors: { id: number; model: string; source_id: number; reason: string; at: string }[];
+  cursors: { model: string; write_date: string | null; updated_at: string }[];
+  proof: Proof | null;
+};
+
+// The banner shows only when the copy is proven NOT to match the source. "No data yet" and "never proven" are not alarms.
+export function bannerVisible(f: Freshness | null): boolean {
+  return f?.state === "stale";
+}
+
+// Order the checks are shown in; unknown names follow.
+const CHECK_ORDER = ["errors", "counts", "trial_balance", "residual"];
+
+export function orderedChecks(proof: Proof | null): [string, ProofCheck][] {
+  if (!proof) return [];
+  const names = Object.keys(proof.checks ?? {});
+  names.sort((a, b) => (CHECK_ORDER.indexOf(a) + 100) % 100 - (CHECK_ORDER.indexOf(b) + 100) % 100 || a.localeCompare(b));
+  return names.map((n) => [n, proof.checks[n]]);
+}
+
+// One short line for a mismatch row, whatever check it came from. Values are shown as they are.
+export function mismatchText(row: Record<string, unknown>): string {
+  return Object.entries(row)
+    .map(([k, v]) => `${k}: ${typeof v === "object" && v !== null ? JSON.stringify(v) : String(v)}`)
+    .join(", ");
+}
+
+export function formatTime(iso: string | null): string {
+  return iso ? new Date(iso).toLocaleString("en-GB", { hour12: false }) : "";
+}

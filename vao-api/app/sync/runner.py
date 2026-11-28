@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.models import AppSetting, IdMapRow, SyncCursor, SyncError, SyncRun, utcnow
 from app.sync.mapper import SYSTEM_KEYS, DictIdMap, Mapped, Unresolved, map_move, map_record, ref_id
+from app.sync.proof import ProofConfig, level_for, run_proof
 from app.sync.source import Cursor, Source, SourceError, after_key, parse_dt
 from app.sync.specs import ORDERED, SPECS, ModelSpec
 from app.sync.writer import Writer, WriterRejected, WriterUnavailable
@@ -306,8 +307,11 @@ async def run_sync(
     kind: str = "light",
     triggered_by=None,
     page_size: int = PAGE_SIZE,
+    proof: ProofConfig | None = None,
 ) -> RunResult:
-    """kind: light (the models that change all day) | full | bootstrap (all models). One run at a time."""
+    """kind: light (the models that change all day) | full | bootstrap (all models). One run at a time.
+    proof: if given, the mirror is compared with the source after the run (see app/sync/proof.py); a failed proof makes
+    the data stale. The scheduler must pass it; None is for tests that do not care."""
     engine = sm.kw["bind"]
     async with advisory_lock(engine) as got:
         if not got:
@@ -345,6 +349,8 @@ async def run_sync(
                 counts["_failure"] = failure
             row.status, row.finished_at, row.counts = status, utcnow(), counts
             await s.commit()
+        if proof is not None and status in ("ok", "partial"):  # a failed run is "behind", not "wrong": no proof
+            await run_proof(sm, source, writer, run_id=run_id, config=replace(proof, level=level_for(kind)))
         return RunResult(status, run_id, ctx.counts, open_errors)
 
 

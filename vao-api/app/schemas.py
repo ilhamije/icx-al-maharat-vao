@@ -217,3 +217,51 @@ class AuditSummaryOut(BaseModel):
     total: int
     by_event: list[AuditCount]
     by_day: list[AuditCount]
+
+
+class FreshnessOut(BaseModel):
+    """What every signed-in user may know (the banner): is the copy proven equal to the source, and as of when."""
+
+    state: str  # no_data | unproven | ok | stale
+    data_time: _dt.datetime | None
+    stale_since: _dt.datetime | None
+    last_run_at: _dt.datetime | None
+    last_run_status: str | None
+
+
+class SyncRunOut(BaseModel):
+    id: int
+    kind: str
+    status: str
+    started_at: _dt.datetime
+    finished_at: _dt.datetime | None
+    created: int
+    updated: int
+    errors: int
+    failure: str | None
+    proof_ok: bool | None  # null = no proof taken (or it could not be taken)
+    proof_level: str | None
+
+
+class SyncErrorOut(BaseModel):
+    id: int
+    model: str
+    source_id: int
+    reason: str
+    at: _dt.datetime
+
+
+class SyncCursorOut(BaseModel):
+    model: str
+    write_date: str | None
+    updated_at: _dt.datetime
+
+
+class SyncStatusOut(BaseModel):
+    freshness: FreshnessOut
+    enabled: bool  # the kill switch (app_settings "sync")
+    runs: list[SyncRunOut]
+    open_errors: int
+    errors: list[SyncErrorOut]  # newest first, capped
+    cursors: list[SyncCursorOut]
+    proof: dict | None  # the newest proof taken (checks and the first mismatches), as stored

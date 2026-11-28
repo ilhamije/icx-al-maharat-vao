@@ -9,7 +9,7 @@ from typing import Any, Protocol
 import httpx
 
 # The only Odoo methods the client may call. Anything else raises before a request is made.
-READ_ONLY_METHODS = frozenset({"search_read", "search_count", "fields_get"})
+READ_ONLY_METHODS = frozenset({"search_read", "search_count", "fields_get", "formatted_read_group"})
 _ID_CHUNK = 200  # ids per request when reading by id list
 
 
@@ -63,6 +63,10 @@ class Source(Protocol):
         """Every record of `model` whose many2one `parent_field` is one of `parent_ids` (a move's complete line set)."""
         ...
 
+    def proof_snapshot(self, level: str, models: list[str]) -> dict[str, Any]:
+        """Counts, trial balance and (level "full") open receivable/payable totals for the proof (app/sync/proof.py)."""
+        ...
+
 
 class FakeSource:
     """In-memory source for tests. `data[model]` is a list of dicts with at least id and write_date."""
@@ -114,6 +118,26 @@ class FakeSource:
         rows = sorted((r for r in self.data.get(model, []) if pid(r.get(parent_field)) in parents),
                       key=lambda r: r["id"])
         return [{k: v for k, v in r.items() if k in wanted} for r in rows]
+
+
+    def proof_snapshot(self, level, models):
+        self.calls.append(("proof_snapshot", level))
+        from app.sync.proof import accumulate  # local: proof imports the models, source must stay importable alone
+
+        def pid(v):
+            return v[0] if isinstance(v, (list, tuple)) else v
+
+        posted = {m["id"] for m in self.data.get("account.move", []) if m.get("state") == "posted"}
+        accounts = self.data.get("account.account", [])
+        types = {a["id"]: a.get("account_type") for a in accounts}
+        lines = [
+            (pid(ln["account_id"]), ln.get("date"), ln.get("debit", 0.0), ln.get("credit", 0.0),
+             ln.get("amount_residual", 0.0), bool(ln.get("reconciled")), None)
+            for ln in self.data.get("account.move.line", []) if pid(ln.get("move_id")) in posted
+        ]
+        tb, residual = accumulate(level, lines, types)
+        return {"counts": {m: len(self.data.get(m, [])) for m in models}, "tb": tb, "residual": residual,
+                "names": {str(a["id"]): f'{a.get("code", "")} {a.get("name", "")}'.strip() for a in accounts}}
 
 
 class Json2Source:
@@ -215,3 +239,45 @@ class Json2Source:
                  "context": _ALL},
             )
         return out
+
+    def proof_snapshot(self, level, models):
+        """Counts plus grouped sums of posted lines. Grouping is done by Odoo (`formatted_read_group`), so no ledger line
+        travels. UNPROVEN on the client's instance: the result shape was checked on a local Odoo 19 only."""
+        counts = {m: self.count(m) for m in models}
+        posted = [["parent_state", "=", "posted"]]
+        by_month = level != "light"
+        groupby = ["account_id", "date:month"] if by_month else ["account_id"]
+        rows = self._call("account.move.line", "formatted_read_group",
+                          {"domain": posted, "groupby": groupby, "aggregates": ["debit:sum", "credit:sum"],
+                           "context": _ALL})
+        tb: dict[str, list[float]] = {}
+        names: dict[str, str] = {}
+        for r in rows:
+            acc = r["account_id"]
+            if not acc:
+                continue  # a posted line always has an account
+            key = str(acc[0])
+            names[key] = acc[1]
+            if by_month:
+                key = f"{key}|{_month_key(r['date:month'])}"
+            cell = tb.setdefault(key, [0.0, 0.0])
+            cell[0] += float(r["debit:sum"] or 0)
+            cell[1] += float(r["credit:sum"] or 0)
+        residual: dict[str, float] = {}
+        if by_month:
+            from app.sync.proof import RECEIVABLE_PAYABLE  # local: proof imports the models
+
+            res_rows = self._call("account.move.line", "formatted_read_group", {
+                "domain": posted + [["account_id.account_type", "in", list(RECEIVABLE_PAYABLE)], ["reconciled", "=", False]],
+                "groupby": ["account_type"], "aggregates": ["amount_residual:sum"], "context": _ALL})
+            for r in res_rows:
+                residual[r["account_type"]] = residual.get(r["account_type"], 0.0) + float(r["amount_residual:sum"] or 0)
+        return {"counts": counts, "tb": tb, "residual": residual, "names": names}
+
+
+def _month_key(value: Any) -> str:
+    """`date:month` comes back from Odoo 19 as a pair [first-of-month date, label] (proven locally); accept a plain
+    date string too. A line without a date groups as None."""
+    if isinstance(value, (list, tuple)):
+        value = value[0] if value else None
+    return str(value)[:7] if value else "none"

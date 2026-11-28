@@ -67,6 +67,10 @@ button { cursor: pointer; }
 .login-card { max-width: 420px; }
 .login-top { display: flex; justify-content: space-between; align-items: center; margin-block-end: 1rem; }
 .muted { color: var(--muted); }
+.banner {
+  padding: .7rem 1rem; background: var(--accent-bg); color: var(--danger);
+  border-block-end: 1px solid var(--danger);
+}
 
 /* Shell */
 .shell { display: grid; grid-template-columns: var(--sidebar-w) 1fr; min-height: 100dvh; }

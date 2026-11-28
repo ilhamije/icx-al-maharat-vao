@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n/provider";
 import { screensFor } from "@/lib/screens";
+import { FreshnessBanner } from "./FreshnessBanner";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 
 export function Shell({ children }: { children: React.ReactNode }) {
@@ -47,6 +48,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             {t.shell.logout}
           </button>
         </header>
+        <FreshnessBanner />
         <main className="content">{children}</main>
       </div>
     </div>

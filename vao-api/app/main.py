@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
-from app.routers import audit_log, auth, findings, review, rules, users
+from app.routers import audit_log, auth, findings, review, rules, sync, users
 
 app = FastAPI(title="Virtual Accountant Office API", version="0.1.0")
 
@@ -20,6 +20,7 @@ app.include_router(findings.router)
 app.include_router(review.router)
 app.include_router(rules.router)
 app.include_router(audit_log.router)
+app.include_router(sync.router)
 
 
 @app.get("/health", tags=["meta"])

@@ -2,12 +2,14 @@
 Run from /Users/ilham/Runway/Work/al-maharat-vao/vao/vao-api:
     .venv/bin/python demo/demo_sync.py run [light|full]     one run, prints what happened
     .venv/bin/python demo/demo_sync.py state                the runner's own state tables
+    .venv/bin/python demo/demo_sync.py proof [light|full]   take the proof only (source vs mirror), print the verdict
     .venv/bin/python demo/demo_sync.py reset                forget the state (cursors, id map)
 State lives in a local SQLite file, not Postgres. API keys are read from files and never printed.
 """
 
 import asyncio
 import os
+from dataclasses import replace
 import sys
 from pathlib import Path
 
@@ -19,7 +21,9 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine  # no
 
 from app.db import Base  # noqa: E402
 from app.models import IdMapRow, SyncCursor, SyncError, SyncRun  # noqa: E402
+from app.sync.proof import ProofConfig, run_proof  # noqa: E402
 from app.sync.runner import run_sync  # noqa: E402
+from app.sync.status import freshness  # noqa: E402
 from app.sync.source import Json2Source  # noqa: E402
 from app.sync.writer import Json2Writer  # noqa: E402
 
@@ -64,11 +68,32 @@ async def main():
     kind = sys.argv[2] if len(sys.argv) > 2 else "full"
     src = Json2Source(BASE, "demo_src", (DIR / "demo_src.key").read_text().strip())
     wr = Json2Writer(BASE, "demo_mirror", (DIR / "demo_mirror.key").read_text().strip())
-    res = await run_sync(sm, src, wr, kind=kind, page_size=int(os.environ.get("PAGE", "5")))
+    cfg = ProofConfig(settle_retries=0)
+    if cmd == "proof":
+        async with sm() as s:
+            run = SyncRun(kind="proof", status="ok")
+            s.add(run)
+            await s.commit()
+            run_id = run.id
+        await show_proof(sm, await run_proof(sm, src, wr, run_id=run_id, config=replace(cfg, level=kind)))
+        return
+    res = await run_sync(sm, src, wr, kind=kind, page_size=int(os.environ.get("PAGE", "5")), proof=cfg)
     print(f"RUN #{res.run_id}: {res.status}  open errors: {res.open_errors}")
     for model, c in res.counts.items():
         print(f"  {model:28} created {c['created']:3}  updated {c['updated']:3}  skipped {c['skipped']:3}  errors {c['errors']}")
     await state(sm)
+    async with sm() as s:
+        run = await s.get(SyncRun, res.run_id)
+    await show_proof(sm, run.proof)
+
+
+async def show_proof(sm, proof):
+    print("\nPROOF", {k: proof.get(k) for k in ("ok", "level", "attempts", "error")})
+    for name, c in (proof.get("checks") or {}).items():
+        print(f"  {name:14} {'ok' if c['ok'] else 'FAILED'} ({c['n']})", c["mismatches"][:3] if not c["ok"] else "")
+    async with sm() as s:
+        f = await freshness(s)
+    print("FRESHNESS", f.state, "data_time", f.data_time, "stale_since", f.stale_since)
 
 
 asyncio.run(main())

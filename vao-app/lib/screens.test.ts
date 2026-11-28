@@ -21,8 +21,8 @@ describe("menu by role", () => {
   it("auditor: read-only screens", () => {
     expect(keys(ROLES.auditor)).toEqual(["ask", "dashboards", "alerts", "reports", "audit", "settings"]);
   });
-  it("icx admin: rules, admin and settings only", () => {
-    expect(keys(ROLES.icx_admin)).toEqual(["rules", "audit", "admin", "settings"]);
+  it("icx admin: rules, admin, sync status and settings only", () => {
+    expect(keys(ROLES.icx_admin)).toEqual(["rules", "audit", "admin", "sync", "settings"]);
   });
   it("nobody without capabilities sees more than settings", () => {
     expect(keys([])).toEqual(["settings"]);

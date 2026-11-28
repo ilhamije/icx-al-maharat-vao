@@ -87,6 +87,15 @@ class VoImporter(models.AbstractModel):
             return False
         return bool(rec) and _second(rec.x_source_write_date) == _second(row["source_write_date"])
 
+    def _same_move(self, move, row):
+        """A move is unchanged only if its header AND every line have the version the row carries: editing a line does
+        not always touch the header's write date in the source."""
+        if not self._same_version(move, row):
+            return False
+        mine = {l.x_source_id: _second(l.x_source_write_date) for l in move.line_ids}
+        theirs = {l["source_id"]: _second(l["source_write_date"]) for l in row.get("lines", [])}
+        return mine == theirs
+
     def _meta_values(self, row, batch_id):
         return {
             "x_source_id": row["source_id"],
@@ -147,7 +156,7 @@ class VoImporter(models.AbstractModel):
             for line in row.get("lines", []):
                 self._check_row(line)
             move = self._find("account.move", row["source_id"])
-            if self._same_version(move, row):
+            if self._same_move(move, row):
                 out.append(
                     {
                         "source_id": row["source_id"],
@@ -274,3 +283,50 @@ class VoImporter(models.AbstractModel):
         )
         recs.write({"x_source_deleted_at": when})
         return len(recs)
+
+    # ------------------------------------------------------------------ the proof (worker side: app/sync/proof.py)
+    @api.model
+    def proof_snapshot(self, level, models):
+        """The same numbers the worker reads from the source, taken from the mirror: counts of synced, not soft-deleted
+        records, and debit/credit of POSTED lines per source account (per month at level "full"), keyed by the SOURCE id
+        of the account so the two sides compare without an id map. Read-only; plain SQL, no ledger line leaves Odoo."""
+        if level not in ("light", "full"):
+            raise UserError(f"proof_snapshot: unknown level {level!r}")
+        from .sync_mixin import PHASE1
+
+        counts = {}
+        for model in models:
+            if model not in PHASE1:
+                raise UserError(f"proof_snapshot: model {model!r} is not a synced model")
+            counts[model] = self.env[model].with_context(active_test=False).search_count(
+                [("x_source_id", "!=", False), ("x_source_deleted_at", "=", False)])
+        self.env.flush_all()
+        cr = self.env.cr
+        by_month = level == "full"
+        month = ", to_char(l.date, 'YYYY-MM')" if by_month else ""
+        cr.execute(
+            f"""SELECT a.x_source_id{month}, COALESCE(SUM(l.debit), 0), COALESCE(SUM(l.credit), 0)
+                  FROM account_move_line l
+                  JOIN account_move m ON m.id = l.move_id
+                  JOIN account_account a ON a.id = l.account_id
+                 WHERE m.state = 'posted' AND m.x_source_id IS NOT NULL AND m.x_source_deleted_at IS NULL
+                 GROUP BY a.x_source_id{month}"""  # noqa: S608 - `month` is a constant fragment chosen above
+        )
+        tb = {}
+        for row in cr.fetchall():
+            key = f"{row[0]}|{row[1] or 'none'}" if by_month else str(row[0])
+            debit, credit = row[-2], row[-1]
+            tb[key] = [float(debit), float(credit)]
+        residual = {}
+        if by_month:
+            cr.execute(
+                """SELECT a.account_type, COALESCE(SUM(l.amount_residual), 0)
+                     FROM account_move_line l
+                     JOIN account_move m ON m.id = l.move_id
+                     JOIN account_account a ON a.id = l.account_id
+                    WHERE m.state = 'posted' AND m.x_source_id IS NOT NULL AND m.x_source_deleted_at IS NULL
+                      AND a.account_type IN ('asset_receivable', 'liability_payable') AND NOT l.reconciled
+                    GROUP BY a.account_type"""
+            )
+            residual = {row[0]: float(row[1]) for row in cr.fetchall()}
+        return {"counts": counts, "tb": tb, "residual": residual}
