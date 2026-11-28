@@ -41,6 +41,10 @@ STORED_COLUMNS = {
 }
 _TABLES = {"account.move": "account_move", "account.move.line": "account_move_line"}
 
+# Standard data that exists in the mirror from Odoo's own install (currencies, countries): a record from the source is
+# matched on this natural key and ADOPTED (it gets the source id) instead of being created a second time.
+NATURAL_KEYS = {"res.currency": "name", "res.country": "code"}
+
 # Keys of a row that the importer handles itself; everything else in "values" is written as a field.
 _META = ("x_source_id", "x_source_write_date", "x_sync_batch_id", "x_source_extra", "x_source_deleted_at")
 
@@ -70,6 +74,13 @@ class VoImporter(models.AbstractModel):
         if len(recs) > 1:
             raise UserError(f"{model}: source id {source_id} exists {len(recs)} times in the mirror")
         return recs
+
+    def _find_row(self, model, row):
+        rec = self._find(model, row["source_id"])
+        key = NATURAL_KEYS.get(model)
+        if not rec and key and row["values"].get(key):
+            rec = self.env[model].with_context(active_test=False).search([(key, "=", row["values"][key])], limit=1)
+        return rec
 
     def _same_version(self, rec, row):
         if row.get("force"):  # the worker resends a record whose references were not resolvable the first time
@@ -105,7 +116,7 @@ class VoImporter(models.AbstractModel):
         Model = self.env[model].with_context(**SYNC_CTX)
         for row in rows:
             self._check_row(row)
-            rec = self._find(model, row["source_id"])
+            rec = self._find_row(model, row)
             if self._same_version(rec, row):
                 out.append({"source_id": row["source_id"], "local_id": rec.id, "action": "skipped"})
                 continue

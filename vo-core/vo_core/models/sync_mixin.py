@@ -4,6 +4,8 @@ from odoo import fields, models
 
 # Phase 1 models: masters, accounting, reconciliation (docs: Al-Maharat-VAO/plans/sync-design.md section 4).
 PHASE1 = [
+    "res.country",
+    "res.currency",
     "res.partner",
     "res.partner.bank",
     "account.account",
@@ -32,6 +34,14 @@ class VoSyncMixin(models.AbstractModel):
 
 # Explicit classes, not generated ones: Odoo derives the model name from the class and a generated
 # class made a second model with the same many2many tables.
+class ResCountry(models.Model):
+    _inherit = ["res.country", "vo.sync.mixin"]
+
+
+class ResCurrency(models.Model):
+    _inherit = ["res.currency", "vo.sync.mixin"]
+
+
 class ResPartner(models.Model):
     _inherit = ["res.partner", "vo.sync.mixin"]
 

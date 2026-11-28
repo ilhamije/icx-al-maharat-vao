@@ -186,6 +186,15 @@ class TestImporter(TransactionCase):
         self.assertEqual(res[0]["action"], "updated")
         self.assertEqual(self.env["res.partner"].browse(res[0]["local_id"]).name, "Acme Ltd")
 
+    def test_standard_currency_is_adopted_not_duplicated(self):
+        usd = self.env["res.currency"].with_context(active_test=False).search([("name", "=", "USD")], limit=1)
+        row = {"source_id": 77, "source_write_date": WD1, "values": {"name": "USD", "symbol": "$"}}
+        res = self.imp.import_records("res.currency", [row], 1)
+        self.assertEqual(res[0]["local_id"], usd.id)
+        self.assertEqual(usd.x_source_id, 77)
+        self.assertEqual(self.env["res.currency"].with_context(active_test=False).search_count([("name", "=", "USD")]), 1)
+        self.assertEqual(self.imp.import_records("res.currency", [row], 2)[0]["action"], "skipped")
+
     def test_force_rewrites_a_record_with_the_same_version(self):
         row = {"source_id": 57, "source_write_date": WD1, "values": {"name": "Child"}}
         res = self.imp.import_records("res.partner", [row], 1)

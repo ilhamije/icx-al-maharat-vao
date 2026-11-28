@@ -27,12 +27,13 @@ class ModelSpec:
 SPECS: dict[str, ModelSpec] = {
     s.model: s
     for s in [
+        ModelSpec("res.country", 5, ("name", "code")),
         ModelSpec("res.currency", 10, ("name", "symbol", "rounding", "active")),
         ModelSpec("res.partner", 20, ("name", "email", "phone", "vat", "is_company", "company_type", "type",
                                       "active", "ref", "street", "city", "zip"),
                   refs={"parent_id": "res.partner", "country_id": "res.country"},
                   optional_refs=frozenset({"parent_id"})),
-        ModelSpec("account.account", 30, ("code", "name", "account_type", "reconcile", "deprecated")),
+        ModelSpec("account.account", 30, ("code", "name", "account_type", "reconcile", "active")),
         ModelSpec("account.tax.group", 35, ("name",)),
         ModelSpec("account.tax", 40, ("name", "amount", "amount_type", "type_tax_use", "price_include", "active"),
                   refs={"tax_group_id": "account.tax.group"}),
