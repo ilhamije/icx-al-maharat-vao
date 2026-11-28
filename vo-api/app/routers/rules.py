@@ -60,7 +60,7 @@ async def _build(session: AsyncSession) -> RulesOut:
 
 @router.get("", response_model=RulesOut)
 async def get_rules(
-    _: User = Depends(require(Capability.CHANGE_RULES)),
+    _: User = Depends(require(Capability.VIEW_RULES)),
     session: AsyncSession = Depends(get_session),
 ) -> RulesOut:
     return await _build(session)

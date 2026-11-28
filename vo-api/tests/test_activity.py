@@ -1,0 +1,169 @@
+"""Agent activity: every statement has a record behind it. Pure rules first, then the endpoint."""
+
+import datetime as dt
+import uuid
+
+from app.activity_logic import NODES, Signals, attention_list, node_states, proof_event, run_event
+from app.models import AppSetting, AuditEvent, Finding, SyncRun, utcnow
+from app.permissions import Role
+from app.sync.worker import HEARTBEAT_KEY
+from tests.conftest import bearer
+
+
+def sig(**kw):
+    base = dict(worker_seen=True, worker_alive=True, worker_state="idle", last_run_status="ok", last_run_recent=True,
+                freshness="ok", proof_recent=True, open_review=0, counts={"worker": 3, "review": 0, "audit": 5})
+    base.update(kw)
+    return Signals(**base)
+
+
+NOT_BUILT = {"analytics", "orchestrator", "analyst", "auditor", "fraud_watch", "compliance", "advisor", "bookkeeper", "visualiser"}
+
+
+def test_the_agents_the_orchestrator_and_the_analytics_database_are_never_lit():
+    states = node_states(sig())
+    assert {k for k, v in states.items() if v == "not_built"} == NOT_BUILT
+    assert [k for k, built in NODES if not built] and {k for k, built in NODES if not built} == NOT_BUILT
+    # even when every signal says "busy" and "attention" they stay not built
+    busy = node_states(sig(worker_state="running", last_run_status="running", freshness="stale", open_review=9))
+    assert {k for k in NOT_BUILT if busy[k] != "not_built"} == set()
+
+
+def test_a_node_is_ok_only_with_an_event_of_its_own_and_quiet_without():
+    assert node_states(sig())["worker"] == "ok"
+    assert node_states(sig(counts={"review": 0, "audit": 0}))["worker"] == "quiet"  # alive, did nothing today
+    assert node_states(sig(counts={}))["audit"] == "quiet" and node_states(sig(counts={}))["review"] == "quiet"
+    assert node_states(sig(last_run_recent=False))["mirror"] == "quiet"  # the last run is old news
+    assert node_states(sig(proof_recent=False))["proof"] == "quiet"
+
+
+def test_attention_states_come_from_real_trouble():
+    assert node_states(sig(freshness="stale"))["proof"] == "attention"
+    assert node_states(sig(last_run_status="failed"))["source"] == "attention"
+    assert node_states(sig(worker_alive=False))["worker"] == "attention"  # silent
+    assert node_states(sig(worker_state="disabled"))["worker"] == "attention"
+    assert node_states(sig(open_review=2))["review"] == "attention"
+
+
+def test_a_worker_that_never_reported_or_is_not_configured_is_off_not_healthy():
+    assert node_states(sig(worker_seen=False, worker_alive=False, worker_state=None))["worker"] == "off"
+    assert node_states(sig(worker_state="unconfigured"))["worker"] == "off"
+    none = node_states(sig(last_run_status=None, freshness="no_data", worker_seen=False, worker_alive=False, worker_state=None))
+    assert none["source"] == none["mirror"] == none["proof"] == "off"
+
+
+def test_a_running_sync_lights_the_source_the_worker_and_the_mirror():
+    states = node_states(sig(worker_state="running", last_run_status="running"))
+    assert states["worker"] == states["source"] == states["mirror"] == "running"
+
+
+def test_attention_list_orders_the_urgent_things_and_points_at_the_screen_that_handles_them():
+    items = attention_list(freshness="stale", open_errors=2, worker_seen=True, worker_alive=False, worker_state="idle",
+                           open_review=3, switch_on=False)
+    assert [i["key"] for i in items] == ["stale", "sync_errors", "worker_silent", "switch_off", "review_open"]
+    assert {i["key"]: i["path"] for i in items}["review_open"] == "/review"
+    assert attention_list(freshness="ok", open_errors=0, worker_seen=False, worker_alive=False, worker_state=None,
+                          open_review=0, switch_on=True) == []  # a worker that never reported is not "silent"
+
+
+def test_run_and_proof_events_carry_counts_only():
+    run = SyncRun(id=7, kind="full", status="ok", started_at=utcnow(), finished_at=utcnow(),
+                  counts={"res.partner": {"created": 1, "updated": 2, "skipped": 9, "errors": 0, "deleted": 1}, "_failure": "x"},
+                  proof={"ok": False, "level": "full", "checks": {"trial_balance": {"mismatches": [{"account": "1100 AR"}]}}})
+    e = run_event(run)
+    assert e["detail"] == {"run_kind": "full", "created": 1, "updated": 2, "deleted": 1, "repaired": 0, "errors": 0}
+    p = proof_event(run)
+    assert p["result"] == "failed" and p["detail"] == {"level": "full"}  # the mismatches stay on the Sync status screen
+    assert proof_event(SyncRun(id=8, kind="light", status="ok", proof={"ok": None, "error": "x"})) is None
+
+
+# ------------------------------------------------------------------------------------------ the endpoint
+async def as_role(client, make_user, login, role):
+    u = await make_user(role)
+    return bearer(await login(u.email))
+
+
+async def seed(sm):
+    async with sm() as s:
+        s.add_all([
+            AuditEvent(event="login", email="someone@example.com", ip="10.0.0.9"),
+            AuditEvent(event="password_changed", email="someone@example.com"),
+            AuditEvent(event="finding_decided", email="reviewer@example.com", detail={"decision": "valid", "ref": "DEMO-1"}),
+            AuditEvent(event="sync_requested", email="admin@example.com", detail={"kind": "full"}),
+            SyncRun(kind="full", status="ok", started_at=utcnow(), finished_at=utcnow(),
+                    counts={"res.partner": {"created": 2, "updated": 0, "skipped": 0, "errors": 0}},
+                    proof={"ok": True, "level": "full"}),
+            Finding(rule_code="dup_payment", layer=1, score=92, reference="DEMO-PAY-1", title_en="t", title_ar="t",
+                    explanation_en="e", explanation_ar="e", source="demo", status="open"),
+            AppSetting(key=HEARTBEAT_KEY, value={"at": utcnow().isoformat(), "state": "idle"}),
+        ])
+        await s.commit()
+
+
+async def test_every_role_that_reads_the_audit_log_or_its_summary_may_open_it_and_nobody_else(client, make_user, login, sessionmaker):
+    for role in Role:
+        h = await as_role(client, make_user, login, role)
+        assert (await client.get("/activity", headers=h)).status_code == 200  # all four roles hold one of the two capabilities
+    assert (await client.get("/activity")).status_code == 401
+
+
+async def test_the_feed_has_system_events_only_no_sign_ins_and_no_email_addresses(client, make_user, login, sessionmaker):
+    await seed(sessionmaker)
+    h = await as_role(client, make_user, login, Role.REVIEWER)
+    body = (await client.get("/activity", headers=h)).json()
+    types = {e["type"] for e in body["events"]}
+    assert types >= {"sync_run", "sync_proof", "sync_requested", "finding_decided", "finding_created"}
+    assert not types & {"login", "password_changed", "login_failed"}
+    text = str(body)
+    assert "example.com" not in text and "10.0.0.9" not in text and "@" not in text
+
+
+async def test_management_gets_the_events_without_detail_and_the_full_roles_get_counts(client, make_user, login, sessionmaker):
+    await seed(sessionmaker)
+    mgmt = (await client.get("/activity", headers=await as_role(client, make_user, login, Role.MANAGEMENT))).json()
+    assert mgmt["detail"] is False and all(e["detail"] is None for e in mgmt["events"])
+    full = (await client.get("/activity", headers=await as_role(client, make_user, login, Role.AUDITOR))).json()
+    run = next(e for e in full["events"] if e["type"] == "sync_run")
+    assert full["detail"] is True and run["detail"]["created"] == 2
+    demo = next(e for e in full["events"] if e["type"] == "finding_created")
+    assert demo["detail"]["demo"] is True  # demo data is labelled, as everywhere else in the app
+
+
+async def test_the_nodes_say_only_what_happened(client, make_user, login, sessionmaker):
+    h = await as_role(client, make_user, login, Role.REVIEWER)
+    empty = {n["key"]: n for n in (await client.get("/activity", headers=h)).json()["nodes"]}
+    assert empty["worker"]["state"] == "off" and empty["source"]["state"] == "off" and empty["proof"]["state"] == "off"
+    assert empty["analyst"]["state"] == "not_built" and empty["analyst"]["count"] == 0
+    await seed(sessionmaker)
+    full = (await client.get("/activity", headers=h)).json()
+    nodes = {n["key"]: n for n in full["nodes"]}
+    assert nodes["worker"]["state"] == "ok" and nodes["worker"]["count"] >= 1 and nodes["proof"]["state"] == "ok"
+    assert nodes["review"]["state"] == "attention"  # one open high finding is waiting for a person
+    assert nodes["orchestrator"]["state"] == "not_built"
+    assert {a["key"] for a in full["attention"]} == {"review_open"}
+    assert [n["key"] for n in full["nodes"]] == [k for k, _ in NODES]
+
+
+async def test_a_stale_mirror_and_a_silent_worker_show_up_as_attention(client, make_user, login, sessionmaker):
+    h = await as_role(client, make_user, login, Role.ICX_ADMIN)
+    async with sessionmaker() as s:
+        s.add_all([
+            SyncRun(kind="full", status="ok", started_at=utcnow(), finished_at=utcnow(),
+                    proof={"ok": False, "level": "full", "checks": {}}),
+            AppSetting(key=HEARTBEAT_KEY, value={"at": (utcnow() - dt.timedelta(minutes=10)).isoformat(), "state": "idle"}),
+        ])
+        await s.commit()
+    body = (await client.get("/activity", headers=h)).json()
+    nodes = {n["key"]: n["state"] for n in body["nodes"]}
+    assert nodes["proof"] == "attention" and nodes["worker"] == "attention"
+    assert [a["key"] for a in body["attention"]][:2] == ["stale", "worker_silent"]
+
+
+async def test_running_is_true_only_while_a_run_is_in_progress(client, make_user, login, sessionmaker):
+    h = await as_role(client, make_user, login, Role.REVIEWER)
+    assert (await client.get("/activity", headers=h)).json()["running"] is False
+    async with sessionmaker() as s:
+        s.add(SyncRun(kind="light", status="running", started_at=utcnow()))
+        await s.commit()
+    body = (await client.get("/activity", headers=h)).json()
+    assert body["running"] is True and {n["key"]: n["state"] for n in body["nodes"]}["mirror"] == "running"

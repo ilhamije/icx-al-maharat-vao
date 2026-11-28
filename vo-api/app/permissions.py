@@ -20,7 +20,8 @@ class Capability(StrEnum):
     DECIDE_FINDINGS = "decide_findings"  # valid / error / fraud
     DRAFT_ENTRIES = "draft_entries"  # ask the agent to draft entries
     APPROVE_PROPOSALS = "approve_proposals"
-    CHANGE_RULES = "change_rules"  # rules and thresholds
+    VIEW_RULES = "view_rules"  # see the checks and thresholds, read-only
+    CHANGE_RULES = "change_rules"  # switch checks, set thresholds: ICX admin only (2026-11-28, Ilham; plan v2.1 also listed the reviewer)
     READ_AUDIT_LOG = "read_audit_log"  # the full log
     READ_AUDIT_SUMMARY = "read_audit_summary"  # management: summary only
     MANAGE_USERS = "manage_users"  # users, sync, connections
@@ -41,12 +42,12 @@ ROLE_CAPABILITIES: dict[Role, frozenset[Capability]] = {
             C.DECIDE_FINDINGS,
             C.DRAFT_ENTRIES,
             C.APPROVE_PROPOSALS,
-            C.CHANGE_RULES,
+            C.VIEW_RULES,
             C.READ_AUDIT_LOG,
         }
     ),
-    Role.AUDITOR: frozenset({C.VIEW_DASHBOARDS, C.VIEW_FINDINGS, C.READ_AUDIT_LOG}),
-    Role.ICX_ADMIN: frozenset({C.CHANGE_RULES, C.READ_AUDIT_LOG, C.MANAGE_USERS}),
+    Role.AUDITOR: frozenset({C.VIEW_DASHBOARDS, C.VIEW_FINDINGS, C.VIEW_RULES, C.READ_AUDIT_LOG}),
+    Role.ICX_ADMIN: frozenset({C.VIEW_RULES, C.CHANGE_RULES, C.READ_AUDIT_LOG, C.MANAGE_USERS}),
 }
 
 

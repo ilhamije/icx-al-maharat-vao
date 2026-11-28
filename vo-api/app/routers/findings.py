@@ -13,6 +13,7 @@ from app.db import get_session
 from app.deps import audit, require
 from app.findings_logic import DEFAULT_THRESHOLDS, Thresholds, load_thresholds, score_range, severity_of
 from app.models import Finding, FindingAck, Proposal, ReviewDecision, User, as_utc
+from app.rules_catalog import CHECKS
 from app.permissions import Capability
 from app.schemas import (
     EvidenceItem,
@@ -21,12 +22,15 @@ from app.schemas import (
     FindingOut,
     ProposalLine,
     ProposalOut,
+    SeenByOut,
     SeverityCounts,
 )
 
 router = APIRouter(prefix="/findings", tags=["findings"])
 
 SeverityFilter = Literal["high", "medium", "low"]
+SortKey = Literal["score_desc", "score_asc", "date_desc", "date_asc"]
+_RULES = {c.code: c for c in CHECKS}
 
 
 async def ack_info(
@@ -68,6 +72,8 @@ def finding_out(
         decided_at=as_utc(f.decided_at),
         ack_count=counts.get(f.id, 0),
         acked_by_me=f.id in mine,
+        rule_name_en=_RULES[f.rule_code].name_en if f.rule_code in _RULES else None,
+        rule_name_ar=_RULES[f.rule_code].name_ar if f.rule_code in _RULES else None,
     )
 
 
@@ -94,9 +100,21 @@ async def list_findings(
     min_score: int | None,
     limit: int,
     offset: int,
+    search: str | None = None,
+    rule: str | None = None,
+    sort: str = "score_desc",
 ) -> FindingListOut:
     th = await load_thresholds(session)
     q = select(Finding)
+    if search and search.strip():
+        like = "%" + search.strip().lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        q = q.where(
+            func.lower(Finding.title_en).like(like, escape="\\")
+            | func.lower(Finding.title_ar).like(like, escape="\\")
+            | func.lower(Finding.reference).like(like, escape="\\")
+        )
+    if rule:
+        q = q.where(Finding.rule_code == rule)
     if severity:
         lo, hi = score_range(severity, th)  # type: ignore[arg-type]
         q = q.where(Finding.score >= lo, Finding.score <= hi)
@@ -105,15 +123,18 @@ async def list_findings(
     if state != "all":
         q = q.where(Finding.status == state)
     total = (await session.execute(select(func.count()).select_from(q.subquery()))).scalar_one()
-    rows = (
-        (await session.execute(q.order_by(Finding.score.desc(), Finding.created_at.desc()).limit(limit).offset(offset)))
-        .scalars()
-        .all()
-    )
+    order = {
+        "score_desc": (Finding.score.desc(), Finding.created_at.desc()),
+        "score_asc": (Finding.score.asc(), Finding.created_at.desc()),
+        "date_desc": (Finding.created_at.desc(), Finding.score.desc()),
+        "date_asc": (Finding.created_at.asc(), Finding.score.desc()),
+    }[sort]
+    rows = (await session.execute(q.order_by(*order).limit(limit).offset(offset))).scalars().all()
     counts, mine = await ack_info(session, [f.id for f in rows], user.id)
     return FindingListOut(
         items=[finding_out(f, counts, mine, th) for f in rows],
         total=total,
+        has_demo=any(f.source == "demo" for f in rows),
         open_counts=await open_counts(session, th),
     )
 
@@ -122,13 +143,17 @@ async def list_findings(
 async def alerts_list(
     severity: SeverityFilter | None = None,
     state: Literal["open", "resolved", "all"] = "open",
+    q: str | None = Query(None, max_length=200, description="part of the title or the record, any case"),
+    rule: str | None = Query(None, max_length=64, description="one check, by its code"),
+    sort: SortKey = "score_desc",
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     user: User = Depends(require(Capability.VIEW_FINDINGS)),
     session: AsyncSession = Depends(get_session),
 ) -> FindingListOut:
     return await list_findings(
-        session, user, severity=severity, state=state, min_score=None, limit=limit, offset=offset
+        session, user, severity=severity, state=state, min_score=None, limit=limit, offset=offset,
+        search=q, rule=rule, sort=sort,
     )
 
 
@@ -162,8 +187,21 @@ async def finding_detail(session: AsyncSession, f: Finding, user: User) -> Findi
         ).scalars().first()
         comment = last.comment if last else None
     base = finding_out(f, counts, mine, await load_thresholds(session))
+    seen = (
+        await session.execute(
+            select(User.full_name, User.id, FindingAck.at)
+            .join(FindingAck, FindingAck.user_id == User.id)
+            .where(FindingAck.finding_id == f.id)
+            .order_by(FindingAck.at)
+            .limit(10)
+        )
+    ).all()
     return FindingDetailOut(
         **base.model_dump(),
+        currency=f.currency or "SAR",
+        res_model=f.res_model,
+        res_id=f.res_id,
+        seen_by=[SeenByOut(name=n, at=as_utc(at), me=uid == user.id) for n, uid, at in seen],
         explanation_en=f.explanation_en,
         explanation_ar=f.explanation_ar,
         evidence=[EvidenceItem(**e) for e in (f.evidence or [])],

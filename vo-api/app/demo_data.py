@@ -7,6 +7,7 @@ import uuid
 from app.models import Finding, Proposal
 
 E = lambda en, ar, v: {"label_en": en, "label_ar": ar, "value": v}  # noqa: E731
+M = lambda en, ar, v: {"label_en": en, "label_ar": ar, "value": v, "kind": "amount"}  # noqa: E731  an amount: a plain number
 
 DEMO: list[dict] = [
     {
@@ -18,7 +19,7 @@ DEMO: list[dict] = [
         "title_ar": "دفعة مكررة محتملة",
         "explanation_en": "Two payments to the same supplier for the same amount were posted two days apart, with the same bank reference.",
         "explanation_ar": "تم تسجيل دفعتين لنفس المورد بنفس المبلغ بفارق يومين وبنفس المرجع البنكي.",
-        "evidence": [E("Supplier", "المورد", "Demo Supplier A"), E("Amount", "المبلغ", "12,500.00"), E("Days apart", "الفارق بالأيام", "2")],
+        "evidence": [E("Supplier", "المورد", "Demo Supplier A"), M("Amount", "المبلغ", "12500.00"), E("Days apart", "الفارق بالأيام", "2")],
         "proposal": {
             "summary": "Reverse the second payment and ask the supplier for a credit note or refund.",
             "lines": [
@@ -60,7 +61,7 @@ DEMO: list[dict] = [
         "title_ar": "مبلغ أعلى بكثير من المعتاد",
         "explanation_en": "This bill is about 6 times larger than this supplier's usual bills over the last 12 months.",
         "explanation_ar": "هذه الفاتورة أكبر بحوالي 6 مرات من فواتير هذا المورد المعتادة خلال آخر 12 شهراً.",
-        "evidence": [E("Amount", "المبلغ", "48,000.00"), E("Usual median", "الوسيط المعتاد", "7,900.00")],
+        "evidence": [M("Amount", "المبلغ", "48000.00"), M("Usual median", "الوسيط المعتاد", "7900.00")],
         "proposal": None,
     },
     {
@@ -118,6 +119,7 @@ def build_demo() -> tuple[list[Finding], list[Proposal]]:
             explanation_en=d["explanation_en"],
             explanation_ar=d["explanation_ar"],
             evidence=d["evidence"],
+            currency="SAR",
         )
         findings.append(f)
         if d["proposal"]:

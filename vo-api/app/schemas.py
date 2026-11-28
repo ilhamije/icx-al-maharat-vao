@@ -73,6 +73,8 @@ class EvidenceItem(BaseModel):
     label_en: str
     label_ar: str
     value: str
+    kind: Literal["text", "amount"] = "text"  # an amount is a plain number ("12500.00"); the app formats it with the currency
+    currency: str | None = None  # an amount's own currency; null = the finding's
 
 
 class ProposalLine(BaseModel):
@@ -117,9 +119,21 @@ class FindingOut(BaseModel):
     decided_at: _dt.datetime | None
     ack_count: int
     acked_by_me: bool
+    rule_name_en: str | None  # the friendly name of the check, from the same catalogue as the Rules screen
+    rule_name_ar: str | None
+
+
+class SeenByOut(BaseModel):
+    name: str
+    at: _dt.datetime
+    me: bool
 
 
 class FindingDetailOut(FindingOut):
+    currency: str
+    res_model: str | None
+    res_id: int | None
+    seen_by: list[SeenByOut]
     explanation_en: str
     explanation_ar: str
     evidence: list[EvidenceItem]
@@ -137,6 +151,7 @@ class SeverityCounts(BaseModel):
 class FindingListOut(BaseModel):
     items: list[FindingOut]
     total: int
+    has_demo: bool  # any finding in this answer is demo data (one banner on the page, not a tag on every row)
     open_counts: SeverityCounts  # unresolved findings per severity, ignoring the filters
 
 
@@ -284,3 +299,36 @@ class SyncStatusOut(BaseModel):
     errors: list[SyncErrorOut]  # newest first, capped
     cursors: list[SyncCursorOut]
     proof: dict | None  # the newest proof taken (checks and the first mismatches), as stored
+
+
+class ActivityNodeOut(BaseModel):
+    key: str
+    built: bool
+    state: str  # running | ok | attention | quiet | off | not_built
+    last_at: _dt.datetime | None
+    count: int  # events of its own in the window
+
+
+class ActivityEventOut(BaseModel):
+    id: str
+    at: _dt.datetime
+    node: str
+    type: str
+    result: str  # ok | partial | failed | running | info
+    detail: dict | None  # counts only; null for management
+
+
+class AttentionOut(BaseModel):
+    key: str
+    count: int | None
+    path: str
+
+
+class ActivityOut(BaseModel):
+    generated_at: _dt.datetime
+    window_hours: int
+    detail: bool  # false = management: events without detail
+    running: bool
+    nodes: list[ActivityNodeOut]
+    events: list[ActivityEventOut]
+    attention: list[AttentionOut]

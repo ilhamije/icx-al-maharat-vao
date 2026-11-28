@@ -38,13 +38,23 @@ async def _create(email: str, name: str, role: Role, language: str, password: st
     print(f"Created {role.value} {email}")
 
 
-async def _seed_demo() -> None:
+async def _seed_demo(replace: bool = False) -> None:
     from sqlalchemy import func, select
 
     from app.demo_data import build_demo
     from app.models import Finding
 
     async with get_sessionmaker()() as session:
+        if replace:  # only rows marked source="demo" are touched, with what hangs on them
+            from sqlalchemy import delete
+
+            from app.models import FindingAck, Proposal, ReviewDecision
+
+            ids = select(Finding.id).where(Finding.source == "demo")
+            for model in (Proposal, FindingAck, ReviewDecision):
+                await session.execute(delete(model).where(model.finding_id.in_(ids)))
+            await session.execute(delete(Finding).where(Finding.source == "demo"))
+            await session.flush()
         if (await session.execute(select(func.count()).select_from(Finding))).scalar_one():
             sys.exit("The findings table is not empty; demo data is only for an empty database")
         findings, proposals = build_demo()
@@ -61,6 +71,7 @@ def main() -> None:
     sub = p.add_subparsers(dest="cmd", required=True)
     d = sub.add_parser("seed-demo-findings", help="demo findings for screens, never for a real client")
     d.add_argument("--yes-demo", action="store_true", required=True)
+    d.add_argument("--replace", action="store_true", help="first delete the demo findings (source=demo) and what hangs on them")
     c = sub.add_parser("create-user")
     c.add_argument("--email", required=True)
     c.add_argument("--name", required=True)
@@ -69,7 +80,7 @@ def main() -> None:
     args = p.parse_args()
 
     if args.cmd == "seed-demo-findings":
-        asyncio.run(_seed_demo())
+        asyncio.run(_seed_demo(args.replace))
         return
 
     # Same check the login form uses, so nobody is created who could never sign in.

@@ -172,3 +172,50 @@ async def test_advice_only_proposal_can_be_approved(client, make_user, login, se
     p = (await client.get(f"/findings/{vat['id']}", headers=hr)).json()["proposals"][0]
     assert p["lines"] == []
     assert (await client.post(f"/review/proposals/{p['id']}/approve", headers=hr, json={})).status_code == 200
+
+
+# ------------------------------------------------------------------------------------------ search, sort, rule, seen-by
+async def test_search_matches_title_or_record_in_any_case_and_treats_wildcards_as_text(client, make_user, login, seeded):
+    h = await as_role(Role.REVIEWER, make_user, login)
+    by_title = (await client.get("/findings?q=DUPLICATE", headers=h)).json()
+    assert [i["reference"] for i in by_title["items"]] == ["DEMO-PAY-0001"]
+    by_record = (await client.get("/findings?q=demo-bill", headers=h)).json()
+    assert by_record["total"] == 1 and by_record["items"][0]["reference"] == "DEMO-BILL-0310"
+    assert (await client.get("/findings?q=%25", headers=h)).json()["total"] == 0  # "%" is a character, not "everything"
+    assert (await client.get("/findings?q=" + "a" * 201, headers=h)).status_code == 422
+    # the review queue takes the same search, and stays Medium and above
+    assert (await client.get("/review/findings?q=round", headers=h)).json()["total"] == 0  # a low finding is not in the queue
+
+
+async def test_sort_by_score_or_date_and_filter_by_check(client, make_user, login, seeded):
+    h = await as_role(Role.REVIEWER, make_user, login)
+    asc = [i["score"] for i in (await client.get("/findings?sort=score_asc", headers=h)).json()["items"]]
+    assert asc == sorted(asc)
+    newest = (await client.get("/findings?sort=date_desc", headers=h)).json()["items"]
+    dates = [i["created_at"] for i in newest]
+    assert dates == sorted(dates, reverse=True)
+    one = (await client.get("/findings?rule=dup_payment", headers=h)).json()
+    assert one["total"] == 1 and one["items"][0]["rule_code"] == "dup_payment"
+    assert (await client.get("/findings?sort=nonsense", headers=h)).status_code == 422
+
+
+async def test_the_list_says_when_it_holds_demo_data_and_the_rows_carry_the_friendly_check_name(client, make_user, login, seeded):
+    h = await as_role(Role.REVIEWER, make_user, login)
+    body = (await client.get("/findings", headers=h)).json()
+    assert body["has_demo"] is True
+    dup = next(i for i in body["items"] if i["rule_code"] == "dup_payment")
+    assert dup["rule_name_en"] and dup["rule_name_ar"] and dup["rule_name_en"] != "dup_payment"
+
+
+async def test_opening_records_who_saw_it_with_the_time_and_the_detail_carries_currency_and_typed_amounts(client, make_user, login, seeded):
+    h = await as_role(Role.REVIEWER, make_user, login)
+    fid = (await client.get("/findings?rule=dup_payment", headers=h)).json()["items"][0]["id"]
+    before = (await client.get(f"/findings/{fid}", headers=h)).json()
+    assert before["seen_by"] == [] and before["currency"] == "SAR"
+    amount = next(e for e in before["evidence"] if e["kind"] == "amount")
+    assert amount["value"] == "12500.00"  # a plain number: the app formats it
+    after = (await client.post(f"/findings/{fid}/ack", headers=h)).json()
+    assert [(s["name"], s["me"]) for s in after["seen_by"]] == [("Test reviewer", True)]
+    assert after["seen_by"][0]["at"]
+    again = (await client.post(f"/findings/{fid}/ack", headers=h)).json()  # opening twice does not add a second row
+    assert len(again["seen_by"]) == 1

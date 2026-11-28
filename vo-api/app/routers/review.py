@@ -11,7 +11,7 @@ from app.deps import audit, require
 from app.findings_logic import load_thresholds
 from app.models import Finding, Proposal, ReviewDecision, User, utcnow
 from app.permissions import Capability
-from app.routers.findings import finding_detail, list_findings, proposal_out
+from app.routers.findings import SortKey, finding_detail, list_findings, proposal_out
 from app.schemas import (
     DecisionIn,
     FindingDetailOut,
@@ -27,6 +27,9 @@ router = APIRouter(prefix="/review", tags=["review"])
 
 @router.get("/findings", response_model=FindingListOut)
 async def queue(
+    q: str | None = Query(None, max_length=200),
+    rule: str | None = Query(None, max_length=64),
+    sort: SortKey = "score_desc",
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     user: User = Depends(require(Capability.DECIDE_FINDINGS)),
@@ -36,7 +39,8 @@ async def queue(
     only logged (plan: weekly digest), so they are not in the queue."""
     th = await load_thresholds(session)
     return await list_findings(
-        session, user, severity=None, state="open", min_score=th.medium_min, limit=limit, offset=offset
+        session, user, severity=None, state="open", min_score=th.medium_min, limit=limit, offset=offset,
+        search=q, rule=rule, sort=sort,
     )
 
 

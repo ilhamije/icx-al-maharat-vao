@@ -80,6 +80,7 @@ class Finding(Base):
     explanation_ar: Mapped[str] = mapped_column(Text)
     # list of {"label_en", "label_ar", "value"}
     evidence: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    currency: Mapped[str] = mapped_column(String(3), default="SAR")  # the record's currency, for amounts shown with the finding
     status: Mapped[str] = mapped_column(String(16), default="open", index=True)  # open | resolved
     decision: Mapped[str | None] = mapped_column(String(16), nullable=True)  # valid | error | fraud
     decided_by: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
