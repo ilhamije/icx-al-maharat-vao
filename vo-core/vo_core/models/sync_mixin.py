@@ -2,7 +2,7 @@
 
 from odoo import fields, models
 
-# Phase 1 models: masters, accounting, reconciliation (docs: Al-Maharat-VAO/plans/sync-design.md section 4).
+# Phase 1 models: masters, accounting, reconciliation (docs: plans/sync-design.md in the client folder section 4).
 PHASE1 = [
     "res.country",
     "res.currency",

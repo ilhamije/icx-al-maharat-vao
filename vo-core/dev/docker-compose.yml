@@ -2,9 +2,9 @@
 # Own compose project, own Postgres, own volumes. Synthetic data only, never client data.
 # Ports bind to 127.0.0.1 only; 8169 avoids the other local Odoo (8069).
 #
-#   cd /Users/ilham/Runway/Work/vao/vo-core/dev
+#   cd /Users/ilham/Runway/Work/al-maharat-vao/vao/vo-core/dev
 #   docker compose up -d db
-#   ./run.sh init        # creates databases vao_src (pretend source) and vao_mirror
+#   ./run.sh init        # creates databases vo_src (pretend source) and vo_mirror
 name: vaodev
 
 services:

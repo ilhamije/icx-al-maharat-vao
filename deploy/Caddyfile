@@ -1,4 +1,4 @@
-# Site addresses come from .env. A bare host name (vao.example.com) gets an automatic
+# Site addresses come from .env. A bare host name (vo.example.com) gets an automatic
 # Let's Encrypt certificate. A host written as http://... (local testing only) stays plain HTTP.
 
 (security_headers) {
@@ -11,13 +11,13 @@
 	}
 }
 
-{$VAO_APP_HOST} {
+{$VO_APP_HOST} {
 	import security_headers
 	encode zstd gzip
 	reverse_proxy app:3000
 }
 
-{$VAO_API_HOST} {
+{$VO_API_HOST} {
 	import security_headers
 	encode zstd gzip
 	reverse_proxy api:8000

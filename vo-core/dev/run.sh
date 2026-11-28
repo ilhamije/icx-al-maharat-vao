@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 case "${1:-}" in
   init)
     docker compose up -d db
-    for d in vao_src vao_mirror; do
+    for d in vo_src vo_mirror; do
       docker compose run --rm odoo odoo -d "$d" -i base,account --without-demo=all --stop-after-init --no-http
     done
     ;;
@@ -18,8 +18,8 @@ case "${1:-}" in
   test)
     # fresh database every time: installs account + vo_core and runs the vo_core tests
     docker compose up -d db
-    docker compose exec -T db psql -U odoo -d postgres -c "DROP DATABASE IF EXISTS vao_test" >/dev/null
-    docker compose run --rm odoo odoo -d vao_test -i account,vo_core --test-enable --test-tags /vo_core \
+    docker compose exec -T db psql -U odoo -d postgres -c "DROP DATABASE IF EXISTS vo_test" >/dev/null
+    docker compose run --rm odoo odoo -d vo_test -i account,vo_core --test-enable --test-tags /vo_core \
       --stop-after-init --no-http --without-demo=all
     ;;
   *) echo "usage: $0 init | shell <db> <script.py> | upgrade <db> | test"; exit 1;;

@@ -2,7 +2,7 @@
 
 Rows arrive with every reference already translated to LOCAL ids (the worker owns the id map).
 Proven on a local Odoo 19 Community (see tests/test_importer.py and the notes in
-Al-Maharat-VAO/plans/sync-design.md):
+plans/sync-design.md in the client folder):
   * account.move + lines are created in draft with context flags that stop Odoo adding or recomputing lines,
   * the original number and posted state are then set with SQL, because the normal posting path generates a
     new sequence number and runs the posting checks,

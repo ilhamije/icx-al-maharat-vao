@@ -6,6 +6,6 @@
 - GitHub owner of the product repo and the deploy key location:
 - DNS zone and who holds the access:
 - Backup target (rclone remote:path) and last restore test:
-- `VAO_CLIENT_NAME_EN` / `VAO_CLIENT_NAME_AR`:
+- `VO_CLIENT_NAME_EN` / `VO_CLIENT_NAME_AR`:
 - Anthropic key and spend cap for this client:
 - Deployed tags (copy from the server's DEPLOYED file when it changes):

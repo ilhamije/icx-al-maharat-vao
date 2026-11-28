@@ -4,7 +4,7 @@
 #   ./scripts/deploy.sh <tag>
 #   ./scripts/deploy.sh v0.1.0
 #
-# The whole repo (vao-api, vao-app, deploy) moves to that tag together, so the API and the app
+# The whole repo (vo-api, vo-app, deploy) moves to that tag together, so the API and the app
 # can never be on different versions. Rolling back = run it again with the previous tag (see DEPLOYED).
 set -euo pipefail
 

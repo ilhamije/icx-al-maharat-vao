@@ -1,4 +1,4 @@
-# Runs inside `odoo shell -d vao_src`. Builds a tiny synthetic ledger: 1 partner, accounts, journals,
+# Runs inside `odoo shell -d vo_src`. Builds a tiny synthetic ledger: 1 partner, accounts, journals,
 # 1 posted customer invoice (with a tax), 1 posted payment, reconciled. Synthetic data only.
 env = env  # noqa: F821  (provided by odoo shell)
 company = env.company

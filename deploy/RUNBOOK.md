@@ -6,10 +6,10 @@ run against DigitalOcean, Cloudflare or GitHub. The stack itself was tested loca
 
 This runbook is generic: one deployment per client. The client's own values (domain, region, server IP,
 names, backup space) are written in that client's folder, in `client/deploy-notes.md`
-(template: `/Users/ilham/Runway/Work/vao/client-template`). Below, `<app-host>` and `<api-host>` are
+(template: `/Users/ilham/Runway/Work/al-maharat-vao/vao/client-template`). Below, `<app-host>` and `<api-host>` are
 that client's two host names.
 
-Folder: `/Users/ilham/Runway/Work/vao/deploy`
+Folder: `/Users/ilham/Runway/Work/al-maharat-vao/vao/deploy`
 
 ## 0. Decide first
 
@@ -18,7 +18,7 @@ Folder: `/Users/ilham/Runway/Work/vao/deploy`
 | Domain | two subdomains of one parent domain, `<app-host>` and `<api-host>` | They share one site, which the refresh cookie (SameSite=Strict) needs. If the domain belongs to the client, keep the DNS access in your hands. |
 | Region | Frankfurt (FRA1) or Bangalore (BLR1). DigitalOcean has no Middle East region. | Not measured. Pick one, test the speed from the client's city, move if bad. |
 | Size | 2 vCPU / 4 GB RAM, regular droplet, Ubuntu 24.04 LTS | The Next.js build needs about 2 GB. Check current DigitalOcean prices yourself. |
-| Repo | one product repo (`vao`) holding vao-api, vao-app and deploy | One tag deploys all three together. Client-specific files are never in it. |
+| Repo | one product repo (`vao`) holding vo-api, vo-app and deploy | One tag deploys all three together. Client-specific files are never in it. |
 | Off-site backups | a DigitalOcean Space (or any S3 storage) used through `rclone` | Lesson from the AWS suspension: a backup only on the server dies with the server. |
 
 ## 1. Create the droplet (DigitalOcean control panel)
@@ -93,7 +93,7 @@ orange proxy on; if you do, set Cloudflare SSL/TLS mode to **Full (strict)**.
 
 Fill in: two generated secrets (the command is in the file), the two host names, the two full URLs
 (`https://<app-host>` and `https://<api-host>`), the optional client name for the login page, and
-`VAO_COOKIE_SECURE=true`. Never commit `.env`. A copy of the finished values (without the secrets) goes in the
+`VO_COOKIE_SECURE=true`. Never commit `.env`. A copy of the finished values (without the secrets) goes in the
 client's `client/deploy-notes.md`.
 
 ## 6. Release and deploy
@@ -129,28 +129,28 @@ sign in, and create the other users in the Admin screen.
 - Sign in, reload the page: you stay signed in. Switch Arabic/English.
 - From your Mac: `nc -z <droplet-ip> 5432` and `nc -z <droplet-ip> 8000` must both **fail**.
 - After a login, check the recorded IP is yours, not a 172.x address:
-  `docker compose exec -T postgres psql -U vao -d vao -c "select event, ip from audit_events order by id desc limit 3"`
+  `docker compose exec -T postgres psql -U vo -d vo -c "select event, ip from audit_events order by id desc limit 3"`
 
 ## 9. Backups (do this before real data goes in)
 
 Off-site target: create a DigitalOcean Space, make an access key, then on the server:
 
-    rclone config        # new remote, type s3, provider DigitalOcean Spaces, name it "vaospace"
-    echo 'VAO_BACKUP_REMOTE=vaospace:your-space-name/vao' >> /opt/vao/deploy/.env
-    sudo mkdir -p /var/backups/vao && sudo chown deploy:deploy /var/backups/vao
+    rclone config        # new remote, type s3, provider DigitalOcean Spaces, name it "vospace"
+    echo 'VO_BACKUP_REMOTE=vospace:your-space-name/vao' >> /opt/vao/deploy/.env
+    sudo mkdir -p /var/backups/vo && sudo chown deploy:deploy /var/backups/vo
     /opt/vao/deploy/scripts/backup.sh          # run once by hand, check it says "copied off-site"
 
 Nightly at 02:30 server time:
 
-    ( crontab -l 2>/dev/null; echo '30 2 * * * /opt/vao/deploy/scripts/backup.sh >> /var/log/vao-backup.log 2>&1' ) | crontab -
-    sudo touch /var/log/vao-backup.log && sudo chown deploy:deploy /var/log/vao-backup.log
+    ( crontab -l 2>/dev/null; echo '30 2 * * * /opt/vao/deploy/scripts/backup.sh >> /var/log/vo-backup.log 2>&1' ) | crontab -
+    sudo touch /var/log/vo-backup.log && sudo chown deploy:deploy /var/log/vo-backup.log
 
 The script keeps 14 days on the server and copies every dump to the Space. Dumps are not encrypted by
 the script; enable server-side encryption on the Space or encrypt with `rclone crypt`.
 
 **Test a restore once** on a scratch machine or a scratch compose project:
 
-    gunzip -c vao-XXXX.sql.gz | docker compose exec -T postgres psql -U vao -d vao
+    gunzip -c vo-XXXX.sql.gz | docker compose exec -T postgres psql -U vo -d vo
 
 A backup you never restored is a hope, not a backup.
 
@@ -165,7 +165,7 @@ A backup you never restored is a hope, not a backup.
 
 Look at `DEPLOYED` for the previous tag and run `./scripts/deploy.sh <old tag>`.
 Migrations only go forward. Keep each migration backward compatible with the previous release, or
-restore the pre-deploy backup that the script took (`/var/backups/vao`).
+restore the pre-deploy backup that the script took (`/var/backups/vo`).
 
 ## 12. Not covered yet
 
@@ -180,10 +180,10 @@ restore the pre-deploy backup that the script took (`/var/backups/vao`).
 
     cd /opt-or-local/deploy
     # an env file outside the repo, with plain-http host names and spare ports:
-    #   VAO_APP_HOST=http://vao.localhost      VAO_API_HOST=http://api.vao.localhost
-    #   VAO_APP_URL=http://vao.localhost:8080  VAO_API_URL=http://api.vao.localhost:8080
-    #   VAO_COOKIE_SECURE=false  VAO_HTTP_PORT=8080  VAO_HTTPS_PORT=8443  (+ the two secrets)
+    #   VO_APP_HOST=http://vo.localhost      VO_API_HOST=http://api.vo.localhost
+    #   VO_APP_URL=http://vo.localhost:8080  VO_API_URL=http://api.vo.localhost:8080
+    #   VO_COOKIE_SECURE=false  VO_HTTP_PORT=8080  VO_HTTPS_PORT=8443  (+ the two secrets)
     # (the local stack uses the same compose file and the same images as a client deployment)
-    docker compose --env-file /path/to/local.env -p vaotest up -d --build
-    # open http://vao.localhost:8080
-    docker compose --env-file /path/to/local.env -p vaotest down -v
+    docker compose --env-file /path/to/local.env -p votest up -d --build
+    # open http://vo.localhost:8080
+    docker compose --env-file /path/to/local.env -p votest down -v
