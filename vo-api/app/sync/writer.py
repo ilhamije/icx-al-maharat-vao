@@ -20,6 +20,14 @@ class Writer(Protocol):
     def import_moves(self, rows: list[dict], batch_id: int) -> list[dict]: ...
     def restore_stored(self, items: list[dict]) -> int: ...
     def proof_snapshot(self, level: str, models: list[str]) -> dict: ...
+    def versions(self, model: str, after_id: int, limit: int) -> list[dict]:
+        """What the mirror holds per source id, ordered by source id: {source_id, write_date, deleted, parent}.
+        `parent` is the source id of the move for a line, else None. For the nightly deletion and drift pass."""
+        ...
+
+    def mark_deleted(self, model: str, source_ids: list[int]) -> int:
+        """Soft delete: flag the records, never remove them. Returns how many were flagged."""
+        ...
 
 
 class FakeWriter:
@@ -32,6 +40,8 @@ class FakeWriter:
         self.restored: list[dict] = []
         self.reject: set[tuple[str, int]] = set()  # (model, source_id) the mirror refuses
         self.fail_after: int | None = None  # raise WriterUnavailable once this many write calls were made
+        self.deleted: set[tuple[str, int]] = set()  # soft-deleted (model, source_id)
+        self.drift_calls: list[tuple] = []  # versions / mark_deleted, kept apart from `calls`
         self._next = 100
 
     def _local(self, model, source_id):
@@ -55,6 +65,7 @@ class FakeWriter:
         action = "skipped" if same else ("updated" if old else "created")
         if action != "skipped":
             self.records[key] = row
+            self.deleted.discard(key)  # a record that is written again is not deleted
         return {"source_id": row["source_id"], "local_id": self._local(model, row["source_id"]), "action": action}
 
     def import_records(self, model, rows, batch_id):
@@ -84,6 +95,10 @@ class FakeWriter:
                 for l in r.get("lines", [])
             ]
             if res["action"] != "skipped":  # like vo_core: a same-version move leaves its lines alone
+                keep = {l["source_id"] for l in r.get("lines", [])}
+                for k in [k for k, v in self.records.items()
+                          if k[0] == "account.move.line" and v.get("_move") == r["source_id"] and k[1] not in keep]:
+                    del self.records[k]  # the complete line set: a line that is not in the row was removed in the source
                 for l in r.get("lines", []):
                     self.records[("account.move.line", l["source_id"])] = {**l, "_move": r["source_id"]}
             out.append(res)
@@ -101,7 +116,8 @@ class FakeWriter:
         by_local = {local: key[1] for key, local in self.local_ids.items() if key[0] == "account.account"}
         types = {sid: self.records[("account.account", sid)]["values"].get("account_type")
                  for (model, sid) in self.records if model == "account.account"}
-        posted = {sid for (model, sid), r in self.records.items() if model == "account.move" and r.get("state") == "posted"}
+        posted = {sid for (model, sid), r in self.records.items()
+                  if model == "account.move" and r.get("state") == "posted" and (model, sid) not in self.deleted}
         lines = [
             (by_local.get(r["values"].get("account_id")), r["values"].get("date"), r["values"].get("debit", 0.0),
              r["values"].get("credit", 0.0), (r.get("stored") or {}).get("amount_residual", 0.0),
@@ -109,8 +125,21 @@ class FakeWriter:
             for (model, _), r in self.records.items() if model == "account.move.line" and r.get("_move") in posted
         ]
         tb, residual = accumulate(level, lines, types)
-        return {"counts": {m: sum(1 for (model, _) in self.records if model == m) for m in models},
+        return {"counts": {m: sum(1 for k in self.records if k[0] == m and k not in self.deleted) for m in models},
                 "tb": tb, "residual": residual}
+
+    def versions(self, model, after_id, limit):
+        self.drift_calls.append(("versions", model, after_id))
+        rows = sorted(((k[1], r) for k, r in self.records.items() if k[0] == model and k[1] > after_id),
+                      key=lambda t: t[0])
+        return [{"source_id": sid, "write_date": r["source_write_date"][:19], "deleted": (model, sid) in self.deleted,
+                 "parent": r.get("_move")} for sid, r in rows[:limit]]
+
+    def mark_deleted(self, model, source_ids):
+        self.drift_calls.append(("mark_deleted", model, tuple(source_ids)))
+        fresh = {(model, i) for i in source_ids if (model, i) in self.records} - self.deleted
+        self.deleted |= fresh
+        return len(fresh)
 
 
 class Json2Writer:
@@ -160,3 +189,9 @@ class Json2Writer:
 
     def proof_snapshot(self, level, models):
         return self._call("proof_snapshot", {"level": level, "models": models})
+
+    def versions(self, model, after_id, limit):
+        return self._call("versions", {"model": model, "after_id": after_id, "limit": limit})
+
+    def mark_deleted(self, model, source_ids):
+        return int(self._call("mark_deleted", {"model": model, "source_ids": source_ids}))

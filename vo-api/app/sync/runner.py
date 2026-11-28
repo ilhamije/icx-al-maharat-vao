@@ -32,6 +32,16 @@ RECONCILE_MODEL = "account.partial.reconcile"
 SETTING_KEY = "sync"  # app_settings value {"enabled": false} stops the worker without a deploy
 
 
+@dataclass(frozen=True)
+class DriftConfig:
+    """The nightly deletion and drift pass (design section 6). It runs at the end of a full or bootstrap run."""
+
+    max_delete_fraction: float = 0.2  # more soft-deletes than this share of a model is refused (a source that answers
+    min_guard: int = 100  # with a partial list must not wipe the mirror); up to this many are always allowed
+    page: int = 5000
+    chunk: int = 500
+
+
 @dataclass
 class RunResult:
     status: str  # ok | partial | failed | already_running | disabled
@@ -86,10 +96,12 @@ class _Ctx:
         self.extras: dict[str, list[str]] = {}
         self.stored: list[dict] = []  # values to reapply after the reconciliations of this run were imported
         self.sent_moves: set[int] = set()
+        self.forced_moves: set[int] = set()  # moves the drift pass already resent in this run
+        self.src_ids: dict[str, set[int]] = {}  # ids present in the source, per model, from the drift pass
 
     def count(self, model: str, key: str, n: int = 1):
         c = self.counts.setdefault(model, {"created": 0, "updated": 0, "skipped": 0, "errors": 0})
-        c[key] += n
+        c[key] = c.get(key, 0) + n  # "deleted" and "repaired" appear only when the drift pass did something
 
 
 # ---------------------------------------------------------------------------------------------- state helpers
@@ -130,7 +142,8 @@ async def _resolve_errors(s: AsyncSession, model: str, source_ids: list[int]):
 async def _open_error_ids(sm, model: str) -> list[int]:
     async with sm() as s:
         return list((await s.execute(select(SyncError.source_id).where(
-            SyncError.model == model, SyncError.resolved_at.is_(None)).order_by(SyncError.source_id))).scalars())
+            SyncError.model == model, SyncError.resolved_at.is_(None), SyncError.source_id > 0)
+            .order_by(SyncError.source_id))).scalars())  # id 0 = a pass-level error (the drift guard), not a record
 
 
 async def _get_cursor(sm, model: str) -> Cursor | None:
@@ -308,10 +321,12 @@ async def run_sync(
     triggered_by=None,
     page_size: int = PAGE_SIZE,
     proof: ProofConfig | None = None,
+    drift: DriftConfig | None = DriftConfig(),
 ) -> RunResult:
     """kind: light (the models that change all day) | full | bootstrap (all models). One run at a time.
     proof: if given, the mirror is compared with the source after the run (see app/sync/proof.py); a failed proof makes
-    the data stale. The scheduler must pass it; None is for tests that do not care."""
+    the data stale. The scheduler must pass it; None is for tests that do not care.
+    drift: the deletion and drift pass that closes a full or bootstrap run; None switches it off."""
     engine = sm.kw["bind"]
     async with advisory_lock(engine) as got:
         if not got:
@@ -332,6 +347,9 @@ async def run_sync(
                 await _pass_model(ctx, spec)
                 if spec.model == RECONCILE_MODEL:
                     await _restore(ctx)
+            if kind != "light" and drift is not None:
+                await _drift_pass(ctx, drift)
+                await _restore(ctx)  # moves the pass resent
         except _Stopped:
             status, failure = "failed", "stopped by the kill switch"
         except (SourceError, WriterUnavailable) as exc:
@@ -358,3 +376,110 @@ async def _restore(ctx: _Ctx):
     """Importing reconciliations makes Odoo recompute residuals: put the source's stored values back (design section 12)."""
     for i in range(0, len(ctx.stored), 500):
         await asyncio.to_thread(ctx.writer.restore_stored, ctx.stored[i : i + 500])
+    ctx.stored.clear()
+
+
+# ---------------------------------------------------------------------------------------------- deletion and drift (S5)
+def _same_second(a: str, b: str) -> bool:
+    return (a or "")[:19] == (b or "")[:19]
+
+
+def _collect_source(source: Source, model: str, page: int) -> dict[int, str]:
+    out: dict[int, str] = {}
+    after = 0
+    while True:
+        rows = source.versions(model, after, page)
+        out.update(rows)
+        if len(rows) < page:
+            return out
+        after = rows[-1][0]
+
+
+def _collect_mirror(writer: Writer, model: str, page: int) -> dict[int, dict]:
+    out: dict[int, dict] = {}
+    after = 0
+    while True:
+        rows = writer.versions(model, after, page)
+        out.update({r["source_id"]: r for r in rows})
+        if len(rows) < page:
+            return out
+        after = rows[-1]["source_id"]
+
+
+async def _resend(ctx: _Ctx, spec: ModelSpec, ids: list[int], chunk: int) -> int:
+    """Reads these records again and writes them with `force`, so the mirror rewrites them even if it thinks it has the version."""
+    done = 0
+    for i in range(0, len(ids), chunk):
+        recs = await asyncio.to_thread(ctx.source.read_ids, spec.model, _fields_for(ctx, spec), ids[i : i + chunk])
+        await _write_batch(ctx, spec, recs, force=True, final=True)
+        done += len(recs)
+        if spec.importer == "moves" and not spec.parent:
+            ctx.forced_moves.update(r["id"] for r in recs)
+    return done
+
+
+async def _soft_delete(ctx: _Ctx, model: str, gone: list[int], live: int, cfg: DriftConfig) -> None:
+    """Flags records that are no longer in the source. Refuses a suspiciously large batch: that is an error row, not a purge."""
+    limit = max(cfg.min_guard, cfg.max_delete_fraction * live)
+    if len(gone) > limit:
+        await _record_error(ctx, model, 0, f"drift pass refused to soft-delete {len(gone)} of {live} records "
+                            "(the source may have answered with a partial list); nothing was deleted")
+        return
+    await asyncio.to_thread(ctx.writer.mark_deleted, model, gone)
+    async with ctx.sm() as s:
+        for sid in gone:
+            row = await s.get(IdMapRow, (model, sid))
+            if row:
+                row.deleted_at = utcnow()
+        await _resolve_errors(s, model, [0])
+        await s.commit()
+    ctx.count(model, "deleted", len(gone))
+
+
+async def _drift_model(ctx: _Ctx, spec: ModelSpec, cfg: DriftConfig) -> None:
+    src = await asyncio.to_thread(_collect_source, ctx.source, spec.model, cfg.page)
+    mir = await asyncio.to_thread(_collect_mirror, ctx.writer, spec.model, cfg.page)
+    ctx.src_ids[spec.model] = set(src)
+    live = {i for i, m in mir.items() if not m["deleted"]}
+    gone = sorted(live - src.keys())
+    again = sorted(i for i in src if i not in mir or mir[i]["deleted"]  # never arrived, or flagged deleted and back
+                   or not _same_second(src[i], mir[i]["write_date"]))  # a version the incremental pass missed
+
+    if spec.parent:  # a line: the move carries its lines, so every difference becomes "send that move again"
+        parents = ctx.src_ids.get(spec.parent, set())
+        move_ids = {mir[i]["parent"] for i in gone if mir[i].get("parent")}  # lines that are gone: the mirror knows the move
+        if again:
+            for i in range(0, len(again), cfg.chunk):
+                rows = await asyncio.to_thread(ctx.source.read_ids, spec.model, [spec.parent_field], again[i : i + cfg.chunk])
+                move_ids.update(ref_id(r[spec.parent_field]) for r in rows)
+        todo = sorted(m for m in move_ids if m in parents and m not in ctx.forced_moves)
+        n = await _resend(ctx, SPECS[spec.parent], todo, cfg.chunk)
+        if n:
+            ctx.count(spec.parent, "repaired", n)
+        # lines of a move that is gone from the source go with it: flagged, so the mirror's counts match the source's.
+        # (A line removed from a live move was removed by the resend above.)
+        orphans = [i for i in gone if mir[i].get("parent") not in parents]
+        if orphans:
+            await _soft_delete(ctx, spec.model, orphans, len(live), cfg)
+        return
+
+    if gone:
+        await _soft_delete(ctx, spec.model, gone, len(live), cfg)
+    else:
+        async with ctx.sm() as s:
+            await _resolve_errors(s, spec.model, [0])
+            await s.commit()
+    todo = [i for i in again if not (spec.importer == "moves" and i in ctx.forced_moves)]
+    n = await _resend(ctx, spec, todo, cfg.chunk)
+    if n:
+        ctx.count(spec.model, "repaired", n)
+
+
+async def _drift_pass(ctx: _Ctx, cfg: DriftConfig) -> None:
+    """Compares the id and version of every record in the source with what the mirror holds (design section 6):
+    gone from the source -> soft-deleted; missing, flagged deleted, or a different version -> read again and rewritten.
+    Lines are compared too; a difference sends the whole move again."""
+    for spec in ORDERED:
+        if not await _enabled(ctx.sm):
+            raise _Stopped()
+        await _drift_model(ctx, spec, cfg)

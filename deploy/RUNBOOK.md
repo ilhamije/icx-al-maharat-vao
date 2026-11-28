@@ -178,6 +178,8 @@ restore the pre-deploy backup that the script took (`/var/backups/vo`).
 
 ## Local test of this exact stack
 
+(For everyday local work use `docker-compose.local.yml` instead, see the repo README: no env file, no host names.)
+
     cd /opt-or-local/deploy
     # an env file outside the repo, with plain-http host names and spare ports:
     #   VO_APP_HOST=http://vo.localhost      VO_API_HOST=http://api.vo.localhost

@@ -121,6 +121,20 @@ class TestImporter(TransactionCase):
         self.assertEqual(snap["counts"], {"account.move": 0})
         self.assertEqual(snap["tb"], {})
 
+    def test_versions_lists_what_the_mirror_holds_with_deleted_flag_and_the_move_of_a_line(self):
+        self.imp.import_moves([self._invoice_row()], batch_id=1)
+        moves = self.imp.versions("account.move", 0, 10)
+        self.assertEqual([(m["source_id"], m["deleted"], m["write_date"]) for m in moves],
+                         [(1, False, "2026-11-01 10:00:00")])  # second precision, as the mirror keeps it
+        lines = self.imp.versions("account.move.line", 0, 10)
+        self.assertEqual([l["source_id"] for l in lines], [101, 102, 103])  # ordered by source id
+        self.assertEqual({l["parent"] for l in lines}, {1})
+        self.assertEqual([l["source_id"] for l in self.imp.versions("account.move.line", 101, 1)], [102])  # paging
+        self.imp.mark_deleted("account.move", [1])
+        self.assertTrue(self.imp.versions("account.move", 0, 10)[0]["deleted"])
+        with self.assertRaises(UserError):
+            self.imp.versions("res.users", 0, 10)
+
     def test_proof_snapshot_refuses_an_unknown_model_and_level(self):
         with self.assertRaises(UserError):
             self.imp.proof_snapshot("light", ["res.users"])

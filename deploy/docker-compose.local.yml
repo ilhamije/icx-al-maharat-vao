@@ -1,0 +1,64 @@
+# LOCAL development stack: Postgres, migrations, API and web app, all in Docker. Plain http, nothing is published
+# except the two ports below, and only on 127.0.0.1. NOT for a server: it has fixed dev secrets and no HTTPS
+# (the server uses docker-compose.yml, see RUNBOOK.md).
+#
+#   cd /Users/ilham/Runway/Work/al-maharat-vao/vao/deploy
+#   docker compose -f docker-compose.local.yml -p vo-local up -d --build
+#   docker compose -f docker-compose.local.yml -p vo-local exec api python -m app.cli create-user \
+#     --email you@example.com --name "Your Name" --role reviewer
+#   open http://localhost:3000
+#   docker compose -f docker-compose.local.yml -p vo-local down        # stop (keeps the data)
+#   docker compose -f docker-compose.local.yml -p vo-local down -v     # stop and delete the data
+#
+# The web app and the API must share a site (both are localhost), or the SameSite=Strict refresh cookie is not sent.
+# NEXT_PUBLIC_API_URL is baked into the web image: after changing VO_LOCAL_API_PORT, rebuild with --build.
+
+x-api-env: &api-env
+  VO_DATABASE_URL: postgresql+asyncpg://vo:vo-local-dev-only@postgres:5432/vo
+  VO_JWT_SECRET: local-development-only-secret-do-not-use-on-a-server-0123456789
+  VO_COOKIE_SECURE: "false"
+  VO_CORS_ORIGINS: http://localhost:${VO_LOCAL_APP_PORT:-3000}
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: vo
+      POSTGRES_DB: vo
+      POSTGRES_PASSWORD: vo-local-dev-only
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vo -d vo"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  migrate:
+    build: ../vo-api
+    image: vo-api:local
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    environment: *api-env
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    image: vo-api:local
+    environment: *api-env
+    ports:
+      - "127.0.0.1:${VO_LOCAL_API_PORT:-8000}:8000"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  app:
+    build:
+      context: ../vo-app
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:${VO_LOCAL_API_PORT:-8000}
+    image: vo-app:local
+    ports:
+      - "127.0.0.1:${VO_LOCAL_APP_PORT:-3000}:3000"
+
+volumes:
+  pgdata:

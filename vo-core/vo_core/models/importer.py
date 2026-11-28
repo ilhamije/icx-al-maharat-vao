@@ -284,6 +284,27 @@ class VoImporter(models.AbstractModel):
         recs.write({"x_source_deleted_at": when})
         return len(recs)
 
+    @api.model
+    def versions(self, model, after_id, limit):
+        """What the mirror holds per source id, for the nightly deletion and drift pass (worker side: app/sync/runner.py).
+        Ordered by source id. `parent` is the source id of the move for a line. Read-only."""
+        from .sync_mixin import PHASE1
+
+        if model not in PHASE1:
+            raise UserError(f"versions: model {model!r} is not a synced model")
+        limit = max(1, min(int(limit), 20000))
+        recs = self.env[model].with_context(active_test=False).search(
+            [("x_source_id", ">", after_id)], order="x_source_id asc", limit=limit)
+        parents = {}
+        if model == "account.move.line":
+            parents = {l.id: l.move_id.x_source_id or None for l in recs}
+        return [
+            {"source_id": r.x_source_id,
+             "write_date": fields.Datetime.to_string(r.x_source_write_date) if r.x_source_write_date else "",
+             "deleted": bool(r.x_source_deleted_at), "parent": parents.get(r.id)}
+            for r in recs
+        ]
+
     # ------------------------------------------------------------------ the proof (worker side: app/sync/proof.py)
     @api.model
     def proof_snapshot(self, level, models):

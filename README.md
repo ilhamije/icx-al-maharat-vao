@@ -27,3 +27,19 @@ One codebase, one deployment per client. Nothing in this repo is specific to a c
 
 Not built yet (add when client two shows what actually varies): per-client language-pack overrides,
 a second ERP connector, any multi-tenant feature.
+
+## Run it in Docker (local, plain http)
+
+Postgres, migrations, the API (http://localhost:8000) and the web app (http://localhost:3000), nothing to install but Docker.
+The first build takes about 4 minutes.
+
+    cd /Users/ilham/Runway/Work/al-maharat-vao/vao/deploy
+    docker compose -f docker-compose.local.yml -p vo-local up -d --build
+    docker compose -f docker-compose.local.yml -p vo-local exec api python -m app.cli create-user \
+      --email you@example.com --name "Your Name" --role reviewer
+    # then open http://localhost:3000
+
+Other roles: run `create-user` again with `--role management`, `auditor` or `icx_admin` (only the ICX admin sees "Sync status").
+After a code change: the same `up -d --build`. Stop: `down` (keeps the data) or `down -v` (deletes it).
+Ports busy? Set `VO_LOCAL_APP_PORT` and `VO_LOCAL_API_PORT` in the shell before `up` (rebuild with `--build`).
+This stack has fixed dev secrets and no HTTPS: it is for your machine only, never a server (see `deploy/RUNBOOK.md`).

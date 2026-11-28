@@ -4,6 +4,9 @@ Virtual Accountant Office API. FastAPI, PostgreSQL, JWT auth with four roles.
 
 ## Run locally
 
+Easiest: everything in Docker (Postgres, migrations, API and web app), see "Run it in Docker" in the repo README
+(`/Users/ilham/Runway/Work/al-maharat-vao/vao/README.md`). Without Docker:
+
     cd /Users/ilham/Runway/Work/al-maharat-vao/vao/vo-api
     cp .env.example .env        # then fill VO_JWT_SECRET (see the comment in the file)
     uv sync
@@ -12,6 +15,8 @@ Virtual Accountant Office API. FastAPI, PostgreSQL, JWT auth with four roles.
     uv run uvicorn app.main:app --reload
 
 For plain http on localhost set `VO_COOKIE_SECURE=false`.
+If `uv run` says "Failed to spawn: uvicorn" or `alembic` finds no tables, the `.venv` was made before the folder moved (its scripts
+point at the old path): `rm -rf .venv && uv sync`.
 
 ## Tests
 
