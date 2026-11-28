@@ -2,19 +2,26 @@
 
 import { useState } from "react";
 import { apiFetch } from "@/lib/api";
-import { checkLines, type Proposal, type ProposalLine } from "@/lib/findings";
+import { checkLines, fill, totalsOf, type Proposal, type ProposalLine } from "@/lib/findings";
+import { formatAmount } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
 
 type Props = {
   proposal: Proposal;
-  canApprove: boolean;
+  currency: string;
+  // The reviewer may edit a draft while the finding is open; the decision form owns approve and reject.
+  canEdit: boolean;
+  // The finding is already decided but this draft is still open (the second call failed): offer approve and reject here.
+  standalone: boolean;
   onChanged: (p: Proposal) => void;
+  onEditingChange?: (editing: boolean) => void;
 };
 
-export function ProposalCard({ proposal, canApprove, onChanged }: Props) {
-  const { t } = useI18n();
+export function ProposalCard({ proposal, currency, canEdit, standalone, onChanged, onEditingChange }: Props) {
+  const { t, lang } = useI18n();
   const f = t.findings.proposals;
-  const [editing, setEditing] = useState(false);
+  const g = t.findings;
+  const [editing, setEditingState] = useState(false);
   const [summary, setSummary] = useState(proposal.summary);
   const [lines, setLines] = useState<ProposalLine[]>(proposal.lines);
   const [comment, setComment] = useState("");
@@ -22,7 +29,14 @@ export function ProposalCard({ proposal, canApprove, onChanged }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   const draft = proposal.state === "draft";
-  const check = checkLines(editing ? lines : proposal.lines);
+  const shown = editing ? lines : proposal.lines;
+  const check = checkLines(shown);
+  const totals = totalsOf(shown);
+
+  function setEditing(v: boolean) {
+    setEditingState(v);
+    onEditingChange?.(v);
+  }
 
   async function call(path: string, init: RequestInit): Promise<Proposal | null> {
     setBusy(true);
@@ -63,6 +77,9 @@ export function ProposalCard({ proposal, canApprove, onChanged }: Props) {
     setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   }
 
+  // A zero on the unused side is noise in a journal: show a dash.
+  const cell = (v: string) => (Number(v) === 0 || v.trim() === "" ? "—" : formatAmount(v, lang));
+
   return (
     <div className="proposal">
       <div className="proposal-head">
@@ -81,40 +98,52 @@ export function ProposalCard({ proposal, canApprove, onChanged }: Props) {
       {(editing || proposal.lines.length > 0) && (
         <div className="table-wrap">
           <table className="lines">
+            <caption className="sr-only">{fill(g.amountsIn, { currency })}</caption>
             <thead>
               <tr>
-                <th>{f.account}</th>
-                <th>{f.debit}</th>
-                <th>{f.credit}</th>
-                {editing && <th />}
+                <th scope="col">{f.account}</th>
+                <th scope="col" className="num">{f.debit} <span className="muted">({currency})</span></th>
+                <th scope="col" className="num">{f.credit} <span className="muted">({currency})</span></th>
+                {editing && <th scope="col"><span className="sr-only">{f.removeLine}</span></th>}
               </tr>
             </thead>
             <tbody>
-              {(editing ? lines : proposal.lines).map((l, i) => (
+              {shown.map((l, i) => (
                 <tr key={i}>
                   {editing ? (
                     <>
                       <td><input aria-label={f.account} value={l.account} onChange={(e) => setLine(i, { account: e.target.value })} /></td>
-                      <td><input aria-label={f.debit} dir="ltr" inputMode="decimal" value={l.debit} onChange={(e) => setLine(i, { debit: e.target.value })} /></td>
-                      <td><input aria-label={f.credit} dir="ltr" inputMode="decimal" value={l.credit} onChange={(e) => setLine(i, { credit: e.target.value })} /></td>
+                      <td><input className="num" aria-label={f.debit} dir="ltr" inputMode="decimal" value={l.debit} onChange={(e) => setLine(i, { debit: e.target.value })} /></td>
+                      <td><input className="num" aria-label={f.credit} dir="ltr" inputMode="decimal" value={l.credit} onChange={(e) => setLine(i, { credit: e.target.value })} /></td>
                       <td>
-                        <button type="button" className="btn-quiet" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}>
-                          {f.removeLine}
-                        </button>
+                        <button type="button" className="btn-quiet" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}>{f.removeLine}</button>
                       </td>
                     </>
                   ) : (
                     <>
                       <td>{l.account}</td>
-                      <td dir="ltr" style={{ textAlign: "start" }}>{l.debit}</td>
-                      <td dir="ltr" style={{ textAlign: "start" }}>{l.credit}</td>
+                      <td className="num" dir="ltr">{cell(l.debit)}</td>
+                      <td className="num" dir="ltr">{cell(l.credit)}</td>
                     </>
                   )}
                 </tr>
               ))}
             </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row">{g.totals}</th>
+                <td className="num" dir="ltr"><strong>{formatAmount(totals.debit, lang)}</strong></td>
+                <td className="num" dir="ltr"><strong>{formatAmount(totals.credit, lang)}</strong></td>
+                {editing && <td />}
+              </tr>
+            </tfoot>
           </table>
         </div>
+      )}
+      {shown.length > 0 && (
+        <p className={totals.balanced ? "ok" : "error"} role="status">
+          {totals.balanced ? `✓ ${g.balanced}` : fill(g.notBalanced, { diff: formatAmount(totals.diff, lang) })}
+        </p>
       )}
       {editing && (
         <button type="button" className="btn-quiet" onClick={() => setLines((ls) => [...ls, { account: "", debit: "0", credit: "0" }])}>
@@ -122,18 +151,11 @@ export function ProposalCard({ proposal, canApprove, onChanged }: Props) {
         </button>
       )}
       {!editing && proposal.lines.length === 0 && <p className="muted">{f.adviceOnly}</p>}
-      {check === "unbalanced" && draft && <p className="error">{f.unbalanced}</p>}
 
       {!draft && proposal.decision_comment && <p className="muted">{proposal.decision_comment}</p>}
 
-      {draft && canApprove && (
+      {draft && canEdit && (
         <>
-          {!editing && (
-            <label className="field">
-              <span>{f.comment}</span>
-              <input value={comment} onChange={(e) => setComment(e.target.value)} maxLength={2000} />
-            </label>
-          )}
           {error && <p className="error" role="alert">{error}</p>}
           <div className="row">
             {editing ? (
@@ -144,14 +166,23 @@ export function ProposalCard({ proposal, canApprove, onChanged }: Props) {
                 </button>
               </>
             ) : (
-              <>
-                <button type="button" className="btn" disabled={busy || check !== "ok"} onClick={() => decide("approve")}>{f.approve}</button>
-                <button type="button" className="btn-quiet" disabled={busy} onClick={() => setEditing(true)}>{f.edit}</button>
-                <button type="button" className="btn-quiet" disabled={busy} onClick={() => decide("reject")}>{f.reject}</button>
-              </>
+              <button type="button" className="btn-quiet" disabled={busy} onClick={() => setEditing(true)}>{g.editFix}</button>
             )}
           </div>
-          {!editing && <p className="muted small">{f.notSent}</p>}
+        </>
+      )}
+
+      {draft && standalone && (
+        <>
+          <label className="field">
+            <span>{f.comment}</span>
+            <input value={comment} onChange={(e) => setComment(e.target.value)} maxLength={2000} />
+          </label>
+          {error && <p className="error" role="alert">{error}</p>}
+          <div className="row">
+            <button type="button" className="btn" disabled={busy || check !== "ok"} onClick={() => decide("approve")}>{f.approve}</button>
+            <button type="button" className="btn-quiet" disabled={busy} onClick={() => decide("reject")}>{f.reject}</button>
+          </div>
         </>
       )}
     </div>

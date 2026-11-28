@@ -7,6 +7,7 @@ export type Capability =
   | "decide_findings"
   | "draft_entries"
   | "approve_proposals"
+  | "view_rules"
   | "change_rules"
   | "read_audit_log"
   | "read_audit_summary"
@@ -25,12 +26,14 @@ export type Screen = {
 
 // Order is the menu order. Source: the screen table in plan v2.1.
 export const SCREENS: Screen[] = [
+  { key: "overview", path: "/", anyOf: ["view_findings"], built: true },
   { key: "ask", path: "/ask", anyOf: ["view_dashboards"], built: false },
   { key: "dashboards", path: "/dashboards", anyOf: ["view_dashboards"], built: false },
   { key: "review", path: "/review", anyOf: ["decide_findings"], built: true },
   { key: "alerts", path: "/alerts", anyOf: ["view_findings"], built: true },
   { key: "reports", path: "/reports", anyOf: ["view_dashboards"], built: false },
-  { key: "rules", path: "/rules", anyOf: ["change_rules"], built: true },
+  { key: "rules", path: "/rules", anyOf: ["view_rules", "change_rules"], built: true },
+  { key: "activity", path: "/activity", anyOf: ["read_audit_log", "read_audit_summary"], built: true },
   { key: "audit", path: "/audit", anyOf: ["read_audit_log", "read_audit_summary"], built: true },
   { key: "admin", path: "/admin", anyOf: ["manage_users"], built: true },
   { key: "sync", path: "/sync", anyOf: ["manage_users"], built: true },
@@ -47,6 +50,12 @@ export function screenByPath(path: string): Screen | undefined {
 
 // Where "/" sends the user: the first screen that is not just settings.
 export function homeFor(capabilities: readonly string[]): string {
-  const list = screensFor(capabilities).filter((s) => s.key !== "settings");
+  // "/" is the overview itself, so it is never the place "/" redirects to.
+  const list = screensFor(capabilities).filter((s) => s.key !== "settings" && s.key !== "overview");
   return (list[0] ?? SCREENS[SCREENS.length - 1]).path;
+}
+
+// Where the "back" button of a not-found page goes: a reviewer's own queue, else the first screen of the role.
+export function backTarget(capabilities: readonly string[]): string {
+  return capabilities.includes("decide_findings") ? "/review" : homeFor(capabilities);
 }

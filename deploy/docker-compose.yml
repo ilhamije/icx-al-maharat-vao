@@ -83,6 +83,8 @@ services:
         NEXT_PUBLIC_API_URL: ${VO_API_URL:?set VO_API_URL in .env}
         NEXT_PUBLIC_CLIENT_NAME_EN: ${VO_CLIENT_NAME_EN:-}
         NEXT_PUBLIC_CLIENT_NAME_AR: ${VO_CLIENT_NAME_AR:-}
+        NEXT_PUBLIC_ODOO_URL: ${VO_ODOO_URL:-}
+        NEXT_PUBLIC_TIMEZONE: ${VO_TIMEZONE:-Asia/Riyadh}
     image: vo-app:local
     restart: unless-stopped
     mem_limit: 512m

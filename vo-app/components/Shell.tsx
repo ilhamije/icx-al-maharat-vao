@@ -8,9 +8,10 @@ import { useI18n } from "@/lib/i18n/provider";
 import { screensFor } from "@/lib/screens";
 import { FreshnessBanner } from "./FreshnessBanner";
 import { LanguageSwitcher } from "./LanguageSwitcher";
+import { UserMenu } from "./UserMenu";
 
 export function Shell({ children }: { children: React.ReactNode }) {
-  const { me, signOut } = useAuth();
+  const { me } = useAuth();
   const { t } = useI18n();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -40,13 +41,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </button>
           <div className="spacer" />
           <LanguageSwitcher />
-          <div className="who">
-            {me?.full_name}
-            <small>{me ? t.roles[me.role] : ""}</small>
-          </div>
-          <button className="btn-quiet" type="button" onClick={signOut}>
-            {t.shell.logout}
-          </button>
+          <UserMenu />
         </header>
         <FreshnessBanner />
         <main className="content">{children}</main>

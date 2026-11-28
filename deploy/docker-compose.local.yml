@@ -81,6 +81,7 @@ services:
       context: ../vo-app
       args:
         NEXT_PUBLIC_API_URL: http://localhost:${VO_LOCAL_API_PORT:-8000}
+        NEXT_PUBLIC_ODOO_URL: ${VO_ODOO_URL:-}
     image: vo-app:local
     ports:
       - "127.0.0.1:${VO_LOCAL_APP_PORT:-3000}:3000"

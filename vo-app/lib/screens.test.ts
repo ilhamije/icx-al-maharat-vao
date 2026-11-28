@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { homeFor, screensFor } from "./screens";
+import { backTarget, homeFor, screensFor } from "./screens";
 
 // Capability lists as vo-api returns them for each role (app/permissions.py).
 const ROLES = {
   management: ["view_dashboards", "view_findings", "draft_entries", "read_audit_summary"],
-  reviewer: ["view_dashboards", "view_findings", "decide_findings", "draft_entries", "approve_proposals", "change_rules", "read_audit_log"],
-  auditor: ["view_dashboards", "view_findings", "read_audit_log"],
-  icx_admin: ["change_rules", "read_audit_log", "manage_users"],
+  reviewer: ["view_dashboards", "view_findings", "decide_findings", "draft_entries", "approve_proposals", "view_rules", "read_audit_log"],
+  auditor: ["view_dashboards", "view_findings", "view_rules", "read_audit_log"],
+  icx_admin: ["view_rules", "change_rules", "read_audit_log", "manage_users"],
 };
 
 const keys = (caps: string[]) => screensFor(caps).map((s) => s.key);
@@ -19,16 +19,16 @@ describe("menu by role", () => {
     }
   });
   it("management: alerts and the audit summary (Ask, Dashboards and Reports are not built, so not listed)", () => {
-    expect(keys(ROLES.management)).toEqual(["alerts", "audit", "settings"]);
+    expect(keys(ROLES.management)).toEqual(["overview", "alerts", "activity", "audit", "settings"]);
   });
   it("reviewer: review queue and rules, no admin", () => {
-    expect(keys(ROLES.reviewer)).toEqual(["review", "alerts", "rules", "audit", "settings"]);
+    expect(keys(ROLES.reviewer)).toEqual(["overview", "review", "alerts", "rules", "activity", "audit", "settings"]);
   });
   it("auditor: read-only screens", () => {
-    expect(keys(ROLES.auditor)).toEqual(["alerts", "audit", "settings"]);
+    expect(keys(ROLES.auditor)).toEqual(["overview", "alerts", "rules", "activity", "audit", "settings"]);
   });
   it("icx admin: rules, admin, sync status and settings only", () => {
-    expect(keys(ROLES.icx_admin)).toEqual(["rules", "audit", "admin", "sync", "settings"]);
+    expect(keys(ROLES.icx_admin)).toEqual(["rules", "activity", "audit", "admin", "sync", "settings"]);
   });
   it("nobody without capabilities sees more than settings", () => {
     expect(keys([])).toEqual(["settings"]);
@@ -44,5 +44,13 @@ describe("home screen", () => {
   });
   it("falls back to settings", () => {
     expect(homeFor([])).toBe("/settings");
+  });
+});
+
+describe("back target of a missing page", () => {
+  it("takes a reviewer to My queue and everyone else to their first screen", () => {
+    expect(backTarget(ROLES.reviewer)).toBe("/review");
+    expect(backTarget(ROLES.management)).toBe("/alerts");
+    expect(backTarget(ROLES.icx_admin)).toBe("/rules");
   });
 });

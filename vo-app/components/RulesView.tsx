@@ -1,14 +1,21 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { fill, pick } from "@/lib/findings";
 import { useI18n } from "@/lib/i18n/provider";
-import { bands, checkThresholds, rulesByArea, type RulesData } from "@/lib/rules";
+import { areaOfRule, bands, checkThresholds, onCount, ruleMatches, rulesByArea, type RulesData } from "@/lib/rules";
 
 export function RulesView() {
   const { t, lang } = useI18n();
+  const { me } = useAuth();
   const r = t.rules;
+  // Reading is for reviewers and auditors, changing is for admins (the API enforces the same; this only tells the user).
+  const canChange = !!me?.capabilities.includes("change_rules");
+  const [query, setQuery] = useState("");
+  const [closed, setClosed] = useState<Record<string, boolean>>({});
   const [data, setData] = useState<RulesData | null>(null);
   const [failed, setFailed] = useState(false);
   const [high, setHigh] = useState("");
@@ -36,6 +43,19 @@ export function RulesView() {
     };
   }, [accept]);
 
+  useEffect(() => {
+    if (!data || typeof window === "undefined") return;
+    const m = /^#rule-([a-z0-9_]+)$/.exec(window.location.hash);
+    if (!m) return;
+    const area = areaOfRule(data.rules, m[1]);
+    if (area) setClosed((c) => ({ ...c, [area]: false }));
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`rule-${m[1]}`);
+      el?.scrollIntoView({ block: "center" });
+      el?.setAttribute("data-flash", "true");
+    });
+  }, [data]);
+
   async function send(path: string, body: unknown): Promise<boolean> {
     setBusy(true);
     try {
@@ -61,6 +81,7 @@ export function RulesView() {
   }
 
   async function toggle(code: string, enabled: boolean) {
+    if (!canChange) return;
     setMsg(null);
     await send(`/rules/${code}`, { enabled });
   }
@@ -73,9 +94,15 @@ export function RulesView() {
   const b = valid ? bands(Number(high), Number(medium)) : null;
   const changed = high !== String(th.high_min) || medium !== String(th.medium_min);
   const isDefault = th.high_min === th.default_high_min && th.medium_min === th.default_medium_min;
+  const groups = rulesByArea(data.areas, data.rules)
+    .map((g) => ({ ...g, shown: g.rules.filter((x) => ruleMatches({ ...x, name_en: x.name_en, name_ar: x.name_ar }, query)) }))
+    .filter((g) => g.shown.length > 0);
+  const searching = query.trim() !== "";
+  const helper = !canChange ? "" : !changed ? r.noChanges : !valid ? r.errors[checkThresholds(high, medium) as "notNumber" | "order" | "range"] : "";
 
   return (
     <>
+      {!canChange && <div className="banner-info" role="note">{r.readOnly}</div>}
       {!data.engine_running && (
         <div className="card" role="status">
           <p style={{ margin: 0 }}>{r.engineOff}</p>
@@ -88,11 +115,11 @@ export function RulesView() {
         <div className="row">
           <label className="field">
             <span>{r.high}</span>
-            <input inputMode="numeric" value={high} onChange={(e) => setHigh(e.target.value)} />
+            <input inputMode="numeric" value={high} disabled={!canChange} onChange={(e) => setHigh(e.target.value)} />
           </label>
           <label className="field">
             <span>{r.medium}</span>
-            <input inputMode="numeric" value={medium} onChange={(e) => setMedium(e.target.value)} />
+            <input inputMode="numeric" value={medium} disabled={!canChange} onChange={(e) => setMedium(e.target.value)} />
           </label>
         </div>
         {b && (
@@ -103,10 +130,11 @@ export function RulesView() {
           </p>
         )}
         <div className="row">
-          <button className="btn" disabled={busy || !changed} onClick={() => saveThresholds(high, medium)}>
+          <button className="btn" disabled={!canChange || busy || !changed || !valid} onClick={() => saveThresholds(high, medium)}>
             {r.save}
           </button>
-          {!isDefault && (
+          {helper && <span className="muted small" role="status">{helper}</span>}
+          {canChange && !isDefault && (
             <button
               className="btn btn-quiet"
               disabled={busy}
@@ -126,27 +154,46 @@ export function RulesView() {
       <section className="card" aria-labelledby="checks-title">
         <h2 id="checks-title">{r.checksTitle}</h2>
         <p className="muted">{r.checksIntro}</p>
-        {rulesByArea(data.areas, data.rules).map(({ area, rules }) => (
-          <fieldset key={area.key} style={{ border: 0, padding: 0, margin: "0 0 1rem" }}>
-            <legend style={{ fontWeight: 600, marginBlockEnd: ".4rem" }}>{pick(lang, area.name_en, area.name_ar)}</legend>
-            {rules.map((rule) => (
-              <label key={rule.code} className="check">
-                <input
-                  type="checkbox"
-                  checked={rule.enabled}
-                  disabled={busy}
-                  onChange={(e) => toggle(rule.code, e.target.checked)}
-                />
-                <span>
-                  {pick(lang, rule.name_en, rule.name_ar)}
+        <label className="field">
+          <span className="sr-only">{r.searchChecks}</span>
+          <input type="search" placeholder={r.searchChecks} aria-label={r.searchChecks} value={query} onChange={(e) => setQuery(e.target.value)} />
+        </label>
+        <nav className="subnav" aria-label={r.groupsNav}>
+          {rulesByArea(data.areas, data.rules).map(({ area, rules }) => {
+            const c = onCount(rules);
+            return (
+              <a key={area.key} className="chip" href={`#area-${area.key}`} onClick={() => setClosed((x) => ({ ...x, [area.key]: false }))}>
+                {pick(lang, area.name_en, area.name_ar)} <span className="chip-n" dir="ltr">{c.on}/{c.total}</span>
+              </a>
+            );
+          })}
+        </nav>
+        {groups.length === 0 && <p className="muted">{r.searchNone}</p>}
+        {groups.map(({ area, rules, shown }) => {
+          const c = onCount(rules);
+          return (
+            <details key={area.key} id={`area-${area.key}`} className="group" open={searching || !closed[area.key]}
+              onToggle={(e) => { const isOpen = e.currentTarget.open; if (!searching) setClosed((x) => ({ ...x, [area.key]: !isOpen })); }}>  {/* read the element now: it is gone when the updater runs */}
+              <summary>
+                <strong>{pick(lang, area.name_en, area.name_ar)}</strong>
+                <span className="muted small"> · {fill(r.groupCount, { on: c.on, total: c.total })}</span>
+              </summary>
+              {shown.map((rule) => (
+                <div key={rule.code} id={`rule-${rule.code}`} className="check-row" tabIndex={-1}>
+                  <label className="check">
+                    <input type="checkbox" checked={rule.enabled} disabled={busy || !canChange} onChange={(e) => toggle(rule.code, e.target.checked)} />
+                    <span>{pick(lang, rule.name_en, rule.name_ar)}</span>
+                  </label>
                   {rule.open_findings > 0 && (
-                    <span className="badge">{fill(r.openFindings, { n: rule.open_findings })}</span>
+                    <Link className="badge" href={`/alerts?rule=${rule.code}`} title={fill(r.openLink, { n: rule.open_findings })}>
+                      {fill(r.openFindings, { n: rule.open_findings })}
+                    </Link>
                   )}
-                </span>
-              </label>
-            ))}
-          </fieldset>
-        ))}
+                </div>
+              ))}
+            </details>
+          );
+        })}
       </section>
 
       <section className="card" aria-labelledby="kb-title">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bands, checkThresholds, rulesByArea } from "./rules";
+import { bands, checkThresholds, rulesByArea, areaOfRule, onCount, ruleMatches } from "./rules";
 
 describe("checkThresholds", () => {
   it("accepts the plan defaults", () => expect(checkThresholds("75", "40")).toBe("ok"));
@@ -35,5 +35,26 @@ describe("rulesByArea", () => {
     expect(g).toHaveLength(1);
     expect(g[0].area.key).toBe("b");
     expect(g[0].rules.map((x) => x.code)).toEqual(["x", "y"]);
+  });
+});
+
+describe("search and counts", () => {
+  const rules = [
+    { code: "dup_payment", area: "entry", name_en: "Duplicate invoice or payment", name_ar: "فاتورة أو دفعة مكررة", enabled: true, open_findings: 1 },
+    { code: "round_payment", area: "entry", name_en: "Round-number payment", name_ar: "دفعة بمبلغ مقرّب", enabled: false, open_findings: 0 },
+  ];
+  it("matches the name in either language and the code, in any case", () => {
+    expect(ruleMatches(rules[0], "DUPLICATE")).toBe(true);
+    expect(ruleMatches(rules[0], "مكررة")).toBe(true);
+    expect(ruleMatches(rules[0], "dup_pay")).toBe(true);
+    expect(ruleMatches(rules[1], "duplicate")).toBe(false);
+    expect(ruleMatches(rules[1], "  ")).toBe(true);
+  });
+  it("counts the checks that are on", () => {
+    expect(onCount(rules)).toEqual({ on: 1, total: 2 });
+  });
+  it("finds the group of a check", () => {
+    expect(areaOfRule(rules, "round_payment")).toBe("entry");
+    expect(areaOfRule(rules, "nope")).toBeNull();
   });
 });

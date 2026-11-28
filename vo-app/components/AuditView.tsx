@@ -1,34 +1,66 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "@/lib/api";
-import { barPercent, detailText, eventLabel, type AuditLog, type AuditSummary } from "@/lib/audit";
+import { barPercent, detailText, eventLabel, pageCount, sparkBars, type AuditLog, type AuditSummary } from "@/lib/audit";
 import { fill } from "@/lib/findings";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n/provider";
 
-const PAGE = 50;
+const PAGE = 25;
 const DAYS = 30;
 
-function Bars({ rows, label }: { rows: { key: string; count: number }[]; label: (k: string) => string }) {
+function Bars({ rows, label, onPick, active }: { rows: { key: string; count: number }[]; label: (k: string) => string; onPick?: (k: string) => void; active?: string }) {
   const max = Math.max(0, ...rows.map((r) => r.count));
   return (
     <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
-      {rows.map((r) => (
-        <li key={r.key} style={{ display: "grid", gridTemplateColumns: "minmax(110px, 1fr) 3fr 3rem", gap: ".6rem", alignItems: "center", marginBlockEnd: ".3rem" }}>
-          <span dir="auto">{label(r.key)}</span>
-          <span style={{ background: "var(--accent-bg)", borderRadius: 4, height: 10 }} aria-hidden="true">
-            <span style={{ display: "block", height: "100%", width: `${barPercent(r.count, max)}%`, background: "var(--brand)", borderRadius: 4 }} />
-          </span>
-          <span dir="ltr" style={{ textAlign: "end" }}>{r.count}</span>
-        </li>
-      ))}
+      {rows.map((r) => {
+        const inner = (
+          <>
+            <span dir="auto">{label(r.key)}</span>
+            <span style={{ background: "var(--accent-bg)", borderRadius: 4, height: 10 }} aria-hidden="true">
+              <span style={{ display: "block", height: "100%", width: `${barPercent(r.count, max)}%`, background: "var(--brand)", borderRadius: 4 }} />
+            </span>
+            <span dir="ltr" style={{ textAlign: "end" }}>{r.count}</span>
+          </>
+        );
+        const grid = { display: "grid", gridTemplateColumns: "minmax(110px, 1fr) 3fr 3rem", gap: ".6rem", alignItems: "center", marginBlockEnd: ".3rem" } as const;
+        return (
+          <li key={r.key}>
+            {onPick ? (
+              <button type="button" className="bar-btn" style={grid} aria-pressed={active === r.key} onClick={() => onPick(r.key)}>{inner}</button>
+            ) : (
+              <div style={grid}>{inner}</div>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }
 
+// The days as one row of thin bars (a sparkline): 30 mostly-empty rows would say less in more space.
+function Spark({ rows, lang }: { rows: { key: string; count: number }[]; lang: "ar" | "en" }) {
+  const { bars, peak } = sparkBars(rows);
+  const W = 300;
+  const H = 44;
+  const step = W / Math.max(1, bars.length);
+  return (
+    <figure className="spark" dir="ltr">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={peak ? `${peak.count} · ${formatDate(`${peak.key}T12:00:00Z`, lang)}` : "0"} preserveAspectRatio="none">
+        {bars.map((b, i) => (
+          <rect key={b.key} x={i * step + 1} y={H - b.h * H} width={Math.max(1, step - 2)} height={Math.max(b.count ? 2 : 1, b.h * H)} className={b.count ? "bar" : "bar zero"}>
+            <title>{`${formatDate(`${b.key}T12:00:00Z`, lang)}: ${b.count}`}</title>
+          </rect>
+        ))}
+      </svg>
+    </figure>
+  );
+}
+
 export function AuditView() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { me } = useAuth();
   const a = t.audit;
   const full = !!me?.capabilities.includes("read_audit_log");
@@ -36,7 +68,7 @@ export function AuditView() {
   const [summaryFailed, setSummaryFailed] = useState(false);
   const [log, setLog] = useState<AuditLog | null>(null);
   const [failed, setFailed] = useState(false);
-  const [limit, setLimit] = useState(PAGE);
+  const [page, setPage] = useState(0);
   // `draft` is what the inputs show; `applied` is what the list uses, so typing does not fire requests.
   const [draft, setDraft] = useState({ event: "", email: "", since: "", until: "" });
   const [applied, setApplied] = useState(draft);
@@ -60,7 +92,7 @@ export function AuditView() {
   useEffect(() => {
     if (!full) return;
     let live = true;
-    const qs = new URLSearchParams({ limit: String(limit) });
+    const qs = new URLSearchParams({ limit: String(PAGE), offset: String(page * PAGE) });
     for (const [k, v] of Object.entries(applied)) if (v.trim()) qs.set(k, v.trim());
     apiFetch(`/audit-log?${qs}`)
       .then(async (r) => {
@@ -76,35 +108,28 @@ export function AuditView() {
     return () => {
       live = false;
     };
-  }, [full, applied, limit]);
+  }, [full, applied, page]);
 
-  const dayLabel = (k: string) => k.slice(5); // MM-DD
+  // A click on a kind of event filters the table above to it and brings the table into view.
+  const tableRef = useRef<HTMLElement>(null);
+  function pickEvent(ev: string) {
+    const next = { ...draft, event: applied.event === ev ? "" : ev };
+    setDraft(next);
+    setApplied(next);
+    setPage(0);
+    tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 
   return (
     <>
-      <section className="card" aria-labelledby="sum-title">
-        <h2 id="sum-title">{fill(a.summaryTitle, { days: DAYS })}</h2>
-        {!full && <p className="muted">{a.summaryOnly}</p>}
-        {summaryFailed && <p role="alert">{a.failed}</p>}
-        {summary && (
-          <>
-            <p className="muted">{fill(a.total, { n: summary.total })}</p>
-            <h3>{a.byEvent}</h3>
-            <Bars rows={summary.by_event} label={label} />
-            <h3>{a.byDay}</h3>
-            <Bars rows={summary.by_day} label={dayLabel} />
-          </>
-        )}
-      </section>
-
       {full && (
-        <section className="card" aria-labelledby="log-title">
+        <section className="card" aria-labelledby="log-title" ref={tableRef}>
           <h2 id="log-title">{a.logTitle}</h2>
           <form
             className="row"
             onSubmit={(e) => {
               e.preventDefault();
-              setLimit(PAGE);
+              setPage(0);
               setApplied(draft);
             }}
           >
@@ -136,7 +161,7 @@ export function AuditView() {
               onClick={() => {
                 const empty = { event: "", email: "", since: "", until: "" };
                 setDraft(empty);
-                setLimit(PAGE);
+                setPage(0);
                 setApplied(empty);
               }}
             >
@@ -162,7 +187,7 @@ export function AuditView() {
                   <tbody>
                     {log.items.map((r) => (
                       <tr key={r.id}>
-                        <td dir="ltr">{new Date(r.at).toLocaleString("en-GB", { hour12: false })}</td>
+                        <td dir="ltr">{formatDateTime(r.at, lang)}</td>
                         <td>{label(r.event)}</td>
                         <td dir="ltr">{r.email ?? a.system}</td>
                         <td dir="ltr">{r.ip ?? ""}</td>
@@ -172,14 +197,30 @@ export function AuditView() {
                   </tbody>
                 </table>
               </div>
-              <p className="muted">{fill(a.showing, { shown: log.items.length, total: log.total })}</p>
-              {log.items.length < log.total && (
-                <button className="btn btn-quiet" onClick={() => setLimit((l) => l + PAGE)}>{a.loadMore}</button>
-              )}
+              <nav className="pager" aria-label={a.pager}>
+                <button type="button" className="btn-quiet" disabled={page === 0} onClick={() => setPage((n) => n - 1)}>{a.prev}</button>
+                <span className="muted" dir="ltr">{fill(a.pageOf, { page: page + 1, pages: pageCount(log.total, PAGE) })} · {fill(a.showing, { shown: log.items.length, total: log.total })}</span>
+                <button type="button" className="btn-quiet" disabled={(page + 1) * PAGE >= log.total} onClick={() => setPage((n) => n + 1)}>{a.next}</button>
+              </nav>
             </>
           )}
         </section>
       )}
+      <section className="card" aria-labelledby="sum-title">
+        <h2 id="sum-title">{fill(a.summaryTitle, { days: DAYS })}</h2>
+        {!full && <p className="muted">{a.summaryOnly}</p>}
+        {summaryFailed && <p role="alert">{a.failed}</p>}
+        {summary && (
+          <>
+            <p className="muted">{fill(a.total, { n: summary.total })}</p>
+            <h3>{a.byEvent}</h3>
+            <Bars rows={summary.by_event} label={label} onPick={full ? pickEvent : undefined} active={applied.event} />
+            <h3>{a.byDay}</h3>
+            <Spark rows={summary.by_day} lang={lang} />
+          </>
+        )}
+      </section>
+
     </>
   );
 }

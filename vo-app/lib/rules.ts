@@ -41,3 +41,19 @@ export function checkThresholds(high: string, medium: string): "ok" | "notNumber
 export function bands(high: number, medium: number) {
   return { high: [high, 100], medium: [medium, high - 1], low: [0, medium - 1] } as const;
 }
+
+// Search over both languages and the code, any case. An empty search matches everything.
+export function ruleMatches(rule: Rule, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return [rule.name_en, rule.name_ar, rule.code].some((v) => v.toLowerCase().includes(q));
+}
+
+export function onCount(rules: Rule[]): { on: number; total: number } {
+  return { on: rules.filter((r) => r.enabled).length, total: rules.length };
+}
+
+// The group a check belongs to, for opening it when someone arrives with #rule-<code> in the address.
+export function areaOfRule(rules: Rule[], code: string): string | null {
+  return rules.find((r) => r.code === code)?.area ?? null;
+}

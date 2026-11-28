@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkLines, fill, toCents } from "./findings";
+import { NO_FILTERS, checkLines, fill, filtersActive, filtersFromQuery, filtersToQuery, toCents, totalsOf } from "./findings";
 
 describe("toCents", () => {
   it("reads plain amounts exactly", () => {
@@ -38,5 +38,38 @@ describe("checkLines", () => {
 describe("fill", () => {
   it("replaces placeholders", () => {
     expect(fill("Showing {shown} of {total}", { shown: 3, total: 9 })).toBe("Showing 3 of 9");
+  });
+});
+
+describe("totals", () => {
+  it("adds the debit and credit sides in cents and says whether the entry balances", () => {
+    const t = totalsOf([{ account: "AP", debit: "12500.10", credit: "0" }, { account: "Bank", debit: "0", credit: "12500.10" }]);
+    expect(t).toEqual({ debit: 12500.1, credit: 12500.1, diff: 0, balanced: true });
+    expect(totalsOf([{ account: "AP", debit: "10", credit: "0" }, { account: "Bank", debit: "0", credit: "9.99" }]).diff).toBe(0.01);
+    expect(totalsOf([]).balanced).toBe(false);
+  });
+});
+
+describe("list filters in the address bar", () => {
+  const get = (o: Record<string, string>) => (k: string) => o[k] ?? null;
+  it("reads the defaults from an empty address", () => {
+    expect(filtersFromQuery(get({}))).toEqual(NO_FILTERS);
+  });
+  it("ignores values it does not know instead of passing them to the API", () => {
+    const f = filtersFromQuery(get({ severity: "critical", state: "x", sort: "price", rule: "Bad Code!" }));
+    expect(f).toEqual(NO_FILTERS);
+  });
+  it("keeps the good ones", () => {
+    const f = filtersFromQuery(get({ q: "dup", severity: "high", state: "all", sort: "date_asc", rule: "dup_payment" }));
+    expect(f).toEqual({ q: "dup", severity: "high", state: "all", sort: "date_asc", rule: "dup_payment" });
+  });
+  it("writes only what differs from the defaults", () => {
+    expect(filtersToQuery(NO_FILTERS, null)).toBe("");
+    expect(filtersToQuery({ ...NO_FILTERS, severity: "high", rule: "dup_payment" }, "abc")).toBe("severity=high&rule=dup_payment&f=abc");
+  });
+  it("knows when a filter is on", () => {
+    expect(filtersActive(NO_FILTERS)).toBe(false);
+    expect(filtersActive({ ...NO_FILTERS, sort: "date_asc" })).toBe(false); // a sort order is not a filter
+    expect(filtersActive({ ...NO_FILTERS, q: " x " })).toBe(true);
   });
 });

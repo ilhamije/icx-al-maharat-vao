@@ -19,6 +19,8 @@ export type Finding = {
   decided_at: string | null;
   ack_count: number;
   acked_by_me: boolean;
+  rule_name_en: string | null; // the friendly name of the check (same catalogue as the Rules screen)
+  rule_name_ar: string | null;
 };
 
 export type ProposalLine = { account: string; debit: string; credit: string };
@@ -31,10 +33,17 @@ export type Proposal = {
   decision_comment: string | null;
 };
 
+export type EvidenceItem = { label_en: string; label_ar: string; value: string; kind: "text" | "amount"; currency: string | null };
+export type SeenBy = { name: string; at: string; me: boolean };
+
 export type FindingDetail = Finding & {
   explanation_en: string;
   explanation_ar: string;
-  evidence: { label_en: string; label_ar: string; value: string }[];
+  evidence: EvidenceItem[];
+  currency: string;
+  res_model: string | null;
+  res_id: number | null;
+  seen_by: SeenBy[];
   decided_by_name: string | null;
   decision_comment: string | null;
   proposals: Proposal[];
@@ -43,6 +52,7 @@ export type FindingDetail = Finding & {
 export type FindingList = {
   items: Finding[];
   total: number;
+  has_demo: boolean;
   open_counts: Record<Severity, number>;
 };
 
@@ -76,6 +86,54 @@ export function checkLines(lines: ProposalLine[]): LineCheck {
     credit += c;
   }
   return debit === credit && debit > 0 ? "ok" : "unbalanced";
+}
+
+export type Totals = { debit: number; credit: number; diff: number; balanced: boolean };
+
+// Totals of an entry in whole cents; lines that are not numbers count as zero (checkLines reports them separately).
+export function totalsOf(lines: ProposalLine[]): Totals {
+  let debit = 0;
+  let credit = 0;
+  for (const l of lines) {
+    debit += toCents(l.debit || "0") ?? 0;
+    credit += toCents(l.credit || "0") ?? 0;
+  }
+  return { debit: debit / 100, credit: credit / 100, diff: Math.abs(debit - credit) / 100, balanced: debit === credit && debit > 0 };
+}
+
+// The sort keys the API accepts, and the list filters kept in the address bar.
+export const SORTS = ["score_desc", "score_asc", "date_desc", "date_asc"] as const;
+export type Sort = (typeof SORTS)[number];
+export type Filters = { q: string; severity: Severity | "all"; state: "open" | "resolved" | "all"; sort: Sort; rule: string };
+export const NO_FILTERS: Filters = { q: "", severity: "all", state: "open", sort: "score_desc", rule: "" };
+
+export function filtersFromQuery(get: (k: string) => string | null): Filters {
+  const sev = get("severity");
+  const st = get("state");
+  const sort = get("sort");
+  return {
+    q: (get("q") ?? "").slice(0, 200),
+    severity: sev === "high" || sev === "medium" || sev === "low" ? sev : "all",
+    state: st === "resolved" || st === "all" ? st : "open",
+    sort: (SORTS as readonly string[]).includes(sort ?? "") ? (sort as Sort) : "score_desc",
+    rule: /^[a-z0-9_]{1,64}$/.test(get("rule") ?? "") ? (get("rule") as string) : "",
+  };
+}
+
+// Only what differs from the defaults goes into the address, so a clean list has a clean URL.
+export function filtersToQuery(f: Filters, selected: string | null): string {
+  const qs = new URLSearchParams();
+  if (f.q.trim()) qs.set("q", f.q.trim());
+  if (f.severity !== "all") qs.set("severity", f.severity);
+  if (f.state !== "open") qs.set("state", f.state);
+  if (f.sort !== "score_desc") qs.set("sort", f.sort);
+  if (f.rule) qs.set("rule", f.rule);
+  if (selected) qs.set("f", selected);
+  return qs.toString();
+}
+
+export function filtersActive(f: Filters): boolean {
+  return f.q.trim() !== "" || f.severity !== "all" || f.state !== "open" || f.rule !== "";
 }
 
 export function fill(template: string, values: Record<string, string | number>): string {

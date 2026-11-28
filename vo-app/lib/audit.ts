@@ -28,3 +28,14 @@ export function barPercent(count: number, max: number): number {
 export function eventLabel(labels: Record<string, string>, event: string): string {
   return labels[event] ?? event;
 }
+
+export function pageCount(total: number, size: number): number {
+  return Math.max(1, Math.ceil(total / size));
+}
+
+// One thin bar per day, as a share of the busiest day. `peak` is that day (null when nothing happened).
+export function sparkBars(rows: AuditCount[]): { bars: { key: string; count: number; h: number }[]; peak: AuditCount | null } {
+  const max = Math.max(0, ...rows.map((r) => r.count));
+  const peak = max > 0 ? rows.find((r) => r.count === max) ?? null : null;
+  return { bars: rows.map((r) => ({ key: r.key, count: r.count, h: max > 0 ? r.count / max : 0 })), peak };
+}
