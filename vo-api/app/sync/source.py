@@ -136,7 +136,11 @@ class FakeSource:
             for ln in self.data.get("account.move.line", []) if pid(ln.get("move_id")) in posted
         ]
         tb, residual = accumulate(level, lines, types)
-        return {"counts": {m: len(self.data.get(m, [])) for m in models}, "tb": tb, "residual": residual,
+        payments: dict[str, float] = {}
+        for p in self.data.get("account.payment", []):
+            if p.get("state") in ("in_process", "paid"):
+                payments[p.get("payment_type")] = payments.get(p.get("payment_type"), 0.0) + float(p.get("amount", 0) or 0)
+        return {"counts": {m: len(self.data.get(m, [])) for m in models}, "tb": tb, "residual": residual, "payments": payments,
                 "names": {str(a["id"]): f'{a.get("code", "")} {a.get("name", "")}'.strip() for a in accounts}}
 
 
@@ -272,7 +276,11 @@ class Json2Source:
                 "groupby": ["account_type"], "aggregates": ["amount_residual:sum"], "context": _ALL})
             for r in res_rows:
                 residual[r["account_type"]] = residual.get(r["account_type"], 0.0) + float(r["amount_residual:sum"] or 0)
-        return {"counts": counts, "tb": tb, "residual": residual, "names": names}
+        pay_rows = self._call("account.payment", "formatted_read_group", {
+            "domain": [["state", "in", ["in_process", "paid"]]], "groupby": ["payment_type"], "aggregates": ["amount:sum"],
+            "context": _ALL})
+        payments = {r["payment_type"]: float(r["amount:sum"] or 0) for r in pay_rows}
+        return {"counts": counts, "tb": tb, "residual": residual, "payments": payments, "names": names}
 
 
 def _month_key(value: Any) -> str:

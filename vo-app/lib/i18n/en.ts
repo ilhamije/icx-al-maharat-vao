@@ -317,6 +317,7 @@ export const en = {
     proofAt: "Taken {time}, level {level}, {attempts} look(s)",
     checks: {
       errors: "Records that could not be copied",
+      payments: "Posted payments, total by type",
       counts: "Record counts",
       trial_balance: "Trial balance by account",
       residual: "Open receivable and payable balance",

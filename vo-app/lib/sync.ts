@@ -53,7 +53,7 @@ export function bannerVisible(f: Freshness | null): boolean {
 }
 
 // Order the checks are shown in; unknown names follow.
-const CHECK_ORDER = ["errors", "counts", "trial_balance", "residual"];
+const CHECK_ORDER = ["errors", "counts", "trial_balance", "residual", "payments"];
 
 export function orderedChecks(proof: Proof | null): [string, ProofCheck][] {
   if (!proof) return [];

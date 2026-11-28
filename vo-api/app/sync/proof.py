@@ -31,12 +31,13 @@ log = logging.getLogger("vo.sync")
 TOLERANCE = 0.005  # half a cent: both sides sum stored two-decimal amounts
 MAX_LISTED = 50  # mismatches kept in the proof row (never the whole ledger)
 RECEIVABLE_PAYABLE = ("asset_receivable", "liability_payable")
-LIGHT_PROOF_MODELS = ("res.partner", "account.move", "account.move.line", "account.partial.reconcile")
+LIGHT_PROOF_MODELS = ("res.partner", "account.move", "account.move.line", "account.payment", "account.partial.reconcile")
 
 # Snapshot = {
 #   "counts":   {model: int},
 #   "tb":       {"<account source id>" or "<account source id>|<YYYY-MM>": [debit, credit]},
 #   "residual": {account_type: amount}          # level "full" only
+#   "payments": {payment_type: amount}          # posted payments (in_process, paid): the same sum on both sides
 #   "names":    {"<account source id>": "1100 Receivables"}   # source side only, for readable mismatches
 # }
 Snapshot = dict[str, Any]
@@ -107,8 +108,14 @@ def compare(src: Snapshot, mir: Snapshot, *, open_errors: int) -> dict:
         s, m = src["residual"].get(t, 0.0), mir["residual"].get(t, 0.0)
         if _differs(s, m):
             res_rows.append({"account_type": t, "source": round(s, 2), "mirror": round(m, 2)})
+    pay_rows = []
+    for t in sorted(set(src.get("payments", {})) | set(mir.get("payments", {}))):
+        s_, m_ = src.get("payments", {}).get(t, 0.0), mir.get("payments", {}).get(t, 0.0)
+        if _differs(s_, m_):
+            pay_rows.append({"payment_type": t, "source": round(s_, 2), "mirror": round(m_, 2)})
     checks = {
         "counts": _check(count_rows, len(count_rows)),
+        "payments": _check(pay_rows, len(pay_rows)),
         "trial_balance": _check(tb_rows, len(tb_rows)),
         "residual": _check(res_rows, len(res_rows)),
         "errors": {"ok": open_errors == 0, "n": open_errors, "mismatches": []},

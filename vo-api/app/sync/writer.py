@@ -6,6 +6,8 @@ from typing import Any, Protocol
 
 import httpx
 
+PAID_STATES = ("in_process", "paid")  # a payment counts in the proof once it is posted
+
 
 class WriterRejected(Exception):
     """The mirror refused these rows (a bad record). The runner retries them one by one and records an error."""
@@ -18,6 +20,7 @@ class WriterUnavailable(Exception):
 class Writer(Protocol):
     def import_records(self, model: str, rows: list[dict], batch_id: int) -> list[dict]: ...
     def import_moves(self, rows: list[dict], batch_id: int) -> list[dict]: ...
+    def import_payments(self, rows: list[dict], batch_id: int) -> list[dict]: ...
     def restore_stored(self, items: list[dict]) -> int: ...
     def proof_snapshot(self, level: str, models: list[str]) -> dict: ...
     def versions(self, model: str, after_id: int, limit: int) -> list[dict]:
@@ -52,7 +55,7 @@ class FakeWriter:
         return self.local_ids[key]
 
     def _guard(self):
-        writes = sum(1 for c in self.calls if c[0] in ("import_records", "import_moves"))
+        writes = sum(1 for c in self.calls if c[0] in ("import_records", "import_moves", "import_payments"))
         if self.fail_after is not None and writes >= self.fail_after:
             raise WriterUnavailable("mirror down")
 
@@ -104,6 +107,13 @@ class FakeWriter:
             out.append(res)
         return out
 
+    def import_payments(self, rows, batch_id):
+        self._guard()
+        self.calls.append(("import_payments", [r["source_id"] for r in rows], batch_id))
+        if any(("account.payment", r["source_id"]) in self.reject for r in rows):
+            raise WriterRejected("batch refused")
+        return [self._one("account.payment", r) for r in rows]
+
     def restore_stored(self, items):
         self.calls.append(("restore_stored", len(items)))
         self.restored += items
@@ -125,8 +135,13 @@ class FakeWriter:
             for (model, _), r in self.records.items() if model == "account.move.line" and r.get("_move") in posted
         ]
         tb, residual = accumulate(level, lines, types)
+        payments: dict[str, float] = {}
+        for (model, sid), r in self.records.items():
+            v = r.get("values", {})
+            if model == "account.payment" and (model, sid) not in self.deleted and v.get("state") in PAID_STATES:
+                payments[v.get("payment_type")] = payments.get(v.get("payment_type"), 0.0) + float(v.get("amount", 0) or 0)
         return {"counts": {m: sum(1 for k in self.records if k[0] == m and k not in self.deleted) for m in models},
-                "tb": tb, "residual": residual}
+                "tb": tb, "residual": residual, "payments": payments}
 
     def versions(self, model, after_id, limit):
         self.drift_calls.append(("versions", model, after_id))
@@ -183,6 +198,9 @@ class Json2Writer:
 
     def import_moves(self, rows, batch_id):
         return self._call("import_moves", {"rows": rows, "batch_id": batch_id})
+
+    def import_payments(self, rows, batch_id):
+        return self._call("import_payments", {"rows": rows, "batch_id": batch_id})
 
     def restore_stored(self, items):
         return int(self._call("restore_stored", {"items": items}))

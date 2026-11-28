@@ -15,7 +15,7 @@ class ModelSpec:
     refs_many: dict[str, str] = field(default_factory=dict)  # many2many field -> target model
     optional_refs: frozenset[str] = frozenset()  # may be unresolved now: left empty and queued (parent_id...)
     stored: tuple[str, ...] = ()  # computed values copied from the source (see vo_core STORED_COLUMNS)
-    importer: str = "records"  # "records" -> import_records, "moves" -> import_moves
+    importer: str = "records"  # "records" -> import_records, "moves" -> import_moves, "payments" -> import_payments
     parent: str | None = None  # model whose rows carry these as lines (account.move.line -> account.move)
     parent_field: str | None = None  # many2one on this model that points at the parent
 
@@ -63,6 +63,17 @@ SPECS: dict[str, ModelSpec] = {
             refs_many={"tax_ids": "account.tax"},
             stored=("amount_residual", "amount_residual_currency", "reconciled"),
             importer="moves", parent="account.move", parent_field="move_id",
+        ),
+        # A payment is its own record that points at its entry; the entry is already in the mirror through the moves pass.
+        ModelSpec(
+            "account.payment", 65,
+            ("name", "state", "payment_type", "partner_type", "memo", "payment_reference", "date", "amount",
+             "amount_company_currency_signed", "is_reconciled", "is_matched", "is_sent"),
+            refs={"move_id": "account.move", "journal_id": "account.journal", "partner_id": "res.partner",
+                  "currency_id": "res.currency", "outstanding_account_id": "account.account",
+                  "destination_account_id": "account.account", "paired_internal_transfer_payment_id": "account.payment"},
+            optional_refs=frozenset({"paired_internal_transfer_payment_id"}),
+            importer="payments",
         ),
         ModelSpec(
             "account.partial.reconcile", 80,

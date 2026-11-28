@@ -27,7 +27,7 @@ log = logging.getLogger("vo.sync")
 OVERLAP = timedelta(minutes=2)
 PAGE_SIZE = 500
 LOCK_KEY = 7_204_001  # arbitrary, one per deployment
-LIGHT_MODELS = frozenset({"res.partner", "account.move", "account.move.line", "account.partial.reconcile"})
+LIGHT_MODELS = frozenset({"res.partner", "account.move", "account.move.line", "account.payment", "account.partial.reconcile"})
 RECONCILE_MODEL = "account.partial.reconcile"
 SETTING_KEY = "sync"  # app_settings value {"enabled": false} stops the worker without a deploy
 
@@ -210,6 +210,8 @@ async def _write_batch(ctx: _Ctx, spec: ModelSpec, recs: list[dict], *, force: b
 
     if spec.importer == "moves":
         results = await _write(ctx, lambda r: ctx.writer.import_moves(r, ctx.run_id), rows, spec.model)
+    elif spec.importer == "payments":
+        results = await _write(ctx, lambda r: ctx.writer.import_payments(r, ctx.run_id), rows, spec.model)
     else:
         results = await _write(ctx, lambda r: ctx.writer.import_records(spec.model, r, ctx.run_id), rows, spec.model)
 

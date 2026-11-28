@@ -320,6 +320,7 @@ export const ar: Messages = {
     proofAt: "أُجري في {time}، المستوى {level}، عدد المحاولات {attempts}",
     checks: {
       errors: "سجلات تعذّر نسخها",
+      payments: "الدفعات المرحّلة: الإجمالي حسب النوع",
       counts: "أعداد السجلات",
       trial_balance: "ميزان المراجعة حسب الحساب",
       residual: "رصيد المدينين والدائنين المفتوح",

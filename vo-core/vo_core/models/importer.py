@@ -45,6 +45,18 @@ _TABLES = {"account.move": "account_move", "account.move.line": "account_move_li
 # matched on this natural key and ADOPTED (it gets the source id) instead of being created a second time.
 NATURAL_KEYS = {"res.currency": "name", "res.country": "code"}
 
+# The columns of account_payment that a payment row may set. Odoo 19 keeps a payment as its own record that points at its entry
+# (move_id), and the entry is already in the mirror through the moves pass. Creating a payment through the ORM would try to build
+# a second entry (and fails on the mirror's incomplete journal setup), so the row goes in with SQL, like the number and state of a
+# move. Only names in this tuple ever reach the SQL; they are never taken from a row.
+PAYMENT_COLUMNS = (
+    "name", "state", "payment_type", "partner_type", "memo", "payment_reference", "date", "amount", "amount_company_currency_signed",
+    "is_reconciled", "is_matched", "is_sent",
+    "journal_id", "partner_id", "currency_id", "outstanding_account_id", "destination_account_id", "move_id",
+    "paired_internal_transfer_payment_id",
+)
+PAYMENT_REQUIRED = ("journal_id", "state", "payment_type", "partner_type", "date")
+
 # Keys of a row that the importer handles itself; everything else in "values" is written as a field.
 _META = ("x_source_id", "x_source_write_date", "x_sync_batch_id", "x_source_extra", "x_source_deleted_at")
 
@@ -181,6 +193,50 @@ class VoImporter(models.AbstractModel):
                     "lines": [{"source_id": l.x_source_id, "local_id": l.id} for l in move.line_ids],
                 }
             )
+        return out
+
+    @api.model
+    def import_payments(self, rows, batch_id):
+        """Upsert account.payment records that point at entries already imported. row = {source_id, source_write_date, extra,
+        values: {PAYMENT_COLUMNS...}}; references are LOCAL ids. The entry of the payment is not touched except for its link back
+        to the payment (account_move.origin_payment_id)."""
+        out = []
+        cr = self.env.cr
+        for row in rows:
+            self._check_row(row)
+            values = row.get("values") or {}
+            unknown = [k for k in values if k not in PAYMENT_COLUMNS]
+            if unknown:
+                raise UserError(f"account.payment {row['source_id']}: columns not allowed: {unknown}")
+            rec = self._find("account.payment", row["source_id"])
+            if self._same_version(rec, row):
+                out.append({"source_id": row["source_id"], "local_id": rec.id, "action": "skipped"})
+                continue
+            missing = [c for c in PAYMENT_REQUIRED if values.get(c) in (None, False, "")]
+            if missing:
+                raise UserError(f"account.payment {row['source_id']}: missing {missing}")
+            self.env.flush_all()
+            cols = [c for c in PAYMENT_COLUMNS if c in values]
+            vals = [values[c] if values[c] is not False else None for c in cols]  # the source prints an empty reference as false
+            if rec:
+                cr.execute(
+                    "UPDATE account_payment SET " + ", ".join(f"{c}=%s" for c in cols) + ", write_uid=%s, write_date=now() AT TIME ZONE 'UTC' WHERE id=%s",
+                    vals + [self.env.uid, rec.id],
+                )
+                pid, action = rec.id, "updated"
+            else:
+                cr.execute(
+                    "INSERT INTO account_payment (company_id, create_uid, write_uid, create_date, write_date, "
+                    + ", ".join(cols) + ") VALUES (%s, %s, %s, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC', " + ", ".join(["%s"] * len(cols)) + ") RETURNING id",
+                    [self.env.company.id, self.env.uid, self.env.uid] + vals,
+                )
+                pid, action = cr.fetchone()[0], "created"
+            self.env.invalidate_all()
+            self.env["account.payment"].browse(pid).with_context(**SYNC_CTX).write(self._meta_values(row, batch_id))
+            if values.get("move_id"):
+                cr.execute("UPDATE account_move SET origin_payment_id=%s WHERE id=%s", [pid, values["move_id"]])
+                self.env.invalidate_all()
+            out.append({"source_id": row["source_id"], "local_id": pid, "action": action})
         return out
 
     def _create_move(self, row, batch_id):
@@ -338,6 +394,12 @@ class VoImporter(models.AbstractModel):
             key = f"{row[0]}|{row[1] or 'none'}" if by_month else str(row[0])
             debit, credit = row[-2], row[-1]
             tb[key] = [float(debit), float(credit)]
+        cr.execute(
+            """SELECT payment_type, COALESCE(SUM(amount), 0) FROM account_payment
+                WHERE state IN ('in_process', 'paid') AND x_source_id IS NOT NULL AND x_source_deleted_at IS NULL
+                GROUP BY payment_type"""
+        )
+        payments = {row[0]: float(row[1]) for row in cr.fetchall()}
         residual = {}
         if by_month:
             cr.execute(
@@ -350,4 +412,4 @@ class VoImporter(models.AbstractModel):
                     GROUP BY a.account_type"""
             )
             residual = {row[0]: float(row[1]) for row in cr.fetchall()}
-        return {"counts": counts, "tb": tb, "residual": residual}
+        return {"counts": counts, "tb": tb, "residual": residual, "payments": payments}

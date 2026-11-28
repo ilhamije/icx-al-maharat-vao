@@ -135,6 +135,73 @@ class TestImporter(TransactionCase):
         with self.assertRaises(UserError):
             self.imp.versions("res.users", 0, 10)
 
+    # ------------------------------------------------------------------ payments (S1b)
+    def _payment_row(self, move, wd=WD1, **over):
+        values = {
+            "name": "PBNK/2026/0001", "state": "paid", "payment_type": "inbound", "partner_type": "customer",
+            "date": "2026-11-01", "amount": 230.0, "amount_company_currency_signed": 230.0, "memo": False,
+            "payment_reference": False, "is_reconciled": False, "is_matched": False, "is_sent": False,
+            "journal_id": self.bank_j.id, "partner_id": self.partner.id, "outstanding_account_id": self.bank.id,
+            "destination_account_id": self.recv.id, "move_id": move.id,
+        }
+        values.update(over)
+        return {"source_id": 90, "source_write_date": wd, "values": values}
+
+    def _entry(self):
+        res = self.imp.import_moves([self._invoice_row()], batch_id=1)
+        return self.env["account.move"].browse(res[0]["local_id"])
+
+    def test_payment_is_inserted_linked_to_its_entry_and_the_entry_is_left_alone(self):
+        move = self._entry()
+        before = (move.name, move.state, move.line_ids.ids, move.amount_total)
+        moves_before = self.env["account.move"].search_count([])
+        res = self.imp.import_payments([self._payment_row(move)], batch_id=2)
+        self.assertEqual(res[0]["action"], "created")
+        pay = self.env["account.payment"].browse(res[0]["local_id"])
+        self.assertEqual((pay.move_id, pay.amount, pay.state, pay.payment_type), (move, 230.0, "paid", "inbound"))
+        self.assertEqual((pay.x_source_id, pay.x_sync_batch_id), (90, 2))
+        self.assertEqual(move.origin_payment_id, pay)  # the entry points back at its payment
+        self.assertEqual((move.name, move.state, move.line_ids.ids, move.amount_total), before)  # nothing else was touched
+        self.assertEqual(self.env["account.move"].search_count([]), moves_before, "no second entry may be created")
+
+    def test_same_version_payment_is_a_noop_and_a_new_version_updates_in_place(self):
+        move = self._entry()
+        first = self.imp.import_payments([self._payment_row(move)], batch_id=1)
+        again = self.imp.import_payments([self._payment_row(move, wd="2026-11-01 10:00:00.999")], batch_id=2)
+        self.assertEqual(again[0]["action"], "skipped")
+        updated = self.imp.import_payments([self._payment_row(move, wd=WD2, amount=250.0, is_reconciled=True)], batch_id=3)
+        self.assertEqual((updated[0]["action"], updated[0]["local_id"]), ("updated", first[0]["local_id"]))
+        pay = self.env["account.payment"].browse(first[0]["local_id"])
+        self.assertEqual((pay.amount, pay.is_reconciled, pay.x_sync_batch_id), (250.0, True, 3))
+        self.assertEqual(self.env["account.payment"].with_context(active_test=False).search_count([("x_source_id", "=", 90)]), 1)
+
+    def test_payment_rows_with_unknown_columns_or_missing_required_values_are_refused(self):
+        move = self._entry()
+        row = self._payment_row(move)
+        row["values"]["x_source_id; DROP TABLE account_payment"] = 1
+        with self.assertRaises(UserError):
+            self.imp.import_payments([row], batch_id=1)
+        bad = self._payment_row(move)
+        del bad["values"]["journal_id"]
+        with self.assertRaises(UserError):
+            self.imp.import_payments([bad], batch_id=1)
+        self.assertEqual(self.env["account.payment"].search_count([("x_source_id", "=", 90)]), 0)
+
+    def test_payments_show_in_the_proof_until_they_are_soft_deleted(self):
+        move = self._entry()
+        self.imp.import_payments([self._payment_row(move)], batch_id=1)
+        snap = self.imp.proof_snapshot("light", ["account.payment"])
+        self.assertEqual(snap["counts"], {"account.payment": 1})
+        self.assertEqual(snap["payments"], {"inbound": 230.0})
+        draft = self._payment_row(move, wd=WD2, state="draft")  # a draft is not a posted payment
+        draft["source_id"] = 91
+        draft["values"]["move_id"] = False
+        self.imp.import_payments([draft], batch_id=2)
+        self.assertEqual(self.imp.proof_snapshot("light", ["account.payment"])["payments"], {"inbound": 230.0})
+        self.imp.mark_deleted("account.payment", [90])
+        gone = self.imp.proof_snapshot("light", ["account.payment"])
+        self.assertEqual((gone["counts"], gone["payments"]), ({"account.payment": 1}, {}))  # only the draft is left, and it is not posted
+
     def test_proof_snapshot_refuses_an_unknown_model_and_level(self):
         with self.assertRaises(UserError):
             self.imp.proof_snapshot("light", ["res.users"])
