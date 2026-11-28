@@ -41,10 +41,6 @@ export const en = {
     loading: "Loading…",
   },
 
-  comingSoon: {
-    title: "Coming soon",
-    body: "This screen is not built yet.",
-  },
 
   noAccess: {
     title: "No screens available",
@@ -278,6 +274,25 @@ export const en = {
     proofOk: "passed",
     proofBad: "FAILED",
     proofNo: "—",
+    workerTitle: "Worker",
+    worker: {
+      never: "The sync worker has not reported yet. It may not be started, or the schedule is not deployed.",
+      unconfigured: "The worker is running but the source or mirror settings are missing, so it does nothing.",
+      running: "The worker is running a sync now.",
+      idle: "The worker is alive and waiting for the next run.",
+      disabled: "The worker is alive, but the sync switch is off.",
+      silent: "The worker has not reported for a while. Scheduled syncs are NOT running.",
+    },
+    workerSeen: "Last report: {time}",
+    syncNow: "Sync now",
+    syncFull: "Full sync",
+    syncLight: "Quick sync",
+    syncHelp: "A quick sync copies what changed. A full sync reads everything, then checks and repairs. The first one must be a full sync.",
+    requestWaiting: "A {kind} sync was requested at {time}; the worker picks it up within about a minute.",
+    requestSent: "Requested. The worker picks it up within about a minute.",
+    requestRefused: "Not accepted: {why}",
+    requestFailed: "Could not send the request.",
+    kinds: { light: "quick", full: "full", bootstrap: "first load", proof: "check" },
     failedLoad: "Could not load the sync status.",
   },
 

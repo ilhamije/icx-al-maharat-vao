@@ -19,24 +19,26 @@ export type Screen = {
   path: string;
   // The screen shows if the user has at least one of these. Empty means everybody signed in.
   anyOf: Capability[];
+  // false = not built yet: it is left out of the menu and of the home redirect (set true when the screen exists).
+  built: boolean;
 };
 
 // Order is the menu order. Source: the screen table in plan v2.1.
 export const SCREENS: Screen[] = [
-  { key: "ask", path: "/ask", anyOf: ["view_dashboards"] },
-  { key: "dashboards", path: "/dashboards", anyOf: ["view_dashboards"] },
-  { key: "review", path: "/review", anyOf: ["decide_findings"] },
-  { key: "alerts", path: "/alerts", anyOf: ["view_findings"] },
-  { key: "reports", path: "/reports", anyOf: ["view_dashboards"] },
-  { key: "rules", path: "/rules", anyOf: ["change_rules"] },
-  { key: "audit", path: "/audit", anyOf: ["read_audit_log", "read_audit_summary"] },
-  { key: "admin", path: "/admin", anyOf: ["manage_users"] },
-  { key: "sync", path: "/sync", anyOf: ["manage_users"] },
-  { key: "settings", path: "/settings", anyOf: [] },
+  { key: "ask", path: "/ask", anyOf: ["view_dashboards"], built: false },
+  { key: "dashboards", path: "/dashboards", anyOf: ["view_dashboards"], built: false },
+  { key: "review", path: "/review", anyOf: ["decide_findings"], built: true },
+  { key: "alerts", path: "/alerts", anyOf: ["view_findings"], built: true },
+  { key: "reports", path: "/reports", anyOf: ["view_dashboards"], built: false },
+  { key: "rules", path: "/rules", anyOf: ["change_rules"], built: true },
+  { key: "audit", path: "/audit", anyOf: ["read_audit_log", "read_audit_summary"], built: true },
+  { key: "admin", path: "/admin", anyOf: ["manage_users"], built: true },
+  { key: "sync", path: "/sync", anyOf: ["manage_users"], built: true },
+  { key: "settings", path: "/settings", anyOf: [], built: true },
 ];
 
 export function screensFor(capabilities: readonly string[]): Screen[] {
-  return SCREENS.filter((s) => s.anyOf.length === 0 || s.anyOf.some((c) => capabilities.includes(c)));
+  return SCREENS.filter((s) => s.built && (s.anyOf.length === 0 || s.anyOf.some((c) => capabilities.includes(c))));
 }
 
 export function screenByPath(path: string): Screen | undefined {

@@ -257,8 +257,27 @@ class SyncCursorOut(BaseModel):
     updated_at: _dt.datetime
 
 
+class SyncRequestIn(BaseModel):
+    kind: Literal["light", "full"] = "light"  # light: what changes all day; full: everything, then the proof and the drift pass
+
+
+class SyncRequestOut(BaseModel):
+    kind: str
+    at: _dt.datetime
+
+
+class WorkerOut(BaseModel):
+    """The worker's heartbeat. `seen_at` null = it never reported (not started, or the schedule is not deployed)."""
+
+    seen_at: _dt.datetime | None
+    state: str | None  # idle | running | disabled | unconfigured
+    alive: bool  # reported within the last 3 minutes
+
+
 class SyncStatusOut(BaseModel):
     freshness: FreshnessOut
+    worker: WorkerOut
+    request: SyncRequestOut | None  # a "Sync now" waiting for the worker
     enabled: bool  # the kill switch (app_settings "sync")
     runs: list[SyncRunOut]
     open_errors: int

@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,6 +19,26 @@ class Settings(BaseSettings):
     # A refresh token rotated this recently may be presented once more (two tabs refreshing
     # together). It then gets an access token only, no new refresh token.
     refresh_grace_seconds: int = 10
+
+    # The sync worker (app/sync/worker.py). Empty source or mirror settings = the worker idles and says so.
+    sync_source_url: str = ""
+    sync_source_db: str = ""
+    sync_source_key: SecretStr = SecretStr("")
+    sync_mirror_url: str = ""
+    sync_mirror_db: str = ""
+    sync_mirror_key: SecretStr = SecretStr("")
+    sync_light_minutes: int = 20
+    sync_full_at: str = "02:00"  # local time of the nightly full pass (with the proof and the drift pass)
+    sync_tz: str = "Asia/Riyadh"
+    sync_full_window_hours: int = 6  # a full pass missed by more than this waits for the next night
+    sync_retry_minutes: int = 10  # after a failed run
+    sync_poll_seconds: int = 30
+    sync_auto_bootstrap: bool = False  # false: the first load starts only when an ICX admin asks for it
+
+    @property
+    def sync_configured(self) -> bool:
+        return all([self.sync_source_url, self.sync_source_db, self.sync_source_key.get_secret_value(),
+                    self.sync_mirror_url, self.sync_mirror_db, self.sync_mirror_key.get_secret_value()])
 
     @field_validator("jwt_secret")
     @classmethod

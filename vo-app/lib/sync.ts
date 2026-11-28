@@ -30,8 +30,13 @@ export type Proof = {
   checks: Record<string, ProofCheck>;
 };
 
+export type Worker = { seen_at: string | null; state: string | null; alive: boolean };
+export type SyncRequest = { kind: string; at: string };
+
 export type SyncStatus = {
   freshness: Freshness;
+  worker: Worker;
+  request: SyncRequest | null;
   enabled: boolean;
   runs: SyncRun[];
   open_errors: number;
@@ -64,4 +69,24 @@ export function mismatchText(row: Record<string, unknown>): string {
 
 export function formatTime(iso: string | null): string {
   return iso ? new Date(iso).toLocaleString("en-GB", { hour12: false }) : "";
+}
+
+// What the screen says about the worker: never reported, alive (and what it is doing), or silent for a while.
+export type WorkerView = "never" | "unconfigured" | "running" | "idle" | "disabled" | "silent";
+
+export function workerView(w: Worker): WorkerView {
+  if (!w.seen_at) return "never";
+  if (!w.alive) return "silent";
+  if (w.state === "unconfigured" || w.state === "running" || w.state === "disabled") return w.state;
+  return "idle";
+}
+
+// "Sync now" is offered only when it can be accepted: no request waiting, nothing running, the switch on.
+export function canRequest(status: SyncStatus): boolean {
+  return status.enabled && !status.request && status.worker.state !== "running";
+}
+
+// The API refuses a light run before any full load has finished: the first request must be a full one.
+export function hasFullLoad(runs: { kind: string; status: string }[]): boolean {
+  return runs.some((r) => (r.kind === "full" || r.kind === "bootstrap") && (r.status === "ok" || r.status === "partial"));
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bannerVisible, mismatchText, orderedChecks, type Freshness, type Proof } from "./sync";
+import { bannerVisible, canRequest, hasFullLoad, mismatchText, orderedChecks, workerView, type Freshness, type Proof, type SyncStatus } from "./sync";
 
 const f = (state: Freshness["state"]): Freshness => ({ state, data_time: null, stale_since: null, last_run_at: null, last_run_status: null });
 
@@ -32,5 +32,30 @@ describe("proof display", () => {
     expect(mismatchText({ key: "5", account: "1100 AR", source: [10, 0], mirror: [15, 0] })).toBe(
       "key: 5, account: 1100 AR, source: [10,0], mirror: [15,0]",
     );
+  });
+});
+
+describe("worker and Sync now", () => {
+  const w = (over: Partial<{ seen_at: string | null; state: string | null; alive: boolean }>) => ({ seen_at: "2026-11-28T10:00:00Z", state: "idle", alive: true, ...over });
+  it("tells never, silent, and each live state apart", () => {
+    expect(workerView(w({ seen_at: null, state: null, alive: false }))).toBe("never");
+    expect(workerView(w({ alive: false }))).toBe("silent");
+    expect(workerView(w({ state: "running" }))).toBe("running");
+    expect(workerView(w({ state: "unconfigured" }))).toBe("unconfigured");
+    expect(workerView(w({ state: "disabled" }))).toBe("disabled");
+    expect(workerView(w({}))).toBe("idle");
+  });
+  const status = (over: Partial<SyncStatus>): SyncStatus =>
+    ({ enabled: true, request: null, worker: w({}), runs: [], ...over }) as SyncStatus;
+  it("offers Sync now only when it can be accepted", () => {
+    expect(canRequest(status({}))).toBe(true);
+    expect(canRequest(status({ enabled: false }))).toBe(false);
+    expect(canRequest(status({ request: { kind: "full", at: "x" } }))).toBe(false);
+    expect(canRequest(status({ worker: w({ state: "running" }) }))).toBe(false);
+  });
+  it("knows whether a full load has finished", () => {
+    expect(hasFullLoad([])).toBe(false);
+    expect(hasFullLoad([{ kind: "light", status: "ok" }, { kind: "full", status: "failed" }])).toBe(false);
+    expect(hasFullLoad([{ kind: "full", status: "partial" }])).toBe(true);
   });
 });

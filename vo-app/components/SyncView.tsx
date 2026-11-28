@@ -1,35 +1,56 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { fill } from "@/lib/findings";
 import { useI18n } from "@/lib/i18n/provider";
-import { formatTime, mismatchText, orderedChecks, type SyncStatus } from "@/lib/sync";
+import { canRequest, formatTime, hasFullLoad, mismatchText, orderedChecks, workerView, type SyncStatus } from "@/lib/sync";
 
 export function SyncView() {
   const { t } = useI18n();
   const s = t.sync;
   const [data, setData] = useState<SyncStatus | null>(null);
   const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const r = await apiFetch("/sync/status");
+      if (!r.ok) throw new Error(String(r.status));
+      setData((await r.json()) as SyncStatus);
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, []);
 
   useEffect(() => {
-    let live = true;
-    apiFetch("/sync/status")
-      .then(async (r) => {
-        if (!r.ok) throw new Error(String(r.status));
-        return (await r.json()) as SyncStatus;
-      })
-      .then((d) => live && setData(d))
-      .catch(() => live && setFailed(true));
-    return () => {
-      live = false;
-    };
-  }, []);
+    load();
+    const id = setInterval(load, 15000); // the worker's state and a waiting request change without any click
+    return () => clearInterval(id);
+  }, [load]);
+
+  async function request(kind: "light" | "full") {
+    setBusy(true);
+    setNote(null);
+    try {
+      const r = await apiFetch("/sync/now", { method: "POST", body: JSON.stringify({ kind }) });
+      if (r.ok) setNote(s.requestSent);
+      else if (r.status === 409) setNote(fill(s.requestRefused, { why: ((await r.json()) as { detail?: string }).detail ?? "" }));
+      else setNote(s.requestFailed);
+    } catch {
+      setNote(s.requestFailed);
+    }
+    setBusy(false);
+    load();
+  }
 
   if (failed) return <p role="alert">{s.failedLoad}</p>;
   if (!data) return <p className="muted">{t.shell.loading}</p>;
   const f = data.freshness;
   const checks = orderedChecks(data.proof);
+  const view = workerView(data.worker);
   const proofMark = (ok: boolean | null) => (ok === null ? s.proofNo : ok ? s.proofOk : s.proofBad);
 
   return (
@@ -47,6 +68,21 @@ export function SyncView() {
           </p>
         )}
         <p className={data.enabled ? "muted" : "error"}>{data.enabled ? s.switchOn : s.switchOff}</p>
+      </section>
+
+      <section className="card" aria-labelledby="sync-worker">
+        <h2 id="sync-worker">{s.workerTitle}</h2>
+        <p className={view === "silent" || view === "never" || view === "unconfigured" ? "error" : "muted"}>{s.worker[view]}</p>
+        {data.worker.seen_at && <p className="muted">{fill(s.workerSeen, { time: formatTime(data.worker.seen_at) })}</p>}
+        {data.request && (
+          <p>{fill(s.requestWaiting, { kind: (s.kinds as Record<string, string>)[data.request.kind] ?? data.request.kind, time: formatTime(data.request.at) })}</p>
+        )}
+        <div className="row">
+          <button className="btn" type="button" disabled={busy || !canRequest(data)} onClick={() => request("full")}>{s.syncFull}</button>
+          <button className="btn btn-quiet" type="button" disabled={busy || !canRequest(data) || !hasFullLoad(data.runs)} onClick={() => request("light")}>{s.syncLight}</button>
+        </div>
+        <p className="muted">{s.syncHelp}</p>
+        {note && <p role="status">{note}</p>}
       </section>
 
       <section className="card" aria-labelledby="sync-proof">
@@ -120,7 +156,7 @@ export function SyncView() {
               {data.runs.map((r) => (
                 <tr key={r.id}>
                   <td dir="ltr">{formatTime(r.started_at)}</td>
-                  <td dir="ltr">{r.kind}</td>
+                  <td dir="ltr">{(s.kinds as Record<string, string>)[r.kind] ?? r.kind}</td>
                   <td dir="ltr" title={r.failure ?? undefined}>{r.status}</td>
                   <td dir="ltr">{r.created}</td>
                   <td dir="ltr">{r.updated}</td>

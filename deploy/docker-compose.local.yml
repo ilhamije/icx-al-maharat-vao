@@ -51,6 +51,31 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
 
+  # The sync worker, off by default (profile "sync"). To try it against the local Odoo dev stack
+  # (/Users/ilham/Runway/Work/al-maharat-vao/vao/vo-core/dev), export the VO_SYNC_* values in your shell, then:
+  #   docker compose -f docker-compose.local.yml -p vo-local --profile sync up -d worker
+  # Without the settings it idles and the Sync status screen says "not configured".
+  worker:
+    image: vo-api:local
+    command: ["python", "-m", "app.sync.worker"]
+    profiles: ["sync"]
+    environment:
+      <<: *api-env
+      VO_SYNC_SOURCE_URL: ${VO_SYNC_SOURCE_URL:-}
+      VO_SYNC_SOURCE_DB: ${VO_SYNC_SOURCE_DB:-}
+      VO_SYNC_SOURCE_KEY: ${VO_SYNC_SOURCE_KEY:-}
+      VO_SYNC_MIRROR_URL: ${VO_SYNC_MIRROR_URL:-}
+      VO_SYNC_MIRROR_DB: ${VO_SYNC_MIRROR_DB:-}
+      VO_SYNC_MIRROR_KEY: ${VO_SYNC_MIRROR_KEY:-}
+      VO_SYNC_LIGHT_MINUTES: ${VO_SYNC_LIGHT_MINUTES:-20}
+      VO_SYNC_POLL_SECONDS: ${VO_SYNC_POLL_SECONDS:-30}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      disable: true
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
   app:
     build:
       context: ../vo-app

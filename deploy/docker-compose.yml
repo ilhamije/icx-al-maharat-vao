@@ -49,6 +49,33 @@ services:
     mem_limit: 768m
     logging: *logging
 
+  # The sync worker (docs: plans/sync-design.md section 2, app/sync/worker.py). Off by default: it starts only with the
+  # profile "sync" (put COMPOSE_PROFILES=sync in .env once VO_SYNC_* below are set). Without them it idles and says so.
+  worker:
+    image: vo-api:local
+    command: ["python", "-m", "app.sync.worker"]
+    profiles: ["sync"]
+    restart: unless-stopped
+    environment:
+      <<: *api-env
+      VO_SYNC_SOURCE_URL: ${VO_SYNC_SOURCE_URL:-}
+      VO_SYNC_SOURCE_DB: ${VO_SYNC_SOURCE_DB:-}
+      VO_SYNC_SOURCE_KEY: ${VO_SYNC_SOURCE_KEY:-}
+      VO_SYNC_MIRROR_URL: ${VO_SYNC_MIRROR_URL:-}
+      VO_SYNC_MIRROR_DB: ${VO_SYNC_MIRROR_DB:-}
+      VO_SYNC_MIRROR_KEY: ${VO_SYNC_MIRROR_KEY:-}
+      VO_SYNC_LIGHT_MINUTES: ${VO_SYNC_LIGHT_MINUTES:-20}
+      VO_SYNC_FULL_AT: ${VO_SYNC_FULL_AT:-02:00}
+      VO_SYNC_TZ: ${VO_SYNC_TZ:-Asia/Riyadh}
+      VO_SYNC_AUTO_BOOTSTRAP: ${VO_SYNC_AUTO_BOOTSTRAP:-false}
+    healthcheck:
+      disable: true  # the image's check is for the API port; the worker reports through its heartbeat (Sync status screen)
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    mem_limit: 512m
+    stop_grace_period: 60s
+    logging: *logging
+
   app:
     build:
       context: ../vo-app

@@ -1,27 +1,10 @@
 "use client";
 
-import { useParams } from "next/navigation";
-import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n/provider";
-import { screenByPath, screensFor } from "@/lib/screens";
 
-// Placeholder for every screen that is not built yet. It only shows for screens the role may open.
-export default function ScreenPage() {
-  const { screen } = useParams<{ screen: string }>();
-  const { me } = useAuth();
+// Any address that is not a built screen. Screens that are not built yet are not in the menu (lib/screens.ts, `built`),
+// so there is no "coming soon" page: flip `built` to true and add the screen's own page instead.
+export default function UnknownScreen() {
   const { t } = useI18n();
-
-  const def = screenByPath(`/${screen}`);
-  const allowed = def && screensFor(me?.capabilities ?? []).some((s) => s.key === def.key);
-
-  if (!def || !allowed) return <h1>{t.notFound.title}</h1>;
-  return (
-    <>
-      <h1>{t.nav[def.key]}</h1>
-      <div className="card">
-        <h2>{t.comingSoon.title}</h2>
-        <p className="muted">{t.comingSoon.body}</p>
-      </div>
-    </>
-  );
+  return <h1>{t.notFound.title}</h1>;
 }
