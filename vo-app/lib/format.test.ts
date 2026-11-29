@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatAmount, formatDate, formatDateTime, formatMoney, formatRelative, odooRecordUrl } from "./format";
+import { formatAmount, formatDate, formatDateTime, formatMoney, formatMonth, formatRelative, odooRecordUrl } from "./format";
 
 describe("money", () => {
   it("always shows the currency and two decimals, in both languages", () => {
@@ -60,5 +60,18 @@ describe("record links", () => {
     expect(odooRecordUrl("https://x.odoo.com", "account.move", null)).toBeNull();
     expect(odooRecordUrl("javascript:alert(1)", "account.move", 1)).toBeNull();
     expect(odooRecordUrl("https://x.odoo.com", "a b;drop", 1)).toBeNull();
+  });
+});
+
+describe("month labels", () => {
+  it("writes a YYYY-MM key as a short month and a two-digit year, in the language of the page", () => {
+    expect(formatMonth("2026-11", "en")).toMatch(/Nov/);
+    expect(formatMonth("2026-11", "en")).toMatch(/26/);
+    expect(formatMonth("2026-11", "ar")).not.toMatch(/Nov/);
+    expect(formatMonth("2026-11", "ar")).toMatch(/26/); // Latin digits in both languages
+  });
+  it("shows anything that is not a month key as it is, never a made-up date", () => {
+    expect(formatMonth("none", "en")).toBe("none");
+    expect(formatMonth("2026-13", "en")).not.toBe("");
   });
 });

@@ -159,3 +159,101 @@ async def test_mirror_failure_is_a_clean_502(client, make_user, login, synced):
     use(Down())
     r = await client.get("/dashboards/overview", headers=await headers(make_user, login))
     assert r.status_code == 502 and "HTTP 500" not in r.text
+
+
+# ---- the 12-month bars and the top 5 tables ------------------------------------------------------------------------
+
+def test_month_keys_are_twelve_months_ending_with_the_current_one():
+    keys = logic.month_keys(D(2026, 11, 29))
+    assert len(keys) == 12 and keys[0] == "2025-12" and keys[-1] == "2026-11"
+    assert logic.month_keys(D(2026, 2, 3))[0] == "2025-03"  # crosses the year the other way too
+
+
+class Breakdowns(FakeMirror):
+    """Sales by month with gaps (months without sales are absent, as Odoo returns them), and partners that arrive unsorted."""
+
+    def __init__(self, partners=6):
+        super().__init__()
+        self.partners = partners
+
+    def group(self, model, domain, groupby, aggregates, *, limit=None, order=None):
+        self.calls.append((model, domain, tuple(groupby), limit))
+        if groupby == ["date:month"]:
+            return [{"date:month": ["2026-11-01", "Nov"], "amount_untaxed_signed:sum": 900, "amount_total_signed:sum": 1035, "__count": 4},
+                    {"date:month": ["2026-03-01", "Mar"], "amount_untaxed_signed:sum": 300, "amount_total_signed:sum": 345, "__count": 2}]
+        if groupby == ["partner_id"]:
+            sign = -1 if any(isinstance(c, list) and c[0] == "move_type" and "in_invoice" in c[2] for c in domain) else 1
+            rows = [{"partner_id": [i, f"P{i}"], "amount_untaxed_signed:sum": sign * (100 + i * 10), "amount_total_signed:sum": sign * (115 + i * 10), "__count": i + 1}
+                    for i in range(self.partners)]
+            return rows[: (limit or len(rows))]
+        raise AssertionError((model, groupby))
+
+
+def test_breakdown_keeps_the_current_month_when_eleven_or_more_months_have_sales():
+    """Regression (2026-11-29): the current month was dropped by the default row limit when 11 of the 12 months had sales."""
+    class Full(Breakdowns):
+        def group(self, model, domain, groupby, aggregates, *, limit=None, order=None):
+            if groupby == ["date:month"]:
+                keys = logic.month_keys(D(2026, 11, 29))
+                return [{"date:month": [k + "-01", k], "amount_untaxed_signed:sum": 100 + i, "amount_total_signed:sum": 115 + i, "__count": 1}
+                        for i, k in enumerate(keys)]
+            return super().group(model, domain, groupby, aggregates, limit=limit, order=order)
+
+    b = logic.breakdown(Full(), "this_month", D(2026, 11, 29))
+    assert [m["value"] for m in b["months"]] == [100.0 + i for i in range(12)]  # all twelve, the newest (111) last
+
+
+def test_breakdown_zero_fills_the_months_and_ranks_the_partners():
+    b = logic.breakdown(Breakdowns(), "this_month", D(2026, 11, 29))
+    assert [m["month"] for m in b["months"]][0] == "2025-12" and len(b["months"]) == 12
+    values = {m["month"]: m["value"] for m in b["months"]}
+    assert values["2026-11"] == 900 and values["2026-03"] == 300
+    assert values["2026-01"] == 0.0  # a month with no sales is a zero bar, not a hole
+    assert [r["name"] for r in b["top_customers"]][0] == "P5"  # largest first
+    assert len(b["top_customers"]) == 5 and b["customers_truncated"] is True
+    assert b["top_suppliers"][0]["value"] > 0  # vendor bills come out positive
+    assert len(b["evidence"]) == 3 and b["evidence"][0]["params"]["group_by"] == "month"
+
+
+def test_breakdown_asks_for_the_period_of_the_top_lists_and_12_months_of_bars():
+    m = Breakdowns()
+    logic.breakdown(m, "last_month", D(2026, 11, 29))
+    bars, top_c, top_s = m.calls
+    assert ["date", ">=", "2025-12-01"] in bars[1] and ["date", "<=", "2026-11-29"] in bars[1]
+    assert ["date", ">=", "2026-10-01"] in top_c[1] and ["date", "<=", "2026-10-31"] in top_c[1]
+    assert top_c[3] == logic.TOP_N + 1 and top_s[3] == logic.TOP_N + 1  # one extra row, to know it was cut
+
+
+def test_breakdown_with_fewer_than_five_partners_is_not_marked_truncated():
+    b = logic.breakdown(Breakdowns(partners=2), "this_year", D(2026, 11, 29))
+    assert len(b["top_customers"]) == 2 and b["customers_truncated"] is False
+
+
+async def test_breakdown_endpoint(client, make_user, login, synced):
+    use(Breakdowns())
+    r = await client.get("/dashboards/overview/breakdown?period=this_month", headers=await headers(make_user, login))
+    assert r.status_code == 200, r.text
+    b = r.json()
+    assert len(b["months"]) == 12 and b["top_customers"][0]["name"] == "P5" and len(b["evidence"]) == 3
+    assert b["date_from"] == "2026-11-01"
+
+
+async def test_breakdown_endpoint_states(client, make_user, login, sessionmaker):
+    h = await headers(make_user, login)
+    assert (await client.get("/dashboards/overview/breakdown", headers=h)).status_code == 503
+    use(Breakdowns())
+    assert (await client.get("/dashboards/overview/breakdown", headers=h)).status_code == 409
+    async with sessionmaker() as s:
+        s.add(SyncRun(kind="light", status="ok", started_at=dt.datetime.now(dt.UTC), finished_at=dt.datetime.now(dt.UTC)))
+        await s.commit()
+    assert (await client.get("/dashboards/overview/breakdown?period=forever", headers=h)).status_code == 422
+    assert (await client.get("/dashboards/overview/breakdown", headers=await headers(make_user, login, Role.ICX_ADMIN))).status_code == 403
+    assert (await client.get("/dashboards/overview/breakdown")).status_code == 401
+
+    class Down(FakeMirror):
+        def group(self, *a, **k):
+            raise MirrorUnavailable("HTTP 500 secret")
+
+    use(Down())
+    r = await client.get("/dashboards/overview/breakdown", headers=h)
+    assert r.status_code == 502 and "secret" not in r.text

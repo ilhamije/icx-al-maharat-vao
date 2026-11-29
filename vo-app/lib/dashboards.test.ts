@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changeText, comparable, isPeriod, trendOf, type Card } from "./dashboards";
+import { barsOf, changeText, comparable, isPeriod, sharePercent, trendOf, type Card } from "./dashboards";
 
 describe("change", () => {
   it("has a direction only when there is something to compare with", () => {
@@ -26,5 +26,43 @@ describe("periods and cards", () => {
     const c = (previous: number | null): Card => ({ id: "sales", value: 1, previous, change_pct: null, evidence: [], caveat: null });
     expect(comparable(c(0))).toBe(true);
     expect(comparable(c(null))).toBe(false);
+  });
+});
+
+describe("12-month bars", () => {
+  const months = [
+    { month: "2026-09", value: 100 },
+    { month: "2026-10", value: 0 },
+    { month: "2026-11", value: 400 },
+  ];
+  it("scales to the tallest month, marks the peak and the current month", () => {
+    const b = barsOf(months);
+    expect(b.map((x) => x.h)).toEqual([0.25, 0, 1]);
+    expect(b.map((x) => x.peak)).toEqual([false, false, true]);
+    expect(b.map((x) => x.current)).toEqual([false, false, true]);
+  });
+  it("draws a month with no sales or a negative total as zero height, and keeps its value", () => {
+    const b = barsOf([{ month: "2026-01", value: -50 }, { month: "2026-02", value: 10 }]);
+    expect(b[0].h).toBe(0);
+    expect(b[0].value).toBe(-50);
+  });
+  it("has no peak and no height when there is no sales at all", () => {
+    const b = barsOf([{ month: "2026-01", value: 0 }, { month: "2026-02", value: 0 }]);
+    expect(b.every((x) => x.h === 0 && !x.peak)).toBe(true);
+  });
+  it("labels the newest month, every fourth one back from it, and the first, so the gaps stay even on a phone", () => {
+    const twelve = Array.from({ length: 12 }, (_, i) => ({ month: `2026-${String(i + 1).padStart(2, "0")}`, value: i }));
+    expect(barsOf(twelve).flatMap((x, i) => (x.label ? [i] : []))).toEqual([0, 3, 7, 11]);
+  });
+});
+
+describe("share of the largest row", () => {
+  it("is a percentage of the largest, with a visible sliver and a cap", () => {
+    expect(sharePercent(50, 100)).toBe(50);
+    expect(sharePercent(100, 100)).toBe(100);
+    expect(sharePercent(0.1, 100)).toBe(3);
+    expect(sharePercent(0, 100)).toBe(0);
+    expect(sharePercent(10, 0)).toBe(0);
+    expect(sharePercent(-5, 100)).toBe(0);
   });
 });

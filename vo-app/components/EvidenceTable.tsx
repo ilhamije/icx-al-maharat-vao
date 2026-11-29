@@ -12,11 +12,15 @@ export function EvidenceTable({ e }: { e: Evidence }) {
   const p = periodOf(e.params);
   const day = (d: string | null) => (d ? formatDate(`${d}T12:00:00Z`, lang) : "…");
   const words = (t.ask.metrics as Record<string, { title: string; note: string }>)[e.metric]; // the API names are English: translate by metric id
+  // "by month", "by customer" (sales, receivables), "by supplier" (purchases, payables)
+  const by = e.params.group_by === "partner" ? (e.metric === "purchases" || e.metric === "payables" ? "supplier" : "customer") : e.params.group_by;
+  const grouped = typeof by === "string" ? (t.ask.groupBy as Record<string, string>)[by] : undefined;
   const label = (c: string) => (t.ask.columns as Record<string, string>)[c] ?? c;
   return (
     <details className="card" style={{ marginBlockStart: ".5rem" }}>
       <summary dir="auto">
         {words?.title ?? e.title}
+        {grouped && <span className="muted"> · {grouped}</span>}
         {p && <span className="muted"> · <span dir="ltr">{day(p.from)} – {day(p.to)}</span></span>}
       </summary>
       <p className="muted" dir="auto">{words?.note ?? e.note}</p>

@@ -323,3 +323,24 @@ a.badge { text-decoration: underline; }
 /* the finance cards: one column on a phone (a figure like SAR 412,750.50 does not fit in half of 390px), up to five across on a desktop */
 .money-tiles { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
 .money-tile .money-fig { font-size: 1.3rem; overflow-wrap: anywhere; }
+
+/* the 12-month sales bars and the top-5 lists of the finance summary */
+.mbars svg { width: 100%; height: auto; display: block; }
+.mbars .axis { stroke: var(--border); stroke-width: 1; }
+.mbars .bar { fill: var(--brand); opacity: .5; }
+.mbars .bar.current { opacity: 1; }
+.mbars .bar.zero { fill: var(--border); opacity: 1; }
+.mbars .peak { font-size: 12px; font-weight: 600; fill: var(--text, currentColor); }
+.mbars .tick { font-size: 11px; fill: var(--muted); }
+.top-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem 1.5rem; }
+.toplist { list-style: none; margin: 0; padding: 0; }
+.toplist li { display: grid; grid-template-columns: 1fr auto; column-gap: .75rem; row-gap: .15rem; padding-block: .45rem; border-block-end: 1px solid var(--border); }
+.toplist .top-name { overflow-wrap: anywhere; }
+.toplist .top-val { font-variant-numeric: tabular-nums; font-weight: 600; text-align: end; }
+.toplist .top-bar { grid-column: 1 / -1; height: 6px; background: var(--accent-bg); border-radius: 3px; overflow: hidden; }
+.toplist .top-bar > span { display: block; height: 100%; background: var(--brand); border-radius: 3px; }
+.toplist .top-docs { grid-column: 1 / -1; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+/* the chart is drawn in a 600-unit box and scaled to its container, so its text must grow as the box shrinks to stay about 10 to 12px on screen */
+@media (max-width: 900px) { .mbars .tick { font-size: 16px; } .mbars .peak { font-size: 17px; } }
+@media (max-width: 520px) { .mbars .tick { font-size: 22px; } .mbars .peak { font-size: 22px; } }

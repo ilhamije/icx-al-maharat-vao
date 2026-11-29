@@ -94,3 +94,31 @@ def overview(mirror: Mirror, period: str, today: dt.date) -> dict[str, Any]:
         ],
     }
 
+
+TOP_N = 5
+MONTHS = 12
+
+
+def month_keys(today: dt.date, n: int = MONTHS) -> list[str]:
+    """The last n months ending with the current one, oldest first, as YYYY-MM."""
+    first = today.replace(day=1)
+    return [_shift_months(first, -i).strftime("%Y-%m") for i in range(n - 1, -1, -1)]
+
+
+def breakdown(mirror: Mirror, period: str, today: dt.date) -> dict[str, Any]:
+    """Sales for each of the last 12 months (a month with no sales is 0, never missing, so the bars keep their places), and the top 5 customers
+    and top 5 suppliers of the chosen period. Three metric calls, the same metrics as the cards and the chat."""
+    keys = month_keys(today)
+    start, end, _, _ = period_range(period, today)
+    months = _run(mirror, "sales", {"group_by": "month", "date_from": f"{keys[0]}-01", "date_to": today.isoformat()})
+    customers = _run(mirror, "sales", {**_span(start, end), "group_by": "partner", "limit": TOP_N})
+    suppliers = _run(mirror, "purchases", {**_span(start, end), "group_by": "partner", "limit": TOP_N})
+    by_month = {r["group"]: float(r["before_tax"]) for r in months["rows"]}
+    return {
+        "period": period, "from": start, "to": end,
+        "months": [{"month": k, "value": round(by_month.get(k, 0.0), 2)} for k in keys],
+        "top_customers": [{"name": r["group"], "value": r["before_tax"], "documents": r["documents"]} for r in customers["rows"]],
+        "top_suppliers": [{"name": r["group"], "value": r["before_tax"], "documents": r["documents"]} for r in suppliers["rows"]],
+        "customers_truncated": customers["truncated"], "suppliers_truncated": suppliers["truncated"],
+        "evidence": [months, customers, suppliers],
+    }

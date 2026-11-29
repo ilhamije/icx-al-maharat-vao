@@ -14,6 +14,7 @@ from typing import Any, Callable
 from app.chat.mirror import Mirror
 
 MAX_ROWS = 25
+MAX_MONTHS = 60  # months returned when grouped by month: a range of five years; older months are dropped and the result says so
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 GROUPS = ("none", "month", "partner")
 POSTED_MOVE = ["state", "=", "posted"]
@@ -120,7 +121,11 @@ def _invoiced(metric: str, move_types: list[str], sign: int, note: str):
             rows.append({"group": key, "before_tax": _num(sign * float(r.get("amount_untaxed_signed:sum") or 0)),
                          "with_tax": _num(sign * float(r.get("amount_total_signed:sum") or 0)), "documents": int(r.get("__count") or 0)})
         if group == "month":
+            # `limit` is for the partner lists. Months are never cut by it (a year has 12): a cut here silently dropped the newest months
+            # (found 2026-11-29 when the 12-month chart lacked the current month). Only a range longer than MAX_MONTHS is cut, oldest first, and says so.
             rows.sort(key=lambda x: x["group"])
+            truncated = len(rows) > MAX_MONTHS
+            return _result(metric, "account.move", domain, by, aggs, rows[-MAX_MONTHS:], note, truncated)
         if group == "partner":
             rows.sort(key=lambda x: x["before_tax"], reverse=True)
         truncated = group == "partner" and len(rows) > limit

@@ -60,6 +60,15 @@ export function formatDate(iso: string | null | undefined, _lang: Lang, timeZone
   return new Intl.DateTimeFormat(DATE_LOCALE, { timeZone, day: "2-digit", month: "2-digit", year: "numeric" }).format(d);
 }
 
+// "Nov 26" / "نوفمبر 26" from a YYYY-MM key. The month name follows the language; the year is two digits so twelve labels stay short.
+export function formatMonth(key: string, lang: Lang): string {
+  const m = /^(\d{4})-(\d{2})$/.exec(key);
+  if (!m) return key;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 15));
+  if (Number.isNaN(d.getTime())) return key;
+  return new Intl.DateTimeFormat(localeFor(lang), { timeZone: "UTC", month: "short", year: "2-digit" }).format(d);
+}
+
 // "2 hours ago", "yesterday". Older than a month: the date itself.
 export function formatRelative(iso: string | null | undefined, lang: Lang, now: Date = new Date(), timeZone = TIME_ZONE): string {
   if (!iso) return "";

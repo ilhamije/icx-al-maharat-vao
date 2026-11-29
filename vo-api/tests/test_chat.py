@@ -64,6 +64,26 @@ def test_sales_signs_and_month_sorting():
     assert ["state", "=", "posted"] in domain and ["date", ">=", "2026-01-01"] in domain
 
 
+def test_month_grouping_is_not_cut_by_the_partner_limit():
+    """Regression (2026-11-29): the default limit of 10 silently dropped the newest months of a year of sales."""
+    months = [{"date:month": [f"2026-{m:02d}-01", "x"], "amount_untaxed_signed:sum": m, "amount_total_signed:sum": m, "__count": 1} for m in range(1, 13)]
+    m = FakeMirror({("account.move", ("date:month",)): months})
+    r = run_metric(m, "sales", {"group_by": "month"})
+    assert [x["group"] for x in r["rows"]] == [f"2026-{k:02d}" for k in range(1, 13)]  # all twelve, newest included
+    assert r["truncated"] is False
+    assert m.calls[0][4] is None  # no row limit is sent to Odoo for months
+
+
+def test_a_range_longer_than_sixty_months_drops_the_oldest_and_says_so():
+    from app.chat.metrics import MAX_MONTHS
+
+    months = [{"date:month": [f"{2000 + i // 12}-{i % 12 + 1:02d}-01", "x"], "amount_untaxed_signed:sum": 1, "amount_total_signed:sum": 1, "__count": 1}
+              for i in range(MAX_MONTHS + 5)]
+    r = run_metric(FakeMirror({("account.move", ("date:month",)): months}), "sales", {"group_by": "month"})
+    assert len(r["rows"]) == MAX_MONTHS and r["truncated"] is True
+    assert r["rows"][-1]["group"] == months[-1]["date:month"][0][:7]  # the newest month is kept
+
+
 def test_purchases_flip_the_vendor_bill_sign():
     m = FakeMirror({("account.move", ()): [{"amount_untaxed_signed:sum": -500, "amount_total_signed:sum": -575, "__count": 3}]})
     assert run_metric(m, "purchases", {})["rows"][0]["before_tax"] == 500

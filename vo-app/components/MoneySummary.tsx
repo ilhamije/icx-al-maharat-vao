@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { EvidenceTable } from "@/components/EvidenceTable";
+import { MoneyBreakdown } from "@/components/MoneyBreakdown";
 import { apiFetch } from "@/lib/api";
 import { dataNote } from "@/lib/chat";
-import { PERIODS, changeText, comparable, trendOf, type Overview, type Period } from "@/lib/dashboards";
+import { PERIODS, changeText, comparable, trendOf, type Breakdown, type Overview, type Period } from "@/lib/dashboards";
 import { fill } from "@/lib/findings";
 import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
@@ -17,6 +18,8 @@ export function MoneySummary() {
   const [period, setPeriod] = useState<Period>("this_month");
   const [data, setData] = useState<Overview | null>(null);
   const [state, setState] = useState<"loading" | "ok" | "failed" | "nodata" | "off">("loading");
+  const [breakdown, setBreakdown] = useState<Breakdown | null>(null);
+  const [breakdownFailed, setBreakdownFailed] = useState(false);
 
   const load = useCallback(async (p: Period) => {
     setState("loading");
@@ -35,6 +38,24 @@ export function MoneySummary() {
   useEffect(() => {
     void load(period);
   }, [load, period]);
+
+  // The charts load after the cards and never hold them up; a failure here is its own small note.
+  useEffect(() => {
+    let live = true;
+    setBreakdownFailed(false);
+    (async () => {
+      try {
+        const r = await apiFetch(`/dashboards/overview/breakdown?period=${period}`);
+        if (!live) return;
+        if (r.status === 503 || r.status === 409) return setBreakdown(null);
+        if (!r.ok) return setBreakdownFailed(true);
+        setBreakdown((await r.json()) as Breakdown);
+      } catch {
+        if (live) setBreakdownFailed(true);
+      }
+    })();
+    return () => { live = false; };
+  }, [period]);
 
   if (state === "off") return null;
 
@@ -86,9 +107,11 @@ export function MoneySummary() {
           {note === "stale" && <p className="error" role="status">{fill(m.stale, { time: time || "-" })}</p>}
           {note === "unproven" && <p className="muted small">{m.unproven}</p>}
           {note === "asOf" && <p className="muted small">{fill(m.dataAsOf, { time })}</p>}
-          <details>
+          <MoneyBreakdown data={breakdown} failed={breakdownFailed} />
+          <details style={{ marginBlockStart: ".6rem" }}>
             <summary>{m.details}</summary>
             {data.cards.flatMap((c) => c.evidence.map((e, i) => <EvidenceTable key={`${c.id}-${i}`} e={e} />))}
+            {breakdown?.evidence.map((e, i) => <EvidenceTable key={`breakdown-${i}`} e={e} />)}
           </details>
         </>
       )}
