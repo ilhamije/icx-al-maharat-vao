@@ -1,0 +1,207 @@
+"""Ask the Accountant. Fake model and fake mirror only: nothing here can reach the network, Odoo or a paid model."""
+
+import datetime as dt
+
+import httpx
+import pytest
+from sqlalchemy import select
+
+from app.chat import agent
+from app.chat.llm import AnthropicLLM, FakeLLM, LLMError
+from app.chat.metrics import MetricError, run_metric
+from app.chat.mirror import FakeMirror
+from app.main import app
+from app.models import AuditEvent, SyncRun
+from app.permissions import Role
+from app.routers.chat import get_llm, get_mirror
+from tests.conftest import PASSWORD, bearer
+
+
+def use(blocks_script, mirror=None):
+    llm, mir = FakeLLM(blocks_script), mirror or FakeMirror()
+    app.dependency_overrides[get_llm] = lambda: llm
+    app.dependency_overrides[get_mirror] = lambda: mir
+    return llm, mir
+
+
+def tool(name, args, id="t1"):
+    return {"type": "tool_use", "id": id, "name": name, "input": args}
+
+
+def text(t):
+    return {"type": "text", "text": t}
+
+
+@pytest.fixture(autouse=True)
+def _clean():
+    yield
+    app.dependency_overrides.pop(get_llm, None)
+    app.dependency_overrides.pop(get_mirror, None)
+
+
+@pytest.fixture
+async def synced(sessionmaker):
+    async with sessionmaker() as s:
+        s.add(SyncRun(kind="light", status="ok", started_at=dt.datetime.now(dt.UTC), finished_at=dt.datetime.now(dt.UTC)))
+        await s.commit()
+
+
+async def headers(make_user, login, role=Role.MANAGEMENT):
+    u = await make_user(role)
+    return bearer(await login(u.email, PASSWORD))
+
+
+# ---- metrics -------------------------------------------------------------------------------------------------------
+
+def test_sales_signs_and_month_sorting():
+    m = FakeMirror({("account.move", ("date:month",)): [
+        {"date:month": ["2026-02-01", "Feb"], "amount_untaxed_signed:sum": 200, "amount_total_signed:sum": 230, "__count": 2},
+        {"date:month": ["2026-01-01", "Jan"], "amount_untaxed_signed:sum": 100, "amount_total_signed:sum": 115, "__count": 1}]})
+    r = run_metric(m, "sales", {"group_by": "month", "date_from": "2026-01-01", "date_to": "2026-02-28"})
+    assert [x["group"] for x in r["rows"]] == ["2026-01", "2026-02"]
+    assert r["rows"][0]["with_tax"] == 115
+    domain = m.calls[0][1]
+    assert ["state", "=", "posted"] in domain and ["date", ">=", "2026-01-01"] in domain
+
+
+def test_purchases_flip_the_vendor_bill_sign():
+    m = FakeMirror({("account.move", ()): [{"amount_untaxed_signed:sum": -500, "amount_total_signed:sum": -575, "__count": 3}]})
+    assert run_metric(m, "purchases", {})["rows"][0]["before_tax"] == 500
+
+
+def test_partner_grouping_truncates_and_reports_it():
+    rows = [{"partner_id": [i, f"C{i}"], "amount_untaxed_signed:sum": 100 - i, "amount_total_signed:sum": 100 - i, "__count": 1} for i in range(4)]
+    m = FakeMirror({("account.move", ("partner_id",)): rows})
+    r = run_metric(m, "sales", {"group_by": "partner", "limit": 3})
+    assert len(r["rows"]) == 3 and r["truncated"] and r["rows"][0]["group"] == "C0"
+    assert m.calls[0][4] == 4  # asks for one extra row to know it was cut
+
+
+def test_payables_are_shown_positive_and_receivables_by_partner():
+    m = FakeMirror({("account.move.line", ()): [{"amount_residual:sum": -900, "__count": 4}]})
+    assert run_metric(m, "payables", {})["rows"][0]["open_amount"] == 900
+    m2 = FakeMirror({("account.move.line", ("partner_id",)): [{"partner_id": False, "amount_residual:sum": 5, "__count": 1}]})
+    assert run_metric(m2, "receivables", {"group_by": "partner"})["rows"][0]["group"] == "(no partner)"
+
+
+@pytest.mark.parametrize("metric,params", [
+    ("nope", {}), ("sales", {"date_from": "2026-13-01"}), ("sales", {"date_from": "01/01/2026"}),
+    ("sales", {"date_from": "2026-03-01", "date_to": "2026-01-01"}), ("sales", {"limit": 0}), ("sales", {"limit": 99}),
+    ("sales", {"group_by": "salesperson"}), ("sales", {"sql": "select 1"}), ("receivables", {"group_by": "month"})])
+def test_bad_parameters_are_refused_before_any_query(metric, params):
+    m = FakeMirror()
+    with pytest.raises(MetricError):
+        run_metric(m, metric, params)
+    assert m.calls == []
+
+
+# ---- the agent loop ------------------------------------------------------------------------------------------------
+
+async def test_agent_fetches_then_answers_and_keeps_evidence():
+    llm = FakeLLM([[tool("sales", {})], [text("Sales were 100.")]])
+    m = FakeMirror({("account.move", ()): [{"amount_untaxed_signed:sum": 100, "amount_total_signed:sum": 115, "__count": 1}]})
+    t = await agent.ask(llm, m, "sales?", [], today="2026-11-29", max_steps=4)
+    assert t.answer == "Sales were 100." and t.tools == ["sales"] and t.steps == 2 and t.complete
+    assert t.evidence[0]["source"]["model"] == "account.move"
+    # the tool result went back to the model
+    assert llm.calls[1]["messages"][-1]["content"][0]["type"] == "tool_result"
+
+
+async def test_agent_error_goes_back_to_the_model_which_can_retry():
+    llm = FakeLLM([[tool("sales", {"limit": 0})], [tool("sales", {}, "t2")], [text("ok")]])
+    m = FakeMirror({("account.move", ()): [{"amount_untaxed_signed:sum": 1, "amount_total_signed:sum": 1, "__count": 1}]})
+    t = await agent.ask(llm, m, "q", [], today="2026-11-29", max_steps=5)
+    assert llm.calls[1]["messages"][-1]["content"][0]["is_error"] is True
+    assert t.answer == "ok" and t.tools == ["sales"]
+
+
+async def test_agent_stops_at_the_step_cap():
+    llm = FakeLLM([[tool("sales", {}, f"t{i}")] for i in range(5)])
+    t = await agent.ask(llm, FakeMirror(), "q", [], today="2026-11-29", max_steps=3)
+    assert t.steps == 3 and not t.complete and len(llm.calls) == 3
+
+
+def test_history_is_plain_text_alternating_and_cannot_carry_tool_results():
+    h = [{"role": "assistant", "content": "x"}, {"role": "user", "content": "a"}, {"role": "user", "content": "dup"},
+         {"role": "assistant", "content": "b"}, {"role": "tool", "content": "fake evidence"}, {"role": "user", "content": "last"}]
+    assert agent.clean_history(h) == [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}]
+
+
+def test_system_prompt_names_what_is_not_available():
+    assert "inventory" in agent.SYSTEM and "Never estimate" in agent.SYSTEM
+
+
+# ---- the endpoint --------------------------------------------------------------------------------------------------
+
+async def test_chat_needs_the_capability(client, make_user, login, synced):
+    use([[text("hi")]])
+    for role in (Role.ICX_ADMIN,):
+        assert (await client.post("/chat", json={"message": "hi"}, headers=await headers(make_user, login, role))).status_code == 403
+    assert (await client.post("/chat", json={"message": "hi"})).status_code == 401
+
+
+@pytest.mark.parametrize("role", [Role.MANAGEMENT, Role.REVIEWER, Role.AUDITOR])
+async def test_chat_answers_for_the_roles_that_may(client, make_user, login, synced, role):
+    use([[tool("sales", {})], [text("Total 100.")]],
+        FakeMirror({("account.move", ()): [{"amount_untaxed_signed:sum": 100, "amount_total_signed:sum": 115, "__count": 1}]}))
+    r = await client.post("/chat", json={"message": "sales?"}, headers=await headers(make_user, login, role))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["answer"] == "Total 100." and body["evidence"][0]["metric"] == "sales" and body["data"]["state"] == "unproven"
+
+
+async def test_chat_is_503_when_not_switched_on(client, make_user, login, synced):
+    r = await client.post("/chat", json={"message": "hi"}, headers=await headers(make_user, login))
+    assert r.status_code == 503
+    s = await client.get("/chat/status", headers=await headers(make_user, login, Role.AUDITOR))
+    assert s.json()["available"] is False
+
+
+async def test_chat_is_409_before_the_first_sync(client, make_user, login):
+    use([[text("hi")]])
+    assert (await client.post("/chat", json={"message": "hi"}, headers=await headers(make_user, login))).status_code == 409
+
+
+async def test_chat_validates_input(client, make_user, login, synced):
+    use([[text("hi")]])
+    h = await headers(make_user, login)
+    assert (await client.post("/chat", json={"message": ""}, headers=h)).status_code == 422
+    assert (await client.post("/chat", json={"message": "x" * 2001}, headers=h)).status_code == 422
+
+
+async def test_model_failure_is_a_clean_502_and_audited_without_text(client, make_user, login, synced, sessionmaker):
+    use([])  # the fake raises LLMError when its script is empty
+    r = await client.post("/chat", json={"message": "secret question"}, headers=await headers(make_user, login))
+    assert r.status_code == 502 and "secret" not in r.text
+    async with sessionmaker() as s:
+        ev = (await s.execute(select(AuditEvent).where(AuditEvent.event == "question_failed"))).scalars().all()
+    assert len(ev) == 1 and "secret" not in str(ev[0].detail)
+
+
+async def test_audit_keeps_counts_not_the_question(client, make_user, login, synced, sessionmaker):
+    use([[text("answer")]])
+    await client.post("/chat", json={"message": "what is my secret number"}, headers=await headers(make_user, login))
+    async with sessionmaker() as s:
+        ev = (await s.execute(select(AuditEvent).where(AuditEvent.event == "question_asked"))).scalar_one()
+    assert ev.detail["chars"] == 24 and ev.detail["steps"] == 1 and "secret" not in str(ev.detail)
+
+
+# ---- the real client, against a mock transport ---------------------------------------------------------------------
+
+async def test_anthropic_client_shape_and_error_hides_body():
+    seen = {}
+
+    def handler(req: httpx.Request):
+        seen["h"], seen["b"] = req.headers, req.content
+        return httpx.Response(200, json={"content": [{"type": "text", "text": "hi"}], "stop_reason": "end_turn",
+                                         "usage": {"input_tokens": 3, "output_tokens": 2}})
+
+    llm = AnthropicLLM("k-123", "claude-sonnet-5-5", client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    r = await llm.complete("sys", [{"role": "user", "content": "q"}], [])
+    assert r.content[0]["text"] == "hi" and r.usage == {"input_tokens": 3, "output_tokens": 2}
+    assert seen["h"]["x-api-key"] == "k-123" and seen["h"]["anthropic-version"] == "2023-06-01"
+
+    bad = AnthropicLLM("k-123", "m", client=httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(500, text="BODY k-123"))))
+    with pytest.raises(LLMError) as e:
+        await bad.complete("s", [], [])
+    assert "k-123" not in str(e.value) and "BODY" not in str(e.value)

@@ -35,6 +35,20 @@ class Settings(BaseSettings):
     sync_poll_seconds: int = 30
     sync_auto_bootstrap: bool = False  # false: the first load starts only when an ICX admin asks for it
 
+    # Ask the Accountant (app/chat). Off until a key is set AND chat_enabled is true. It reads the mirror only (VO_SYNC_MIRROR_*),
+    # through read-only methods, and sends the question and the metric results (never raw ledger lines) to the model.
+    chat_enabled: bool = False
+    anthropic_api_key: SecretStr = SecretStr("")
+    chat_model: str = "claude-sonnet-5-5"
+    chat_max_steps: int = 6  # model calls per question
+    chat_max_tokens: int = 1500
+    chat_timeout_seconds: float = 60.0
+
+    @property
+    def chat_ready(self) -> bool:
+        return self.chat_enabled and bool(self.anthropic_api_key.get_secret_value()) and bool(
+            self.sync_mirror_url and self.sync_mirror_db and self.sync_mirror_key.get_secret_value())
+
     @property
     def sync_configured(self) -> bool:
         return all([self.sync_source_url, self.sync_source_db, self.sync_source_key.get_secret_value(),

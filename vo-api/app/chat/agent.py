@@ -1,0 +1,89 @@
+"""The chat agent: one model, a few fixed metric tools, a hard step cap. It answers only from metric results and the screen
+shows each result's source query. It has no write tool and no free query tool."""
+
+import json
+from dataclasses import dataclass, field
+from typing import Any
+
+from app.chat.llm import LLM, LLMError
+from app.chat.metrics import METRICS, NOT_AVAILABLE, MetricError, run_metric
+from app.chat.mirror import Mirror
+
+MAX_QUESTION_CHARS = 2000
+MAX_HISTORY_TURNS = 10
+
+SYSTEM = """You are the Ask the Accountant assistant of a virtual accounting office. You answer questions about the company's books.
+
+Rules:
+- Answer in the language of the question (Arabic or English). Keep it short and plain; the reader is a manager, not an accountant.
+- Every figure must come from a metric result you fetched with a tool in this conversation. Never estimate, never use remembered numbers.
+- State the period and that amounts are in the company currency. If the user gave no period, say which period you used.
+- If a tool returns an error, fix the call once; if it still fails, say what could not be done.
+- Cannot be answered yet (say so, do not improvise): """ + "; ".join(NOT_AVAILABLE) + """.
+- You can only read. You cannot post, change or send anything.
+- Today's date is {today}."""
+
+
+@dataclass
+class ChatTurn:
+    answer: str
+    evidence: list[dict[str, Any]] = field(default_factory=list)
+    steps: int = 0
+    tools: list[str] = field(default_factory=list)
+    usage: dict[str, int] = field(default_factory=lambda: {"input_tokens": 0, "output_tokens": 0})
+    complete: bool = True  # false = stopped by the step cap
+
+
+def tool_definitions() -> list[dict[str, Any]]:
+    return [{"name": m.id, "description": f"{m.title}. {m.description}", "input_schema": m.tool_schema()} for m in METRICS.values()]
+
+
+def clean_history(history: list[dict[str, str]]) -> list[dict[str, Any]]:
+    """Only plain text turns from the browser, alternating, starting with the user. Tool results are never replayed from
+    the client, so the browser cannot plant fake evidence."""
+    out: list[dict[str, Any]] = []
+    for h in history[-MAX_HISTORY_TURNS * 2:]:
+        role, text = h.get("role"), (h.get("content") or "").strip()
+        if role not in ("user", "assistant") or not text:
+            continue
+        if out and out[-1]["role"] == role:
+            continue
+        if not out and role != "user":
+            continue
+        out.append({"role": role, "content": text[:MAX_QUESTION_CHARS]})
+    if out and out[-1]["role"] == "user":
+        out.pop()  # the new question follows; two user turns in a row are not allowed
+    return out
+
+
+async def ask(llm: LLM, mirror: Mirror, question: str, history: list[dict[str, str]], *, today: str, max_steps: int) -> ChatTurn:
+    messages = [*clean_history(history), {"role": "user", "content": question}]
+    system = SYSTEM.format(today=today)
+    tools = tool_definitions()
+    turn = ChatTurn(answer="")
+    for _ in range(max_steps):
+        reply = await llm.complete(system, messages, tools)
+        turn.steps += 1
+        for k in turn.usage:
+            turn.usage[k] += reply.usage.get(k, 0)
+        text = "".join(b.get("text", "") for b in reply.content if b.get("type") == "text").strip()
+        uses = [b for b in reply.content if b.get("type") == "tool_use"]
+        if not uses:
+            turn.answer = text
+            return turn
+        messages.append({"role": "assistant", "content": reply.content})
+        results = []
+        for u in uses:
+            name, args = u.get("name", ""), u.get("input") or {}
+            try:
+                result = run_metric(mirror, name, args)
+                turn.tools.append(name)
+                turn.evidence.append({**result, "params": args, "title": METRICS[name].title})
+                body, is_error = json.dumps(result, ensure_ascii=False), False
+            except MetricError as exc:
+                body, is_error = str(exc), True
+            results.append({"type": "tool_result", "tool_use_id": u.get("id"), "content": body, "is_error": is_error})
+        messages.append({"role": "user", "content": results})
+    turn.complete = False
+    turn.answer = text
+    return turn

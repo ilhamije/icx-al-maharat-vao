@@ -24,6 +24,12 @@ point at the old path): `rm -rf .venv && uv sync`.
 
 Tests use in-memory SQLite and never reach Postgres, the network or a model.
 
+## Ask the Accountant (app/chat)
+
+`POST /chat` and `GET /chat/status`. Off unless `VO_CHAT_ENABLED=true`, `VO_ANTHROPIC_API_KEY` and `VO_SYNC_MIRROR_*` are all set (else 503).
+One agent calls fixed metrics (app/chat/metrics.py) over the mirror, read-only, and returns the answer with each metric's source query.
+Question text is never audited (counts only). Design and state: `plans/chat-design.md` in the client folder. Tests use a fake model and mirror.
+
 ## Auth design
 
 - Login returns a short access token (15 min) in the JSON body. Keep it in memory in the web app.

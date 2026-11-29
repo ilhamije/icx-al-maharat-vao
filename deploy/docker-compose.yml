@@ -40,10 +40,18 @@ services:
       postgres: { condition: service_healthy }
     logging: *logging
 
+  # The api reads the mirror (never the client's Odoo) only for Ask the Accountant, and only when VO_CHAT_ENABLED=true.
   api:
     image: vo-api:local
     restart: unless-stopped
-    environment: *api-env
+    environment:
+      <<: *api-env
+      VO_CHAT_ENABLED: ${VO_CHAT_ENABLED:-false}
+      VO_ANTHROPIC_API_KEY: ${VO_ANTHROPIC_API_KEY:-}
+      VO_CHAT_MODEL: ${VO_CHAT_MODEL:-claude-sonnet-5-5}
+      VO_SYNC_MIRROR_URL: ${VO_SYNC_MIRROR_URL:-}
+      VO_SYNC_MIRROR_DB: ${VO_SYNC_MIRROR_DB:-}
+      VO_SYNC_MIRROR_KEY: ${VO_SYNC_MIRROR_KEY:-}
     depends_on:
       migrate: { condition: service_completed_successfully }
     mem_limit: 768m

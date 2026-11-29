@@ -15,17 +15,17 @@ describe("menu by role", () => {
   it("never lists a screen that is not built, so nobody lands on an empty page", () => {
     for (const caps of Object.values(ROLES)) {
       for (const s of screensFor(caps)) expect(s.built).toBe(true);
-      expect(homeFor(caps)).not.toMatch(/ask|dashboards|reports/);
+      expect(homeFor(caps)).not.toMatch(/dashboards|reports/);
     }
   });
-  it("management: alerts and the audit summary (Ask, Dashboards and Reports are not built, so not listed)", () => {
-    expect(keys(ROLES.management)).toEqual(["overview", "alerts", "activity", "audit", "settings"]);
+  it("management: ask, alerts and the audit summary (Dashboards and Reports are not built, so not listed)", () => {
+    expect(keys(ROLES.management)).toEqual(["overview", "ask", "alerts", "activity", "audit", "settings"]);
   });
   it("reviewer: review queue and rules, no admin", () => {
-    expect(keys(ROLES.reviewer)).toEqual(["overview", "review", "alerts", "rules", "activity", "audit", "settings"]);
+    expect(keys(ROLES.reviewer)).toEqual(["overview", "ask", "review", "alerts", "rules", "activity", "audit", "settings"]);
   });
   it("auditor: read-only screens", () => {
-    expect(keys(ROLES.auditor)).toEqual(["overview", "alerts", "rules", "activity", "audit", "settings"]);
+    expect(keys(ROLES.auditor)).toEqual(["overview", "ask", "alerts", "rules", "activity", "audit", "settings"]);
   });
   it("icx admin: rules, admin, sync status and settings only", () => {
     expect(keys(ROLES.icx_admin)).toEqual(["rules", "activity", "audit", "admin", "sync", "settings"]);

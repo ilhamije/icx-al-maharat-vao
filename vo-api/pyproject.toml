@@ -30,4 +30,4 @@ asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 
 [tool.setuptools]
-packages = ["app", "app.routers", "app.sync"]
+packages = ["app", "app.routers", "app.sync", "app.chat"]
