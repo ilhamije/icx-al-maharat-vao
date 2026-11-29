@@ -23,12 +23,39 @@ EVENT_NODE = {
     "proposal_rejected": "review",
     "rule_switched": "review",
     "thresholds_changed": "review",
+    "question_asked": "analyst",  # Ask the Accountant: counts only, never the question text
+    "question_failed": "analyst",
 }
 
+# The process an event belongs to: the screen shows "process > piece > steps" so every line says what was being done and by whom.
+# `node` (already on every event) is the piece. Steps are only what the event record itself holds (for a question: the metrics it called).
+PROCESS_OF = {
+    "sync_run": "sync", "sync_proof": "sync", "sync_requested": "sync", "sync_stale": "sync", "sync_recovered": "sync",
+    "question_asked": "answer_question", "question_failed": "answer_question",
+    "finding_created": "review", "finding_acknowledged": "review", "finding_decided": "review",
+    "proposal_edited": "review", "proposal_approved": "review", "proposal_rejected": "review",
+    "rule_switched": "rules", "thresholds_changed": "rules",
+}
+
+
+def audit_result(event: str, detail) -> str:
+    """The result word of an audit event. Only question events carry a real outcome; everything else stays neutral ("info")."""
+    if event == "question_failed":
+        return "failed"
+    if event == "question_asked":
+        return "ok" if isinstance(detail, dict) and detail.get("complete") is True else "partial"
+    return "info"
+
+
+def process_of(event_type: str) -> str | None:
+    return PROCESS_OF.get(event_type)  # an event this code does not know has no process: shown without one, never guessed
+
 # (key, built). The specialists are listed one by one so the screen can say what is missing; the plan has 1 orchestrator + 7.
+# "analyst" is built since the chat exists (2026-11-29): the chat is ONE agent that answers from fixed metrics; the plan's orchestrator and the
+# other six specialists are still not built.
 NODES: tuple[tuple[str, bool], ...] = (
     ("source", True), ("worker", True), ("mirror", True), ("proof", True), ("analytics", False), ("orchestrator", False),
-    ("analyst", False), ("auditor", False), ("fraud_watch", False), ("compliance", False), ("advisor", False),
+    ("analyst", True), ("auditor", False), ("fraud_watch", False), ("compliance", False), ("advisor", False),
     ("bookkeeper", False), ("visualiser", False), ("review", True), ("audit", True),
 )
 
@@ -48,6 +75,8 @@ class Signals:
     proof_recent: bool  # a proof was taken within the window
     open_review: int  # open findings of medium severity or higher
     counts: dict[str, int]  # events per node within the window
+    chat_ready: bool = False  # Ask the Accountant is switched on and configured
+    last_question_failed: bool = False  # the newest question event was a failure
 
 
 def node_states(sig: Signals) -> dict[str, str]:
@@ -85,6 +114,13 @@ def node_states(sig: Signals) -> dict[str, str]:
     else:
         out["review"] = "ok" if sig.counts.get("review", 0) else "quiet"
     out["audit"] = "ok" if sig.counts.get("audit", 0) else "quiet"
+
+    if not sig.chat_ready:
+        out["analyst"] = "off"
+    elif sig.last_question_failed:
+        out["analyst"] = "attention"
+    else:
+        out["analyst"] = "ok" if sig.counts.get("analyst", 0) else "quiet"
     return out
 
 

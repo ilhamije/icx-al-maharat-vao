@@ -45,6 +45,11 @@ class Settings(BaseSettings):
     chat_timeout_seconds: float = 60.0
 
     @property
+    def mirror_ready(self) -> bool:
+        """The mirror can be read (dashboards need no model and no key)."""
+        return bool(self.sync_mirror_url and self.sync_mirror_db and self.sync_mirror_key.get_secret_value())
+
+    @property
     def chat_ready(self) -> bool:
         return self.chat_enabled and bool(self.anthropic_api_key.get_secret_value()) and bool(
             self.sync_mirror_url and self.sync_mirror_db and self.sync_mirror_key.get_secret_value())

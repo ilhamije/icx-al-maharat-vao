@@ -318,3 +318,5 @@ a.badge { text-decoration: underline; }
 
 /* Mid-size screens: a narrower menu gives the list and the detail the room */
 @media (max-width: 1100px) and (min-width: 801px) { :root { --sidebar-w: 200px; } }
+.money-tile { background: var(--accent-bg); border-color: var(--border, rgba(127,127,127,.25)); }
+.money-tile:hover { border-color: var(--brand); }

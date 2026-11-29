@@ -316,6 +316,7 @@ class ActivityEventOut(BaseModel):
     type: str
     result: str  # ok | partial | failed | running | info
     detail: dict | None  # counts only; null for management
+    process: str | None = None  # what was being done (sync, answer_question, review, rules); null for an event type this code does not know
 
 
 class AttentionOut(BaseModel):

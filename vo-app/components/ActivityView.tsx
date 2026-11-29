@@ -67,6 +67,13 @@ export function ActivityView() {
       return d ? `${head}: ${fill(types.sync_run_detail, { created: d.created, updated: d.updated, deleted: d.deleted, repaired: d.repaired, errors: d.errors })}` : head;
     }
     if (e.type === "sync_proof") return `${types.sync_proof}: ${e.result === "ok" ? types.sync_proof_ok : types.sync_proof_failed}`;
+    if (e.type === "question_asked") {
+      // the steps are what the event record holds: how many model steps and which metrics were read (management gets no detail)
+      const d = e.detail as { steps?: number; tools?: string[] } | null;
+      if (!d) return types.question_asked;
+      const tools = d.tools?.length ? d.tools.join(", ") : types.question_no_tools;
+      return `${types.question_asked}: ${fill(types.question_detail, { steps: d.steps ?? "?", tools })}`;
+    }
     const base = types[e.type] ?? e.type; // an event this screen has no words for is shown as it is
     return e.type === "finding_created" && e.detail?.demo ? `${base} (${a.demo})` : base;
   }
@@ -122,10 +129,10 @@ export function ActivityView() {
 
             <g className="node st-not_built" transform={`translate(${CLUSTER.x} ${CLUSTER.y})`}>
               <rect width={CLUSTER.w} height={CLUSTER.h} rx="12" />
-              <text x="16" y="24" className="nl">{a.specialists} · {a.notBuilt}</text>
+              <text x="16" y="24" className="nl">{a.specialistsBuilt}</text>
             </g>
             {SPECIALISTS.map((k, i) => (
-              <g key={k} className="node st-not_built chip" transform={`translate(${chipPos(i).x} ${chipPos(i).y})`}>
+              <g key={k} className={`node st-${state(k)} chip`} transform={`translate(${chipPos(i).x} ${chipPos(i).y})`}>
                 <rect width={CHIP.w} height={CHIP.h} rx="8" />
                 <text x={CHIP.w / 2} y="25" textAnchor="middle" className="nl">{nodeLabel(k)}</text>
               </g>
@@ -165,7 +172,7 @@ export function ActivityView() {
                 </tr>
               ))}
               <tr>
-                <td>{a.specialists}, {nodeLabel("orchestrator")}, {nodeLabel("analytics")}</td>
+                <td>{a.othersNotBuilt}</td>
                 <td><span className="apill st-not_built">{a.notBuilt}</span></td>
                 <td>—</td>
                 <td dir="ltr">0</td>
@@ -183,12 +190,13 @@ export function ActivityView() {
           <div className="table-wrap">
             <table>
               <thead>
-                <tr><th>{a.time}</th><th>{a.where}</th><th>{a.what}</th></tr>
+                <tr><th>{a.time}</th><th>{a.process}</th><th>{a.where}</th><th>{a.what}</th></tr>
               </thead>
               <tbody>
                 {data.events.map((e) => (
                   <tr key={e.id}>
                     <td dir="ltr">{formatDateTime(e.at, lang)}</td>
+                    <td>{e.process ? (a.processes as Record<string, string>)[e.process] ?? e.process : "—"}</td>
                     <td>{nodeLabel(e.node)}</td>
                     <td>
                       {eventText(e)}{" "}

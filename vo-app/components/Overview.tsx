@@ -6,6 +6,7 @@ import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { SEVERITIES, fill, type FindingList } from "@/lib/findings";
 import { formatDateTime } from "@/lib/format";
+import { MoneySummary } from "@/components/MoneySummary";
 import { useI18n } from "@/lib/i18n/provider";
 import { severityLink, syncTile } from "@/lib/overview";
 import type { Freshness } from "@/lib/sync";
@@ -20,6 +21,7 @@ export function Overview() {
   const [fresh, setFresh] = useState<Freshness | null>(null);
   const [failed, setFailed] = useState(false);
   const decides = !!me?.capabilities.includes("decide_findings");
+  const seesMoney = !!me?.capabilities.includes("view_dashboards");
 
   useEffect(() => {
     let live = true;
@@ -52,6 +54,8 @@ export function Overview() {
       <h1>{o.title}</h1>
       {failed && <p className="error" role="alert">{o.failed}</p>}
       {open?.has_demo && <div className="banner-info" role="note">{t.findings.demoBanner}</div>}
+
+      {seesMoney && <MoneySummary />}
 
       <section className="card" aria-labelledby="ov-open">
         <h2 id="ov-open">{o.openTitle}</h2>

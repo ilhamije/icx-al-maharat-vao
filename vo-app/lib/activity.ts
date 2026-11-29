@@ -8,6 +8,7 @@ export type NodeState = "running" | "ok" | "attention" | "quiet" | "off" | "not_
 
 export type ActivityNode = { key: string; built: boolean; state: NodeState; last_at: string | null; count: number };
 export type ActivityEvent = {
+  process?: string | null;
   id: string;
   at: string;
   node: string;
@@ -52,15 +53,18 @@ export const EDGES: [string, string][] = [
   ["worker", "mirror"],
   ["mirror", "proof"],
   ["proof", "audit"],
+  ["mirror", "analyst"], // the chat reads the mirror directly: there is no analytics database yet
   ["mirror", "analytics"],
   ["analytics", "orchestrator"],
   ["orchestrator", "specialists"],
   ["orchestrator", "review"],
 ];
-export const BUILT_NODES = new Set(["source", "worker", "mirror", "proof", "audit", "review"]);
+export const BUILT_NODES = new Set(["source", "worker", "mirror", "proof", "audit", "review", "analyst"]); // analyst = the chat (2026-11-29)
 
 export function center(key: string): { x: number; y: number } {
   if (key === "specialists") return { x: CLUSTER.x + CLUSTER.w / 2, y: CLUSTER.y };
+  const chip = (SPECIALISTS as readonly string[]).indexOf(key);
+  if (chip >= 0) return { x: chipPos(chip).x + CHIP.w / 2, y: chipPos(chip).y + CHIP.h / 2 };
   const b = BOX[key];
   return { x: b.x + MAP.nodeW / 2, y: b.y + MAP.nodeH / 2 };
 }
@@ -72,6 +76,9 @@ export function routeFor(e: Pick<ActivityEvent, "type" | "node">): string[] {
       return ["source", "worker", "mirror"];
     case "sync_proof":
       return ["mirror", "proof"];
+    case "question_asked":
+    case "question_failed":
+      return ["mirror", "analyst"]; // a question reads the mirror and the analyst answers
     default:
       return [e.node];
   }

@@ -1,6 +1,7 @@
 """The chat agent: one model, a few fixed metric tools, a hard step cap. It answers only from metric results and the screen
 shows each result's source query. It has no write tool and no free query tool."""
 
+import asyncio
 import json
 from dataclasses import dataclass, field
 from typing import Any
@@ -76,7 +77,8 @@ async def ask(llm: LLM, mirror: Mirror, question: str, history: list[dict[str, s
         for u in uses:
             name, args = u.get("name", ""), u.get("input") or {}
             try:
-                result = run_metric(mirror, name, args)
+                # the mirror reader is a blocking HTTP client: run it in a thread so the API keeps serving while it waits
+                result = await asyncio.to_thread(run_metric, mirror, name, args)
                 turn.tools.append(name)
                 turn.evidence.append({**result, "params": args, "title": METRICS[name].title})
                 body, is_error = json.dumps(result, ensure_ascii=False), False

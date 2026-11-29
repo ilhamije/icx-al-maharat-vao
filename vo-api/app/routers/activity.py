@@ -8,7 +8,8 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activity_logic import EVENT_NODE, NODES, WINDOW_HOURS, Signals, attention_list, node_states, proof_event, run_event
+from app.activity_logic import EVENT_NODE, NODES, WINDOW_HOURS, Signals, attention_list, node_states, proof_event, process_of, run_event, audit_result
+from app.config import get_settings
 from app.db import get_session
 from app.deps import require_any
 from app.findings_logic import load_thresholds
@@ -52,7 +53,7 @@ async def read_activity(
         if (pe := proof_event(r)):
             events.append(pe)
     for a in audits:
-        events.append({"id": f"audit:{a.id}", "at": a.at, "node": EVENT_NODE[a.event], "type": a.event, "result": "info",
+        events.append({"id": f"audit:{a.id}", "at": a.at, "node": EVENT_NODE[a.event], "type": a.event, "result": audit_result(a.event, a.detail),
                        "detail": a.detail if isinstance(a.detail, dict) else None})
     for f in created:
         events.append({"id": f"finding:{f.id}", "at": f.created_at, "node": "review", "type": "finding_created",
@@ -87,11 +88,16 @@ async def read_activity(
     last_proof = next((as_utc(r.finished_at or r.started_at) for r in runs
                        if isinstance(r.proof, dict) and r.proof.get("ok") is not None), None)
 
+    last_question = (await session.execute(select(AuditEvent.event).where(
+        AuditEvent.event.in_(("question_asked", "question_failed"))).order_by(AuditEvent.id.desc()).limit(1))).scalar_one_or_none()
+    last_question_failed = last_question == "question_failed"
+
     sig = Signals(
         worker_seen=seen is not None, worker_alive=alive, worker_state=wstate,
         last_run_status=last.status if last else None,
         last_run_recent=bool(last and as_utc(last.started_at) >= since), freshness=fresh.state,
-        proof_recent=bool(last_proof and last_proof >= since), open_review=open_review, counts=counts)
+        proof_recent=bool(last_proof and last_proof >= since), open_review=open_review, counts=counts,
+        chat_ready=get_settings().chat_ready, last_question_failed=last_question_failed)
     states = node_states(sig)
     last_at: dict[str, dt.datetime] = {}
     for e in events:
@@ -105,6 +111,7 @@ async def read_activity(
         nodes=[ActivityNodeOut(key=k, built=b, state=states[k], last_at=last_at.get(k),
                                count=counts.get(k, 0) if b else 0) for k, b in NODES],
         events=[ActivityEventOut(id=e["id"], at=as_utc(e["at"]), node=e["node"], type=e["type"], result=e["result"],
+                                 process=process_of(e["type"]),
                                  detail=e["detail"] if full else None) for e in events],
         attention=[AttentionOut(**a) for a in attention_list(
             freshness=fresh.state, open_errors=open_errors, worker_seen=seen is not None, worker_alive=alive,
