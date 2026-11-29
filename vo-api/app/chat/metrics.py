@@ -157,7 +157,7 @@ def _cash(mirror: Mirror, params: dict) -> dict[str, Any]:
     rows = [{"group": _label(r.get("account_id")), "debit": _num(r.get("debit:sum")), "credit": _num(r.get("credit:sum")),
              "balance": _num(float(r.get("debit:sum") or 0) - float(r.get("credit:sum") or 0))} for r in raw]
     return _result("cash_and_bank", "account.move.line", domain, by, aggs, rows[:MAX_ROWS],
-                   "Balance = debit minus credit per cash or bank account, over the period given (no period = since the beginning).",
+                   "Balance = debit minus credit per cash or bank account, over the period given (no period = since the beginning). A payment that is posted but not yet matched to a bank statement is NOT in these balances (Odoo 19 holds it in an outstanding account), so an empty or low result does not mean there is no cash.",
                    len(rows) > MAX_ROWS)
 
 
