@@ -59,13 +59,13 @@ export function MoneySummary() {
 
       {data && state !== "nodata" && (
         <>
-          <div className="tiles" style={{ marginBlockStart: ".75rem", opacity: state === "loading" ? 0.6 : 1 }}>
+          <div className="tiles money-tiles" style={{ marginBlockStart: ".75rem", opacity: state === "loading" ? 0.6 : 1 }}>
             {data.cards.map((c) => {
               const trend = trendOf(c.change_pct);
               return (
                 <div key={c.id} className="tile money-tile">
                   <span className="muted small">{m.cards[c.id]}</span>
-                  <strong dir="ltr" style={{ fontSize: "1.5rem" }}>{formatMoney(c.value, null, lang)}</strong>
+                  <strong dir="ltr" className="money-fig">{formatMoney(c.value, null, lang)}</strong>
                   {comparable(c) ? (
                     <span className="muted small" dir="auto">
                       {trend === null ? m.noCompare : fill(m.compare, {

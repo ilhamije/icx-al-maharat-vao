@@ -1,7 +1,7 @@
 "use client";
 
-import { columnsOf, sourceText, type Evidence } from "@/lib/chat";
-import { formatAmount } from "@/lib/format";
+import { columnsOf, periodOf, sourceText, type Evidence } from "@/lib/chat";
+import { formatAmount, formatDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
 
 // The figures behind an answer or a card: the rows and the exact query. Shared by Ask the Accountant and the finance summary,
@@ -9,11 +9,17 @@ import { useI18n } from "@/lib/i18n/provider";
 export function EvidenceTable({ e }: { e: Evidence }) {
   const { t, lang } = useI18n();
   const cols = columnsOf(e.rows);
+  const p = periodOf(e.params);
+  const day = (d: string | null) => (d ? formatDate(`${d}T12:00:00Z`, lang) : "…");
+  const words = (t.ask.metrics as Record<string, { title: string; note: string }>)[e.metric]; // the API names are English: translate by metric id
   const label = (c: string) => (t.ask.columns as Record<string, string>)[c] ?? c;
   return (
     <details className="card" style={{ marginBlockStart: ".5rem" }}>
-      <summary dir="auto">{e.title}</summary>
-      <p className="muted" dir="auto">{e.note}</p>
+      <summary dir="auto">
+        {words?.title ?? e.title}
+        {p && <span className="muted"> · <span dir="ltr">{day(p.from)} – {day(p.to)}</span></span>}
+      </summary>
+      <p className="muted" dir="auto">{words?.note ?? e.note}</p>
       {e.rows.length === 0 ? (
         <p className="muted">{t.ask.empty}</p>
       ) : (

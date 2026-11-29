@@ -24,6 +24,15 @@ export function columnsOf(rows: Record<string, string | number>[]): string[] {
   return seen.sort((a, b) => (a === "group" ? -1 : b === "group" ? 1 : 0));
 }
 
+// The period a result was asked for, when it was asked for one: the heading of an evidence panel shows it, so "Sales" for this month and "Sales"
+// for the previous month can be told apart. Anything that is not a plain YYYY-MM-DD date is ignored.
+export function periodOf(params: Record<string, unknown>): { from: string | null; to: string | null } | null {
+  const ok = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  const from = ok(params.date_from) ? params.date_from : null;
+  const to = ok(params.date_to) ? params.date_to : null;
+  return from || to ? { from, to } : null;
+}
+
 // The query as the plain text a person can read and copy.
 export function sourceText(s: Source): string {
   return `${s.model}\nfilter: ${JSON.stringify(s.domain)}\ngroup by: ${s.groupby.join(", ") || "-"}\nsum: ${s.aggregates.join(", ")}`;

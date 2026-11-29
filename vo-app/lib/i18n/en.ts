@@ -323,6 +323,13 @@ export const en = {
     source: "Query",
     truncated: "Only the first rows are shown.",
     empty: "No records matched.",
+    metrics: {
+      sales: { title: "Sales (customer invoices less credit notes)", note: "Posted customer invoices less credit notes, in the company currency, by invoice date." },
+      purchases: { title: "Purchases (vendor bills less refunds)", note: "Posted vendor bills less refunds, in the company currency, by bill date." },
+      receivables: { title: "Money customers owe us (open receivables)", note: "Open receivable lines that are posted and not reconciled, in the company currency. Not an aging report." },
+      payables: { title: "Money we owe suppliers (open payables)", note: "Open payable lines that are posted and not reconciled, in the company currency. Not an aging report." },
+      cash_and_bank: { title: "Cash and bank balances", note: "Debit minus credit per cash or bank account. A payment that is posted but not yet matched to a bank statement is not included, so an empty or low result does not mean there is no cash." },
+    },
     limits: "It can read only. It cannot post, change or send anything. Not available yet: inventory, VAT and Zakat, aging buckets, budgets, branch and salesperson splits.",
     columns: {
       group: "Group",

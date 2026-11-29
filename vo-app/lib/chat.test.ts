@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { columnsOf, dataNote, historyFor, sourceText, type Turn } from "./chat";
+import { columnsOf, dataNote, historyFor, periodOf, sourceText, type Turn } from "./chat";
 
 describe("history sent to the server", () => {
   it("keeps plain text only and drops failed turns and evidence", () => {
@@ -27,6 +27,15 @@ describe("evidence table", () => {
     expect(t).toContain("account.move");
     expect(t).toContain('["state","=","posted"]');
     expect(t).toContain("group by: -");
+  });
+});
+
+describe("period of a result", () => {
+  it("reads the dates a metric was asked for, and nothing else", () => {
+    expect(periodOf({ date_from: "2026-11-01", date_to: "2026-11-29" })).toEqual({ from: "2026-11-01", to: "2026-11-29" });
+    expect(periodOf({ date_from: "2026-11-01" })).toEqual({ from: "2026-11-01", to: null });
+    expect(periodOf({})).toBeNull();
+    expect(periodOf({ date_from: "01/11/2026", date_to: 5 })).toBeNull(); // not a date: ignored, never shown
   });
 });
 

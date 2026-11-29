@@ -320,3 +320,6 @@ a.badge { text-decoration: underline; }
 @media (max-width: 1100px) and (min-width: 801px) { :root { --sidebar-w: 200px; } }
 .money-tile { background: var(--accent-bg); border-color: var(--border, rgba(127,127,127,.25)); }
 .money-tile:hover { border-color: var(--brand); }
+/* the finance cards: one column on a phone (a figure like SAR 412,750.50 does not fit in half of 390px), up to five across on a desktop */
+.money-tiles { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.money-tile .money-fig { font-size: 1.3rem; overflow-wrap: anywhere; }
