@@ -8,6 +8,7 @@ import { SEVERITIES, fill, type FindingList } from "@/lib/findings";
 import { formatDateTime } from "@/lib/format";
 import { MoneySummary } from "@/components/MoneySummary";
 import { useI18n } from "@/lib/i18n/provider";
+import { countText } from "@/lib/plural";
 import { severityLink, syncTile } from "@/lib/overview";
 import type { Freshness } from "@/lib/sync";
 
@@ -73,7 +74,7 @@ export function Overview() {
         <section className="card" aria-labelledby="ov-mine">
           <h2 id="ov-mine">{o.mineTitle}</h2>
           <p>
-            {queue === null ? "…" : queue === 0 ? o.mineNone : fill(o.mineSome, { n: queue })}{" "}
+            {queue === null ? "…" : queue === 0 ? o.mineNone : countText(o.mineSome, queue, lang)}{" "}
             <Link className="btn-quiet link-btn" href="/review">{t.nav.review}</Link>
           </p>
         </section>

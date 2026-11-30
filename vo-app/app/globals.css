@@ -9,9 +9,20 @@
   --accent-bg: #e8eef6;
   --danger: #b3261e;
   --ok: #1d6b3a;
+  --warn: #8a5a00; /* 5.9:1 on white; the first amber was 3.6:1 */
+  --c-slip: #2c6bd8; --c-recon: #7a5af0; --c-stmt: #c4409a; --c-rem: #1e95a8; /* the four sample agents */
   --radius: 10px;
   --sidebar-w: 260px;
   --topbar-h: 60px;
+  /* Type tokens. Calm sets them here; Cyberpunk and Pixel override them in skins.css. Sizes: nothing below 12px, dense data rows 13px. */
+  --font-body: var(--font-plex-ar), "IBM Plex Sans Arabic", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-body);
+  --font-num: var(--font-body);
+  --num-features: "tnum"; /* tabular digits */
+  --font-mono: "IBM Plex Mono", var(--font-plex-ar), ui-monospace, "SF Mono", Menlo, monospace;
+  --font-wall: var(--font-mono); --wall-size: 12.5px; /* the audit wall: Plex Mono in Calm */
+  --font-tiny: var(--font-body);
+  --text-min: 12px; --text-dense: 13px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -26,18 +37,22 @@
     --accent-bg: #223044;
     --danger: #ff8a80;
     --ok: #7bd69b;
+    --warn: #e6a93f;
+    --c-slip: #6a9bff; --c-recon: #a28fff; --c-stmt: #ee79c6; --c-rem: #4cc3d6;
   }
 }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
-body { background: var(--bg); color: var(--text); line-height: 1.6; font-size: 16px; }
+body { background: var(--bg); color: var(--text); line-height: 1.6; font-size: 16px; font-family: var(--font-body); }
 a { color: inherit; text-decoration: none; }
-h1 { font-size: 1.5rem; margin: 0 0 1rem; }
-h2 { font-size: 1.15rem; margin: 0 0 .75rem; }
+h1 { font-size: 1.5rem; font-weight: 700; margin: 0 0 1rem; font-family: var(--font-display); }
+h2 { font-size: 1.15rem; margin: 0 0 .75rem; font-family: var(--font-display); }
 p { margin: 0 0 1rem; }
 
-button, input { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
+/* Every amount, date, time, count and record number. Read left to right and set in the number font of the look, in either language. */
+.num { font-family: var(--font-num); font-feature-settings: var(--num-features); direction: ltr; unicode-bidi: isolate; } /* tabular digits are in the token ("tnum"): a second rule that sets font-variant-numeric would overwrite it */
 button { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
 
@@ -154,6 +169,7 @@ th { color: var(--muted); font-weight: 500; font-size: .9rem; }
 .chip[aria-pressed="true"] { background: var(--brand); color: var(--brand-contrast); border-color: var(--brand); }
 .chip-n { margin-inline-start: .4rem; opacity: .85; }
 .inline-field { display: inline-flex; align-items: center; gap: .5rem; color: var(--muted); font-size: .9rem; }
+.field textarea { font: inherit; }
 .inline-field select, .field textarea, .lines input {
   padding: .5rem .6rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); min-height: 40px; width: 100%;
 }
@@ -219,16 +235,19 @@ th { color: var(--muted); font-weight: 500; font-size: .9rem; }
 .plain li { margin-block-end: .4rem; }
 .actmap { overflow-x: auto; }
 .actmap svg { width: 100%; min-width: 640px; height: auto; display: block; }
-.actmap .edge { stroke: var(--border); stroke-width: 2; }
+.actmap .edge { stroke: var(--border); stroke-width: 2; fill: none; stroke-linejoin: round; }
 .actmap .edge-dashed { stroke-dasharray: 5 6; opacity: .6; }
 .actmap .node rect { fill: var(--surface); stroke: var(--border); stroke-width: 1.5; }
 .actmap .nl { font-size: 13px; font-weight: 600; fill: var(--text, currentColor); }
-.actmap .ns { font-size: 11px; fill: var(--muted); }
+.actmap .ns { font-size: 12px; fill: var(--muted); }
+.scene text, .floor text, .actmap text { font-family: var(--font-body); }
+.scene .num, .floor .num, .actmap .num { font-family: var(--font-num); }
 .actmap .st-ok rect { stroke: var(--ok); stroke-width: 2.5; }
 .actmap .st-running rect { stroke: var(--brand); stroke-width: 3; }
 .actmap .st-attention rect { stroke: var(--danger); stroke-width: 3; }
 .actmap .st-quiet rect { stroke: var(--border); }
-.actmap .st-off rect { stroke-dasharray: 3 4; }
+.actmap .st-off rect { stroke-dasharray: none; stroke-width: 2; fill: var(--surface); }
+.actmap .offmark { fill: none; stroke: var(--muted); stroke-width: 1.8; }
 .actmap .st-not_built rect { stroke-dasharray: 6 5; fill: transparent; opacity: .75; }
 .actmap .st-not_built text { fill: var(--muted); }
 .actmap .packet { fill: var(--brand); }
@@ -268,8 +287,7 @@ kbd { display: inline-block; min-width: 1.6rem; padding: .05rem .4rem; text-alig
 .record { display: inline-flex; align-items: center; gap: .35rem; }
 .record a { text-decoration: underline; }
 .seen { margin-block: .25rem .75rem; }
-.num { text-align: end; font-variant-numeric: tabular-nums; }
-.lines th.num, .lines td.num { text-align: end; }
+.lines th.num, .lines td.num { text-align: end; } /* the old general .num rule set font features too and overrode the slashed zero: removed 2026-11-30 */
 .lines input.num { text-align: end; }
 .lines tfoot th, .lines tfoot td { border-block-start: 2px solid var(--border); }
 .fix-action { border: 1px solid var(--border); border-radius: 8px; padding: .5rem .85rem; margin-block: .75rem; }
@@ -331,7 +349,7 @@ a.badge { text-decoration: underline; }
 .mbars .bar.current { opacity: 1; }
 .mbars .bar.zero { fill: var(--border); opacity: 1; }
 .mbars .peak { font-size: 12px; font-weight: 600; fill: var(--text, currentColor); }
-.mbars .tick { font-size: 11px; fill: var(--muted); }
+.mbars .tick { font-size: 12px; fill: var(--muted); }
 .top-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem 1.5rem; }
 .toplist { list-style: none; margin: 0; padding: 0; }
 .toplist li { display: grid; grid-template-columns: 1fr auto; column-gap: .75rem; row-gap: .15rem; padding-block: .45rem; border-block-end: 1px solid var(--border); }
@@ -344,3 +362,181 @@ a.badge { text-decoration: underline; }
 /* the chart is drawn in a 600-unit box and scaled to its container, so its text must grow as the box shrinks to stay about 10 to 12px on screen */
 @media (max-width: 900px) { .mbars .tick { font-size: 16px; } .mbars .peak { font-size: 17px; } }
 @media (max-width: 520px) { .mbars .tick { font-size: 22px; } .mbars .peak { font-size: 22px; } }
+/* the example questions: one tidy column on a phone instead of four buttons of four widths */
+@media (max-width: 520px) { .ask-examples { flex-direction: column; align-items: stretch; } .ask-examples .btn { width: 100%; text-align: start; } }
+
+
+/* ---------- Office page: the floor, the chat and the queue ---------- */
+.office-seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+.office-seg button { border: 0; background: transparent; padding: .45rem 1rem; min-height: 40px; }
+.office-seg button[aria-pressed="true"] { background: var(--brand); color: var(--brand-contrast); font-weight: 600; }
+.office-chat > h2 { margin-block: 0 .5rem; }
+.office-queue { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.office-queue .card + .card { margin-block-start: 0; }
+.office-findings li { margin-block-end: .6rem; }
+.floor { overflow-x: auto; }
+.floor .fl-edge { stroke: var(--border); stroke-width: 2; }
+.floor .fl-body { fill: var(--accent-bg); stroke: var(--border); stroke-width: 2.5; }
+.floor .fl-face circle { fill: var(--text); transform-box: fill-box; transform-origin: center; transition: transform .2s; }
+.floor .fl-face.asleep circle { transform: scaleY(.18); }
+.floor .fl-name { font-size: 15px; font-weight: 600; fill: var(--text); }
+.floor .fl-name.small { font-size: 13px; font-weight: 500; fill: var(--muted); }
+.floor .fl-state, .floor .fl-cap { font-size: 13px; fill: var(--muted); }
+.floor .fl-cap { font-weight: 600; font-family: var(--font-tiny); }
+html[lang="en"] .floor .fl-cap { letter-spacing: .02em; }
+.floor .st-ok .fl-body { stroke: var(--ok); stroke-width: 3.5; }
+.floor .st-running .fl-body { stroke: var(--brand); stroke-width: 4; }
+.floor .st-attention .fl-body { stroke: var(--danger); stroke-width: 4; }
+.floor .st-quiet .fl-body { stroke: var(--border); }
+.floor .st-off .fl-body { stroke-dasharray: 3 4; }
+.floor .fl-dim { fill: transparent; stroke: var(--border); stroke-width: 1.5; stroke-dasharray: 6 5; opacity: .8; }
+.floor .fl-wallbox { fill: var(--surface); stroke: var(--border); stroke-width: 1.5; }
+.floor .fl-time { font-size: var(--wall-size); fill: var(--muted); }
+.floor .fl-line { font-size: var(--wall-size); fill: var(--text); font-family: var(--font-wall); }
+.floor .fl-line.sample { fill: var(--muted); font-style: italic; }
+.floor .packet { fill: var(--brand); }
+.floor .tone-ok { fill: var(--ok); stroke: var(--ok); }
+.floor .tone-failed { fill: var(--danger); stroke: var(--danger); }
+.floor .ripple { fill: none; stroke-width: 3; transform-box: fill-box; transform-origin: center; animation: vo-ripple 1s ease-out forwards; }
+.floor .ripple.late { animation-delay: 2.2s; opacity: 0; animation-fill-mode: forwards; }
+@media (prefers-reduced-motion: no-preference) {
+  .floor .fl-edge.live { stroke: var(--brand); stroke-dasharray: 6 8; animation: vo-march 1s linear infinite; }
+  .floor .st-running .fl-body { animation: vo-pulse 2s ease-in-out infinite; }
+}
+@media (prefers-reduced-motion: reduce) { .floor .fl-edge.live { stroke: var(--brand); stroke-dasharray: 6 8; } }
+
+
+/* ---------- Office: the sample scene (demo instance only) ---------- */
+.scroll-x { overflow-x: auto; }
+.scene-strip { display: flex; flex-wrap: wrap; gap: .5rem; padding-block-end: .6rem; }
+.scene-chip { display: flex; align-items: center; gap: .55rem; border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius); padding: .4rem .7rem; min-width: 168px; text-align: start; }
+.scene-chip[aria-pressed="true"] { border-color: var(--text); }
+.scene-chip span { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.scene-chip small { color: var(--muted); max-width: 22ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.glyph { display: inline-block; width: 14px; height: 14px; background: var(--c); flex: none; }
+.glyph-circle { border-radius: 50%; }
+.glyph-triangle { clip-path: polygon(50% 4%, 96% 92%, 4% 92%); }
+.glyph-square { border-radius: 3px; }
+.glyph-diamond { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.scene-detail { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3rem 1.2rem; color: var(--muted); font-size: .9rem; padding-block-end: .6rem; min-height: 2rem; }
+.scene .sc-dot { fill: var(--border); }
+.scene .sc-zone { fill: var(--surface); stroke: var(--border); stroke-width: 1; }
+.scene .sc-zt { fill: var(--muted); font-size: 13px; font-weight: 600; font-family: var(--font-tiny); }
+html[lang="en"] .scene .sc-zt { letter-spacing: .08em; } /* never on Arabic: spacing breaks the joins */
+.scene .sc-zn { fill: var(--text); font-size: 13px; font-weight: 500; }
+.scene .sc-st { fill: var(--text); font-size: 14px; }
+.scene .sc-row { fill: var(--text); font-size: 13px; }
+.scene .sc-cust { fill: var(--muted); font-size: 13px; }
+.scene .sc-amt { fill: var(--text); font-size: 13px; font-weight: 600; }
+.scene .sc-chit.warn { fill: var(--warn); } .scene .sc-chit.bad { fill: var(--danger); } .scene .sc-chit { opacity: .9; }
+.scene .sc-chitline { fill: var(--surface); }
+.scene .sc-wt { fill: var(--muted); font-size: var(--wall-size); }
+.scene .sc-wa { font-size: var(--wall-size); font-weight: 600; font-family: var(--font-wall); }
+.scene .sc-wx { fill: var(--text); font-size: var(--wall-size); font-family: var(--font-wall); }
+.scene .sc-body { fill: var(--c); stroke: var(--surface); stroke-width: 2; }
+.scene .sc-eye { fill: var(--surface); transform-box: fill-box; transform-origin: center; transition: transform .2s; }
+.scene .sc-eye.asleep { transform: scaleY(.18); }
+.scene .sc-track { fill: none; stroke: var(--border); stroke-width: 3; }
+.scene .sc-ring { fill: none; stroke: var(--c); stroke-width: 3; stroke-linecap: round; }
+.scene .sc-pulse { fill: none; stroke: var(--c); stroke-width: 2; transform-box: fill-box; transform-origin: center; animation: sc-pulse 1.3s ease-out infinite; }
+.scene .sc-halo { fill: none; stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 3 4; opacity: 0; }
+.scene .sc-halo.on, .scene .sc-agent:focus-visible .sc-halo { opacity: .95; }
+.scene .sc-agent:focus { outline: none; }
+.scene .sc-agent:focus-visible .sc-halo { stroke-width: 2.5; }
+.scene .sc-chitmark { fill: var(--surface); font-size: 16px; font-weight: 700; }
+.scene .sc-zzz { fill: var(--muted); font-size: 12px; font-weight: 600; }
+.scene .sc-agent { cursor: pointer; }
+.scene .sc-wline { stroke: var(--c); stroke-width: 2; stroke-dasharray: 6 6; opacity: .7; animation: sc-flow .6s linear infinite; }
+.scene .sc-docbody { fill: var(--surface); stroke: var(--c); stroke-width: 1.7; }
+.scene .sc-dl { fill: var(--c); opacity: .45; }
+.scene .sc-scan { fill: var(--c); }
+.scene .sc-dtx { fill: var(--muted); font-size: 12px; }
+.scene .sc-spark { stroke: var(--surface); stroke-width: 1.5; }
+@keyframes sc-pulse { from { transform: scale(1); opacity: .6; } to { transform: scale(1.7); opacity: 0; } }
+@keyframes sc-flow { to { stroke-dashoffset: -12; } }
+@media (prefers-reduced-motion: reduce) { .scene .sc-pulse, .scene .sc-wline { animation: none; } }
+html[data-skin="cyber"] .scene .sc-body { filter: drop-shadow(0 0 6px var(--c)); }
+html[data-skin="pixel"] .scene svg { shape-rendering: crispEdges; }
+html[data-skin="pixel"] .scene .sc-ring { stroke-linecap: butt; }
+
+/* ---------- Office: the sample queue ---------- */
+.sample-queue { display: flex; flex-direction: column; gap: .7rem; }
+.qcard { border: 1px solid var(--border); border-radius: var(--radius); padding: .6rem; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: .3rem .7rem; }
+.qcard header { grid-column: 1 / -1; display: flex; justify-content: space-between; font-size: .8rem; }
+.qcard.appr header b { color: var(--warn); } .qcard.exc header b { color: var(--danger); }
+.qcard header time { color: var(--muted); }
+.qthumb { width: 44px; height: 56px; border: 1px solid var(--border); border-radius: 5px; background: var(--accent-bg); font-size: .75rem; color: var(--muted); padding: 3px 4px; text-transform: uppercase; }
+.qbody p { margin: .15rem 0 0; font-size: .85rem; }
+.qbody strong { font-weight: 600; }
+.qacts { grid-column: 1 / -1; display: flex; gap: .5rem; }
+.qacts .btn { flex: 1; min-height: 38px; padding: .35rem .6rem; }
+
+
+/* ---------- Office: full-page mode (like the standalone mock): the whole screen is the office, the menu and header are hidden ---------- */
+
+
+/* ---------- Office layout (2026-11-30) ----------
+   One grid, four areas. Wide (1280 and up): toolbar on top, the floor (or the list) on the left with the chat under it, the queue in a sticky
+   column on the right. 1024 to 1279: one column, floor first, then the queue, then the chat. Under 1024 the floor is not offered (it would be too
+   small to read): the queue comes first, then the list, then the chat. The floor is drawn to the width it is given and never scrolls sideways. */
+.office { display: grid; gap: 1rem; align-items: start; grid-template-columns: minmax(0, 1fr) 320px; grid-template-areas: "bar bar" "view side" "chat side"; }
+.office-bar { grid-area: bar; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .6rem; }
+.office-view { grid-area: view; min-width: 0; }
+.office-side { grid-area: side; display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.office-chat { grid-area: chat; min-width: 0; }
+.office-bar-end { margin-inline-start: auto; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+@media (max-width: 1279px) { .office { grid-template-columns: minmax(0, 1fr); grid-template-areas: "bar" "view" "side" "chat"; } }
+@media (max-width: 1023px) { .office { grid-template-areas: "bar" "side" "view" "chat"; } }
+@media (min-width: 1280px) { .office-side { position: sticky; top: 1rem; max-height: calc(100dvh - 2rem); overflow-y: auto; } }
+.office.office-full { position: fixed; inset: 0; z-index: 100; background: var(--bg); overflow: auto; padding: 1rem 1.25rem; align-content: start; }
+.office.office-full .office-side { position: static; max-height: none; }
+.office-seg button:disabled { color: var(--muted); cursor: not-allowed; }
+.office-floor { padding: .75rem; }
+.floor svg, .scene-svg { width: 100%; height: auto; display: block; }
+.sample-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .4rem; margin: 0 0 .5rem; padding: .35rem .6rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--accent-bg); font-size: .9rem; }
+.link, .linkbtn { color: var(--brand); text-decoration: underline; text-underline-offset: 2px; }
+.linkbtn { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
+.sample-tag { font-size: .75rem; font-weight: 600; font-family: var(--font-tiny); border: 1px dashed var(--muted); border-radius: 4px; padding: 0 .35rem; color: var(--muted); }
+.qcard.sample { border-style: dashed; }
+.scene-strip { flex-wrap: nowrap; gap: .4rem; padding-block-end: .4rem; }
+.scene-chip { flex: 1 1 0; min-width: 0; padding: .3rem .55rem; gap: .45rem; }
+.scene-chip small { max-width: none; }
+.scene-detail { padding-block-end: .4rem; min-height: 0; font-size: .85rem; }
+.ask-compact .ask-turns { max-height: min(46vh, 420px); overflow-y: auto; }
+.ask-compact .card { padding: .75rem; }
+.office-chat > h2 { margin-block: 0 .5rem; }
+/* hidden to the eye on a narrow screen, but still read out: the status is part of each chip's name */
+@media (max-width: 1100px) { .scene-chip small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
+/* sizes inside the drawings are final above (no literal under 12px: see typography.test.ts) */
+
+
+/* ---------- Motion: nothing moves, pulses, flows or blinks for someone who asked for less motion (Office and Agent activity) ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .office *, .office *::before, .office *::after, .actmap *, .actmap *::before, .actmap *::after { animation: none !important; transition: none !important; }
+  .scene .sc-wline, .actmap .edge.live, .floor .fl-edge.live { stroke-dasharray: 6 8; }
+}
+
+
+/* ---------- Agent activity: planned vs not running, node panel, legend, example ---------- */
+.actmap .node { cursor: pointer; }
+.actmap .node.cluster { cursor: default; }
+.actmap .node:focus { outline: none; }
+.actmap .node:focus-visible rect, .actmap .node.selected rect { stroke: var(--text); stroke-width: 3.5; }
+.actmap .st-not_built rect { stroke-dasharray: 6 5; fill: transparent; }
+.actmap .st-not_built .ns { font-style: italic; }
+.actmap .packet.example { stroke: var(--text); stroke-width: 2; stroke-dasharray: 3 3; fill: var(--surface); }
+.legend { list-style: none; margin: .75rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .3rem 1.5rem; color: var(--muted); font-size: .9rem; }
+.legend .swatch { display: inline-block; width: 22px; height: 14px; border-radius: 4px; vertical-align: -2px; border: 2px solid var(--muted); margin-inline-end: .35rem; }
+.legend .swatch-planned { border-style: dashed; background: transparent; }
+.legend .swatch-off { border-style: solid; background: var(--surface); }
+.nodepanel { margin-block-start: 1rem; padding: .85rem 1rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.nodepanel-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.nodepanel h3 { margin: 0; font-size: 1.05rem; }
+.nodepanel h4 { margin: .75rem 0 .35rem; font-size: .9rem; color: var(--muted); }
+.example-tag { color: var(--text); }
+
+.concept-line { margin: 0 0 .5rem; font-size: .85rem; color: var(--muted); }
+.scene-chip b { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
+
+/* the tiny uppercase tag, English only (upper case and spacing are wrong for Arabic) */
+html[lang="en"] .sample-tag { text-transform: uppercase; letter-spacing: .04em; }

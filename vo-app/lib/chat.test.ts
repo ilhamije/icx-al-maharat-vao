@@ -1,19 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { columnsOf, dataNote, historyFor, periodOf, sourceText, type Turn } from "./chat";
+import { columnsOf, dataNote, groupKind, periodOf, sessionLabel, sourceText, turnsFrom, type Turn } from "./chat";
 
-describe("history sent to the server", () => {
-  it("keeps plain text only and drops failed turns and evidence", () => {
-    const turns: Turn[] = [
-      { role: "user", content: "a" },
-      { role: "assistant", content: "b", reply: { answer: "b", complete: true, evidence: [], data: { state: "ok", data_time: null } } },
-      { role: "user", content: "c" },
-      { role: "assistant", content: "", error: "failed" },
-    ];
-    expect(historyFor(turns)).toEqual([
-      { role: "user", content: "a" },
-      { role: "assistant", content: "b" },
-      { role: "user", content: "c" },
+describe("a stored conversation", () => {
+  const data = { state: "ok" as const, data_time: null };
+  it("comes back as turns, with the figures of each stored answer", () => {
+    const turns: Turn[] = turnsFrom([
+      { role: "user", content: "sales?", reply: null, at: "2026-11-30T09:00:00Z" },
+      { role: "assistant", content: "100", reply: { evidence: [], complete: true, data }, at: "2026-11-30T09:00:01Z" },
     ]);
+    expect(turns).toEqual([
+      { role: "user", content: "sales?" },
+      { role: "assistant", content: "100", reply: { answer: "100", complete: true, evidence: [], data } },
+    ]);
+  });
+  it("keeps an assistant message that has no stored figures as plain text", () => {
+    expect(turnsFrom([{ role: "assistant", content: "x", reply: null, at: "" }])).toEqual([{ role: "assistant", content: "x" }]);
+  });
+  it("labels a conversation with its title, or the placeholder while it has none", () => {
+    const s = { id: "1", title: "  ", created_at: "", updated_at: "", message_count: 0 };
+    expect(sessionLabel(s, "Untitled")).toBe("Untitled");
+    expect(sessionLabel({ ...s, title: "Sales last month" }, "Untitled")).toBe("Sales last month");
   });
 });
 
@@ -27,6 +33,18 @@ describe("evidence table", () => {
     expect(t).toContain("account.move");
     expect(t).toContain('["state","=","posted"]');
     expect(t).toContain("group by: -");
+  });
+});
+
+describe("group column values", () => {
+  it("knows the API's English placeholders and the month keys, and leaves names alone", () => {
+    expect(groupKind("all", undefined)).toBe("all");
+    expect(groupKind("(no partner)", "partner")).toBe("nopartner");
+    expect(groupKind("2026-11", "month")).toBe("month");
+    expect(groupKind("2026-11", "partner")).toBe("text"); // only a month grouping reads a YYYY-MM as a month
+    expect(groupKind("Gulf Builders", "partner")).toBe("text");
+    expect(groupKind("all customers", "partner")).toBe("text"); // not the placeholder: shown as it is
+    expect(groupKind(5, "month")).toBe("text");
   });
 });
 

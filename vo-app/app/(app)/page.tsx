@@ -2,17 +2,15 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { Overview } from "@/components/Overview";
 import { useAuth } from "@/lib/auth";
-import { homeFor } from "@/lib/screens";
+import { landingFor } from "@/lib/screens";
 
+// "/" has no screen of its own. The Office is the home (it replaced the Overview, which moved to /overview); roles without it go to their first screen.
 export default function Home() {
   const { me } = useAuth();
   const router = useRouter();
-  const overview = !!me?.capabilities.includes("view_findings");
   useEffect(() => {
-    // roles without findings (the ICX admin) have no overview: send them to their first screen
-    if (me && !overview) router.replace(homeFor(me.capabilities));
-  }, [me, overview, router]);
-  return overview ? <Overview /> : null;
+    if (me) router.replace(landingFor(me.capabilities));
+  }, [me, router]);
+  return null;
 }

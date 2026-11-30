@@ -32,6 +32,7 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 RUN adduser -S -u 10001 vo
 COPY --from=build --chown=vo /srv/.next/standalone ./
 COPY --from=build --chown=vo /srv/.next/static ./.next/static
+COPY --from=build --chown=vo /srv/public ./public
 USER vo
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \

@@ -26,7 +26,8 @@ export type Screen = {
 
 // Order is the menu order. Source: the screen table in plan v2.1.
 export const SCREENS: Screen[] = [
-  { key: "overview", path: "/", anyOf: ["view_findings"], built: true },
+  { key: "office", path: "/office", anyOf: ["view_dashboards"], built: true },
+  { key: "overview", path: "/overview", anyOf: ["view_findings"], built: true },
   { key: "ask", path: "/ask", anyOf: ["view_dashboards"], built: true },
   { key: "dashboards", path: "/dashboards", anyOf: ["view_dashboards"], built: false },
   { key: "review", path: "/review", anyOf: ["decide_findings"], built: true },
@@ -48,11 +49,15 @@ export function screenByPath(path: string): Screen | undefined {
   return SCREENS.find((s) => s.path === path);
 }
 
-// Where "/" sends the user: the first screen that is not just settings. Ask is in the menu but is not a landing page (2026-11-29),
-// so adding it did not change where anyone lands.
+// The landing screen: the Office replaced the Overview as the home (2026-11-30). Everybody who can use it lands there.
+export function landingFor(capabilities: readonly string[]): string {
+  return capabilities.includes("view_dashboards") ? "/office" : homeFor(capabilities);
+}
+
+// The first real screen of a role that has no Office, and where a missing page sends people back to. The Office, the Overview and Ask are in
+// the menu but are never this fallback, so adding them did not change where anyone falls back to.
 export function homeFor(capabilities: readonly string[]): string {
-  // "/" is the overview itself, so it is never the place "/" redirects to.
-  const list = screensFor(capabilities).filter((s) => s.key !== "settings" && s.key !== "overview" && s.key !== "ask");
+  const list = screensFor(capabilities).filter((s) => !["settings", "office", "overview", "ask"].includes(s.key));
   return (list[0] ?? SCREENS[SCREENS.length - 1]).path;
 }
 

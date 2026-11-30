@@ -1,7 +1,7 @@
 "use client";
 
-import { columnsOf, periodOf, sourceText, type Evidence } from "@/lib/chat";
-import { formatAmount, formatDate } from "@/lib/format";
+import { columnsOf, groupKind, periodOf, sourceText, type Evidence } from "@/lib/chat";
+import { formatAmount, formatDate, formatMonth } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
 
 // The figures behind an answer or a card: the rows and the exact query. Shared by Ask the Accountant and the finance summary,
@@ -15,7 +15,15 @@ export function EvidenceTable({ e }: { e: Evidence }) {
   // "by month", "by customer" (sales, receivables), "by supplier" (purchases, payables)
   const by = e.params.group_by === "partner" ? (e.metric === "purchases" || e.metric === "payables" ? "supplier" : "customer") : e.params.group_by;
   const grouped = typeof by === "string" ? (t.ask.groupBy as Record<string, string>)[by] : undefined;
-  const label = (c: string) => (t.ask.columns as Record<string, string>)[c] ?? c;
+  // the first column is named for what it groups by: Month, Customer, Supplier (else the generic "Group")
+  const groupName = typeof by === "string" ? (t.ask.groupColumn as Record<string, string>)[by] : undefined;
+  const label = (c: string) => (c === "group" && groupName) || (t.ask.columns as Record<string, string>)[c] || c;
+  const cell = (c: string, v: string | number) => {
+    if (typeof v === "number") return c === "documents" || c === "lines" ? v : formatAmount(v, lang);
+    if (c !== "group") return v;
+    const kind = groupKind(v, typeof by === "string" ? by : undefined);
+    return kind === "all" ? t.ask.all : kind === "nopartner" ? t.ask.noPartner : kind === "month" ? formatMonth(v, lang) : v;
+  };
   return (
     <details className="card" style={{ marginBlockStart: ".5rem" }}>
       <summary dir="auto">
@@ -36,8 +44,9 @@ export function EvidenceTable({ e }: { e: Evidence }) {
               {e.rows.map((r, i) => (
                 <tr key={i}>
                   {cols.map((c) => (
-                    <td key={c} dir={typeof r[c] === "number" ? "ltr" : "auto"} style={typeof r[c] === "number" ? { textAlign: "end" } : undefined}>
-                      {typeof r[c] === "number" ? (c === "documents" || c === "lines" ? r[c] : formatAmount(r[c] as number, lang)) : r[c]}
+                    // a name keeps the page's alignment (an Arabic name in an English page is not pushed to the other side); numbers read left to right
+                    <td key={c} dir={typeof r[c] === "number" ? "ltr" : undefined} style={typeof r[c] === "number" ? { textAlign: "end" } : undefined}>
+                      {cell(c, r[c])}
                     </td>
                   ))}
                 </tr>

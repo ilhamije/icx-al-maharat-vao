@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backTarget, homeFor, screensFor } from "./screens";
+import { backTarget, homeFor, landingFor, screensFor } from "./screens";
 
 // Capability lists as vo-api returns them for each role (app/permissions.py).
 const ROLES = {
@@ -19,13 +19,13 @@ describe("menu by role", () => {
     }
   });
   it("management: ask, alerts and the audit summary (Dashboards and Reports are not built, so not listed)", () => {
-    expect(keys(ROLES.management)).toEqual(["overview", "ask", "alerts", "activity", "audit", "settings"]);
+    expect(keys(ROLES.management)).toEqual(["office", "overview", "ask", "alerts", "activity", "audit", "settings"]);
   });
   it("reviewer: review queue and rules, no admin", () => {
-    expect(keys(ROLES.reviewer)).toEqual(["overview", "ask", "review", "alerts", "rules", "activity", "audit", "settings"]);
+    expect(keys(ROLES.reviewer)).toEqual(["office", "overview", "ask", "review", "alerts", "rules", "activity", "audit", "settings"]);
   });
   it("auditor: read-only screens", () => {
-    expect(keys(ROLES.auditor)).toEqual(["overview", "ask", "alerts", "rules", "activity", "audit", "settings"]);
+    expect(keys(ROLES.auditor)).toEqual(["office", "overview", "ask", "alerts", "rules", "activity", "audit", "settings"]);
   });
   it("icx admin: rules, admin, sync status and settings only", () => {
     expect(keys(ROLES.icx_admin)).toEqual(["rules", "activity", "audit", "admin", "sync", "settings"]);
@@ -44,6 +44,21 @@ describe("home screen", () => {
   });
   it("falls back to settings", () => {
     expect(homeFor([])).toBe("/settings");
+  });
+});
+
+describe("landing screen", () => {
+  it("is the Office for everybody who can ask and see dashboards (it replaced the Overview as home)", () => {
+    expect(landingFor(ROLES.management)).toBe("/office");
+    expect(landingFor(ROLES.reviewer)).toBe("/office");
+    expect(landingFor(ROLES.auditor)).toBe("/office");
+  });
+  it("is the first real screen for a role without an Office, and settings for nobody-with-nothing", () => {
+    expect(landingFor(ROLES.icx_admin)).toBe("/rules");
+    expect(landingFor([])).toBe("/settings");
+  });
+  it("keeps the Overview reachable at its own address", () => {
+    expect(screensFor(ROLES.management).find((s) => s.key === "overview")?.path).toBe("/overview");
   });
 });
 

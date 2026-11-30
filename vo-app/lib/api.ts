@@ -16,6 +16,7 @@ export type Me = {
   full_name: string;
   role: "management" | "reviewer" | "auditor" | "icx_admin";
   language: "ar" | "en";
+  theme: "calm" | "cyber" | "pixel";
   capabilities: string[];
 };
 
