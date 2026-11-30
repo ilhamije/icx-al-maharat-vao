@@ -17,6 +17,7 @@ x-api-env: &api-env
   VO_DATABASE_URL: postgresql+asyncpg://vo:vo-local-dev-only@postgres:5432/vo
   VO_JWT_SECRET: local-development-only-secret-do-not-use-on-a-server-0123456789
   VO_COOKIE_SECURE: "false"
+  VO_DEMO_MODE: "true"  # this local stack is a demo: the Office floor may show sample activity, marked as such
   VO_CORS_ORIGINS: http://localhost:${VO_LOCAL_APP_PORT:-3000}
 
 services:

@@ -69,6 +69,7 @@ def me_out(user: User) -> MeOut:
         full_name=user.full_name,
         role=Role(user.role),
         language=user.language,
+        theme=user.theme,
         capabilities=sorted(c.value for c in capabilities_for(Role(user.role))),
     )
 
@@ -201,7 +202,10 @@ async def update_me(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> MeOut:
-    user.language = body.language
+    if body.language is not None:
+        user.language = body.language
+    if body.theme is not None:
+        user.theme = body.theme
     await session.commit()
     return me_out(user)
 

@@ -27,6 +27,7 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(32))
     language: Mapped[str] = mapped_column(String(2), default="ar")  # "ar" or "en"
+    theme: Mapped[str] = mapped_column(String(8), default="calm")  # the look of the app: calm | cyber | pixel (saved per user)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     failed_logins: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -203,3 +204,29 @@ class IdMapRow(Base):
     source_id: Mapped[int] = mapped_column(Integer, primary_key=True)
     local_id: Mapped[int] = mapped_column(Integer)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ChatSession(Base):
+    """One conversation of one user in Ask the Accountant. Private: every query on it filters by user_id, there is no endpoint that
+    returns another user's session, and the vendor role gets counts only (GET /chat/metadata). Deleted after VO_CHAT_RETENTION_DAYS idle."""
+
+    __tablename__ = "chat_sessions"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"), index=True)
+    title: Mapped[str] = mapped_column(String(120), default="")  # the first question, shortened: it is content, so it is private too
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class ChatMessage(Base):
+    """One turn. `reply` holds what the screen needs to show an assistant answer again (the figures used, the data time)."""
+
+    __tablename__ = "chat_messages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("chat_sessions.id"), index=True)
+    role: Mapped[str] = mapped_column(String(12))  # user | assistant
+    content: Mapped[str] = mapped_column(Text)
+    reply: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # {"evidence": [...], "complete": bool, "data": {...}}
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

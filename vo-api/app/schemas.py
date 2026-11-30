@@ -23,11 +23,15 @@ class MeOut(BaseModel):
     full_name: str
     role: Role
     language: Literal["ar", "en"]
+    theme: Literal["calm", "cyber", "pixel"]
     capabilities: list[str]
 
 
 class MeUpdateIn(BaseModel):
-    language: Literal["ar", "en"]
+    """What a person may change about their own account look and language. Send only what changes."""
+
+    language: Literal["ar", "en"] | None = None
+    theme: Literal["calm", "cyber", "pixel"] | None = None
 
 
 class PasswordChangeIn(BaseModel):
@@ -330,6 +334,7 @@ class ActivityOut(BaseModel):
     window_hours: int
     detail: bool  # false = management: events without detail
     running: bool
+    demo: bool = False  # true on a demo instance only: the Office page may then offer sample activity, labelled as such
     nodes: list[ActivityNodeOut]
     events: list[ActivityEventOut]
     attention: list[AttentionOut]

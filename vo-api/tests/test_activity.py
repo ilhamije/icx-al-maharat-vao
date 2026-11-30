@@ -214,3 +214,21 @@ async def test_question_events_reach_the_feed_with_process_and_steps(client, mak
     # management sees the event but not its detail (no tool names, no counts)
     mgmt = (await client.get("/activity", headers=await as_role(client, make_user, login, Role.MANAGEMENT))).json()
     assert next(e for e in mgmt["events"] if e["type"] == "question_asked")["detail"] is None
+
+
+async def test_the_demo_flag_is_off_by_default_and_on_only_when_the_instance_is_a_demo(client, make_user, login, monkeypatch):
+    from app.config import get_settings
+
+    h = await as_role(client, make_user, login, Role.MANAGEMENT)
+    assert (await client.get("/activity", headers=h)).json()["demo"] is False
+    monkeypatch.setattr(get_settings(), "demo_mode", True)  # the cached settings object of this process
+    assert (await client.get("/activity", headers=h)).json()["demo"] is True
+
+
+async def test_the_audit_log_node_has_a_last_event_when_it_has_events(client, make_user, login, sessionmaker):
+    """Regression (2026-11-30): the audit node was 'active, 4 events in 24 h' with 'last event: none'."""
+    h = await as_role(client, make_user, login, Role.AUDITOR)  # signing in itself writes audit events
+    nodes = {n["key"]: n for n in (await client.get("/activity", headers=h)).json()["nodes"]}
+    assert nodes["audit"]["count"] > 0 and nodes["audit"]["last_at"] is not None
+    # a piece with no event of its own still has no last event: nothing is invented
+    assert nodes["analyst"]["last_at"] is None

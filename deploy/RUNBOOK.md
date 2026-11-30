@@ -161,6 +161,11 @@ A backup you never restored is a hope, not a backup.
 - DigitalOcean Monitoring alerts on disk above 80% and CPU above 90% for 10 minutes.
 - Logs: `docker compose logs --tail=100 api` (rotated: 10 MB x 3 per container).
 
+### Two settings added on 2026-11-30
+- `VO_CHAT_RETENTION_DAYS` (default 90): chat conversations idle this long are deleted. Conversations are private to each user; the vendor sees counts only.
+- `VO_DEMO_MODE` (default false): DEMO INSTANCES ONLY. When true the Office page opens on a clearly labelled sample office. Never leave it on where real data is connected.
+Migrations 0007 (chat tables) and 0008 (users.theme) only add, so rolling back to the previous tag stays safe.
+
 ## 11. Rollback
 
 Look at `DEPLOYED` for the previous tag and run `./scripts/deploy.sh <old tag>`.

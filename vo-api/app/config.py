@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     chat_max_steps: int = 6  # model calls per question
     chat_max_tokens: int = 1500
     chat_timeout_seconds: float = 60.0
+    demo_mode: bool = False  # a DEMO instance: the Office floor may animate clearly labelled sample activity. Never set on an instance with real data.
+    chat_retention_days: int = 90  # a conversation idle this long is deleted (content and all); the audit log keeps only that it happened
 
     @property
     def mirror_ready(self) -> bool:

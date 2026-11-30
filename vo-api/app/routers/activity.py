@@ -104,10 +104,16 @@ async def read_activity(
         last_at.setdefault(e["node"], as_utc(e["at"]))
     last_at.setdefault("source", last_at.get("worker"))
     last_at.setdefault("mirror", last_at.get("worker"))
+    # The audit log is the record of every audit event (sign-ins and admin included), so its own last event is the newest of all of them. Before
+    # this it showed "Active, 4 events" with no last event, because none of the events the feed lists belongs to the audit node.
+    newest_audit = (await session.execute(select(func.max(AuditEvent.at)))).scalar_one_or_none()
+    if newest_audit is not None:
+        last_at["audit"] = as_utc(newest_audit)
 
     return ActivityOut(
         generated_at=now, window_hours=WINDOW_HOURS, detail=full,
         running=bool(last and last.status == "running") or wstate == "running",
+        demo=get_settings().demo_mode,
         nodes=[ActivityNodeOut(key=k, built=b, state=states[k], last_at=last_at.get(k),
                                count=counts.get(k, 0) if b else 0) for k, b in NODES],
         events=[ActivityEventOut(id=e["id"], at=as_utc(e["at"]), node=e["node"], type=e["type"], result=e["result"],
