@@ -15,6 +15,7 @@ from typing import Any
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from app.jobs import finish_job, start_job, update_job
 from app.models import AppSetting, IdMapRow, SyncCursor, SyncError, SyncRun, utcnow
 from app.sync.mapper import SYSTEM_KEYS, DictIdMap, Mapped, Unresolved, map_move, map_record, ref_id
 from app.sync.proof import ProofConfig, level_for, run_proof
@@ -342,14 +343,18 @@ async def run_sync(
             run_id = run.id
         ctx = _Ctx(sm, source, writer, run_id, await _load_ids(sm), page_size)
         status, failure = "ok", None
+        todo = [spec for spec in ORDERED if not (kind == "light" and spec.model not in LIGHT_MODELS)]
+        # one job row per run for the Office floor: the total is the number of models this run reads, which it really knows
+        job_id = await start_job(sm, process="sync", agent="worker", tool="odoo_read", total=len(todo) + (0 if kind == "light" else 1),
+                                 ref=f"sync_run:{run_id}", requested_by=triggered_by)
         try:
-            for spec in ORDERED:
-                if kind == "light" and spec.model not in LIGHT_MODELS:
-                    continue
+            for n, spec in enumerate(todo):
+                await update_job(sm, job_id, step=spec.model, done=n)
                 await _pass_model(ctx, spec)
                 if spec.model == RECONCILE_MODEL:
                     await _restore(ctx)
             if kind != "light" and drift is not None:
+                await update_job(sm, job_id, step="drift_check", done=len(todo))
                 await _drift_pass(ctx, drift)
                 await _restore(ctx)  # moves the pass resent
         except _Stopped:
@@ -369,6 +374,7 @@ async def run_sync(
                 counts["_failure"] = failure
             row.status, row.finished_at, row.counts = status, utcnow(), counts
             await s.commit()
+        await finish_job(sm, job_id, ok=status in ("ok", "partial"), error=failure and failure.split(":")[0])
         if proof is not None and status in ("ok", "partial"):  # a failed run is "behind", not "wrong": no proof
             await run_proof(sm, source, writer, run_id=run_id, config=replace(proof, level=level_for(kind)))
         return RunResult(status, run_id, ctx.counts, open_errors)

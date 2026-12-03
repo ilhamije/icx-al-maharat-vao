@@ -18,6 +18,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.jobs import fail_orphans
 from app.config import Settings, get_settings
 from app.models import AppSetting, SyncRun, as_utc, utcnow
 from app.sync.proof import ProofConfig
@@ -112,7 +113,8 @@ async def recover_orphans(sm: async_sessionmaker[AsyncSession]) -> int:
                 r.status, r.finished_at = "failed", utcnow()
                 r.counts = {**(r.counts or {}), "_failure": "the worker stopped during this run"}
             await s.commit()
-            return len(rows)
+        await fail_orphans(sm, process="sync")
+        return len(rows)
 
 
 async def tick(sm: async_sessionmaker[AsyncSession], source: Source | None, writer: Writer | None, cfg: ScheduleConfig,

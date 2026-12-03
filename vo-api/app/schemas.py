@@ -338,3 +338,27 @@ class ActivityOut(BaseModel):
     nodes: list[ActivityNodeOut]
     events: list[ActivityEventOut]
     attention: list[AttentionOut]
+
+
+class JobOut(BaseModel):
+    id: str
+    process: str
+    agent: str  # a node key of the roster
+    tool: str | None  # what it is using now; null when nothing is
+    state: str  # queued | running | done | failed
+    step: str | None  # technical step name, never a record
+    done: int
+    total: int | None
+    percent: int | None  # only for a running job that knows its total; otherwise show the step
+    created_at: _dt.datetime
+    started_at: _dt.datetime | None
+    finished_at: _dt.datetime | None
+    error: str | None
+
+
+class JobsOut(BaseModel):
+    queued: list[JobOut]
+    running: list[JobOut]
+    failed: list[JobOut]  # finished in the window
+    done: list[JobOut]
+    window_hours: int

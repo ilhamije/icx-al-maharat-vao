@@ -230,3 +230,27 @@ class ChatMessage(Base):
     content: Mapped[str] = mapped_column(Text)
     reply: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # {"evidence": [...], "complete": bool, "data": {...}}
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Job(Base):
+    """One piece of work an agent or the worker did or is doing (office-design.md step 2). The Office floor and the queues read ONLY this.
+    Rules: `step` and `error` are technical words (a model name, an error class), never a record, a name, an amount or a question;
+    `done`/`total` are filled only when the job really knows its total, so a percent is never invented."""
+
+    __tablename__ = "jobs"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    process: Mapped[str] = mapped_column(String(32), index=True)  # same words as activity_logic.PROCESS_OF ("sync", ...)
+    agent: Mapped[str] = mapped_column(String(32))  # a node key of activity_logic.NODES ("worker", ...)
+    tool: Mapped[str | None] = mapped_column(String(32), nullable=True)  # what it is using now ("odoo_read", ...)
+    state: Mapped[str] = mapped_column(String(10), default="running", index=True)  # queued | running | done | failed
+    step: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    done: Mapped[int] = mapped_column(Integer, default=0)
+    total: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    ref: Mapped[str | None] = mapped_column(String(32), nullable=True)  # the record that holds the details, e.g. "sync_run:42"
+    requested_by: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    error: Mapped[str | None] = mapped_column(String(120), nullable=True)
