@@ -773,3 +773,6 @@ a.stat-card:hover { border-color: var(--brand); }
 .office-chat:empty { display: none; }
 .chat-panel.chat-docked { position: static; width: 100%; height: min(640px, 70dvh); border-radius: 12px; box-shadow: none; animation: none; border: 1px solid var(--border); }
 @media (max-width: 640px) { .chat-panel.chat-docked { position: static; inset: auto; width: 100%; height: 70dvh; border-radius: 12px; border: 1px solid var(--border); z-index: auto; } }
+.automation-strip { margin-block-end: .75rem; }
+.automation-strip .stat-card { padding: .7rem .9rem; gap: .2rem; }
+.automation-strip .stat-value { font-size: 1.35rem; }

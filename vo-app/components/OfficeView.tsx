@@ -5,6 +5,7 @@ import { ActivityView } from "@/components/ActivityView";
 import { Nums } from "@/components/Nums";
 import { ChatDockSlot } from "@/lib/chatDock";
 import { OfficeFloor } from "@/components/OfficeFloor";
+import { AutomationStrip } from "@/components/AutomationStrip";
 import { SkinPicker } from "@/components/SkinPicker";
 import { useChosenSkin } from "@/lib/useChosenSkin";
 import { OfficeQueue } from "@/components/OfficeQueue";
@@ -190,6 +191,7 @@ export function OfficeView() {
       </div>
 
       <div className="office-view">
+        {caps.includes("view_automation") && <AutomationStrip data={data} jobs={jobs} />}
         {mode === "floor" ? (
           <section className="card office-floor" aria-label={t.nav.office}>
             {sampling && sim ? (

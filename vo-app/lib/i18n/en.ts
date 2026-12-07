@@ -622,6 +622,15 @@ export const en = {
   },
 
   office: {
+    strip: {
+      label: "Automation at a glance",
+      agents: "Agents",
+      agentsValue: "{built} of {total}",
+      agentsHint: "built · {running} running now",
+      jobs: "Background jobs",
+      jobsHint: "running · {queued} waiting · {failed} failed",
+      notConnected: "Not connected yet",
+    },
     intro: "Your virtual accounting office. The floor shows what the system really did. Ask the accountant below.",
     view: "View",
     floor: "Floor",

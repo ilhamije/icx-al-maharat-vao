@@ -624,6 +624,15 @@ export const ar: Messages = {
   },
 
   office: {
+    strip: {
+      label: "نظرة سريعة على الأتمتة",
+      agents: "الوكلاء",
+      agentsValue: "{built} من {total}",
+      agentsHint: "مبني · {running} قيد العمل الآن",
+      jobs: "مهام الخلفية",
+      jobsHint: "قيد التنفيذ · {queued} بالانتظار · {failed} فاشلة",
+      notConnected: "غير متصل بعد",
+    },
     intro: "مكتبك المحاسبي الافتراضي. تعرض الساحة ما فعله النظام فعلاً. اسأل المحاسب في الأسفل.",
     view: "العرض",
     floor: "الساحة",
