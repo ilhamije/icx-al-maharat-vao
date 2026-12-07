@@ -1,4 +1,4 @@
-# Deploying the Virtual Accountant Office on DigitalOcean
+# Deploying the Virtual Office on DigitalOcean
 
 One server, Docker Compose, Caddy for HTTPS. Everything below is done by you: nothing here has been
 run against DigitalOcean, Cloudflare or GitHub. The stack itself was tested locally with Docker

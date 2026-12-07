@@ -1,4 +1,4 @@
-# VAO: Virtual Accountant Office (product repo)
+# VAO: Virtual Office (product repo)
 
 One codebase, one deployment per client. Nothing in this repo is specific to a client.
 
