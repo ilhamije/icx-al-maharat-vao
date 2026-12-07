@@ -42,4 +42,5 @@ The first build takes about 4 minutes.
 Other roles: run `create-user` again with `--role management`, `auditor` or `icx_admin` (only the ICX admin sees "Sync status").
 After a code change: the same `up -d --build`. Stop: `down` (keeps the data) or `down -v` (deletes it).
 Ports busy? Set `VO_LOCAL_APP_PORT` and `VO_LOCAL_API_PORT` in the shell before `up` (rebuild with `--build`).
+Ask the Accountant is off locally until you fill `deploy/.env` (copy `deploy/.env.example` with `cp -n`; git-ignored): `VO_CHAT_ENABLED=true`, `VO_ANTHROPIC_API_KEY` and the three `VO_SYNC_MIRROR_*` values (a local mirror is the Odoo stack in `vo-core/dev`: database `demo_mirror`, URL `http://host.docker.internal:8169`, a one-day key from `scripts/demo_apikey.py`). Then recreate the api: `docker compose -f docker-compose.local.yml -p vo-local up -d --force-recreate api`. `create-user` rejects reserved domains such as `.test`; use `example.com`.
 This stack has fixed dev secrets and no HTTPS: it is for your machine only, never a server (see `deploy/RUNBOOK.md`).

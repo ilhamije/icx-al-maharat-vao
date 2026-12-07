@@ -183,7 +183,7 @@ restore the pre-deploy backup that the script took (`/var/backups/vo`).
 
 ## Local test of this exact stack
 
-(For everyday local work use `docker-compose.local.yml` instead, see the repo README: no env file, no host names.)
+(For everyday local work use `docker-compose.local.yml` instead, see the repo README: no env file is needed, no host names; an optional git-ignored `deploy/.env` only switches on the chat and the mirror values.)
 
     cd /opt-or-local/deploy
     # an env file outside the repo, with plain-http host names and spare ports:
