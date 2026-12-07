@@ -44,9 +44,22 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
 
+  # Ask the Accountant is off until you fill these in /Users/ilham/Runway/Work/Al-Maharat-VAO/vao/deploy/.env (compose reads it by itself; it is
+  # git-ignored): VO_CHAT_ENABLED=true, VO_ANTHROPIC_API_KEY and the three VO_SYNC_MIRROR_* values. Then recreate the api:
+  #   docker compose -f docker-compose.local.yml -p vo-local up -d --force-recreate api
   api:
     image: vo-api:local
-    environment: *api-env
+    environment:
+      <<: *api-env
+      VO_CHAT_ENABLED: ${VO_CHAT_ENABLED:-false}
+      VO_ANTHROPIC_API_KEY: ${VO_ANTHROPIC_API_KEY:-}
+      VO_CHAT_MODEL: ${VO_CHAT_MODEL:-claude-sonnet-5-5}
+      VO_CHAT_RETENTION_DAYS: ${VO_CHAT_RETENTION_DAYS:-90}
+      VO_SYNC_MIRROR_URL: ${VO_SYNC_MIRROR_URL:-}
+      VO_SYNC_MIRROR_DB: ${VO_SYNC_MIRROR_DB:-}
+      VO_SYNC_MIRROR_KEY: ${VO_SYNC_MIRROR_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # a mirror on this Mac is reachable as host.docker.internal
     ports:
       - "127.0.0.1:${VO_LOCAL_API_PORT:-8000}:8000"
     depends_on:
