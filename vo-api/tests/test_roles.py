@@ -19,6 +19,7 @@ C = Capability
         (Role.MANAGEMENT, C.CHANGE_RULES, False),
         (Role.MANAGEMENT, C.VIEW_RULES, False),
         (Role.MANAGEMENT, C.READ_AUDIT_LOG, False),
+        (Role.MANAGEMENT, C.READ_AUDIT_EMAILS, False),
         (Role.MANAGEMENT, C.READ_AUDIT_SUMMARY, True),
         (Role.MANAGEMENT, C.MANAGE_USERS, False),
         (Role.REVIEWER, C.DECIDE_FINDINGS, True),
@@ -27,10 +28,12 @@ C = Capability
         (Role.REVIEWER, C.VIEW_RULES, True),
         (Role.REVIEWER, C.DRAFT_ENTRIES, True),
         (Role.REVIEWER, C.READ_AUDIT_LOG, True),
+        (Role.REVIEWER, C.READ_AUDIT_EMAILS, False),  # others' addresses are masked for the reviewer (2026-12-05)
         (Role.REVIEWER, C.MANAGE_USERS, False),
         (Role.AUDITOR, C.VIEW_DASHBOARDS, True),
         (Role.AUDITOR, C.VIEW_FINDINGS, True),
         (Role.AUDITOR, C.READ_AUDIT_LOG, True),
+        (Role.AUDITOR, C.READ_AUDIT_EMAILS, True),
         (Role.AUDITOR, C.DECIDE_FINDINGS, False),
         (Role.AUDITOR, C.DRAFT_ENTRIES, False),
         (Role.AUDITOR, C.APPROVE_PROPOSALS, False),
@@ -41,7 +44,12 @@ C = Capability
         (Role.ICX_ADMIN, C.CHANGE_RULES, True),
         (Role.ICX_ADMIN, C.VIEW_RULES, True),
         (Role.ICX_ADMIN, C.READ_AUDIT_LOG, True),
-        (Role.ICX_ADMIN, C.VIEW_DASHBOARDS, False),  # "limited": needs support access (not built)
+        (Role.ICX_ADMIN, C.READ_AUDIT_EMAILS, True),
+        (Role.ICX_ADMIN, C.VIEW_AUTOMATION, True),  # the Automation menu group is for operators only (2026-12-06)
+        (Role.REVIEWER, C.VIEW_AUTOMATION, False),
+        (Role.MANAGEMENT, C.VIEW_AUTOMATION, False),
+        (Role.AUDITOR, C.VIEW_AUTOMATION, False),
+        (Role.ICX_ADMIN, C.VIEW_DASHBOARDS, True),  # decided 2026-12-06: Dashboard and Ask the Accountant (plan: "limited", support-access grant not built)
         (Role.ICX_ADMIN, C.VIEW_FINDINGS, False),
         (Role.ICX_ADMIN, C.APPROVE_PROPOSALS, False),
     ],

@@ -57,8 +57,11 @@ def clean_history(history: list[dict[str, str]]) -> list[dict[str, Any]]:
     return out
 
 
-async def ask(llm: LLM, mirror: Mirror, question: str, history: list[dict[str, str]], *, today: str, max_steps: int) -> ChatTurn:
-    messages = [*clean_history(history), {"role": "user", "content": question}]
+async def ask(llm: LLM, mirror: Mirror, question: str, history: list[dict[str, str]], *, today: str, max_steps: int,
+              context_note: str | None = None) -> ChatTurn:
+    # The page context goes to the model only, appended to this one question. It is built by the server (never taken from the browser) and is not stored.
+    sent = question if not context_note else f"{question}\n\n{context_note}"
+    messages = [*clean_history(history), {"role": "user", "content": sent}]
     system = SYSTEM.format(today=today)
     tools = tool_definitions()
     turn = ChatTurn(answer="")

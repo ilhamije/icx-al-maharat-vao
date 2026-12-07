@@ -23,8 +23,10 @@ class Capability(StrEnum):
     VIEW_RULES = "view_rules"  # see the checks and thresholds, read-only
     CHANGE_RULES = "change_rules"  # switch checks, set thresholds: ICX admin only (2026-11-28, Ilham; plan v2.1 also listed the reviewer)
     READ_AUDIT_LOG = "read_audit_log"  # the full log
+    READ_AUDIT_EMAILS = "read_audit_emails"  # see other people's full email addresses in the log (auditor, ICX admin; not the reviewer, decided 2026-12-05)
     READ_AUDIT_SUMMARY = "read_audit_summary"  # management: summary only
     MANAGE_USERS = "manage_users"  # users, sync, connections
+    VIEW_AUTOMATION = "view_automation"  # the Automation menu group (agents, tools, queues, background jobs): operators only, decided 2026-12-06
 
 
 C = Capability
@@ -46,8 +48,12 @@ ROLE_CAPABILITIES: dict[Role, frozenset[Capability]] = {
             C.READ_AUDIT_LOG,
         }
     ),
-    Role.AUDITOR: frozenset({C.VIEW_DASHBOARDS, C.VIEW_FINDINGS, C.VIEW_RULES, C.READ_AUDIT_LOG}),
-    Role.ICX_ADMIN: frozenset({C.VIEW_RULES, C.CHANGE_RULES, C.READ_AUDIT_LOG, C.MANAGE_USERS}),
+    Role.AUDITOR: frozenset({C.VIEW_DASHBOARDS, C.VIEW_FINDINGS, C.VIEW_RULES, C.READ_AUDIT_LOG, C.READ_AUDIT_EMAILS}),
+    # 2026-12-06 (Ilham): the ICX admin also gets the Dashboard and Ask the Accountant (VIEW_DASHBOARDS). The plan said "limited, only when the client
+    # grants support access"; that grant is still not built, so this is a standing decision by the product owner, not a per-client switch.
+    Role.ICX_ADMIN: frozenset(
+        {C.VIEW_DASHBOARDS, C.VIEW_RULES, C.CHANGE_RULES, C.READ_AUDIT_LOG, C.READ_AUDIT_EMAILS, C.MANAGE_USERS, C.VIEW_AUTOMATION}
+    ),
 }
 
 

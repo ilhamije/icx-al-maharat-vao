@@ -5,16 +5,24 @@ Reading the log is not itself logged (decision, plan silent)."""
 import datetime as dt
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, select
+from sqlalchemy import false, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
 from app.deps import require, require_any
 from app.models import AuditEvent, User, as_utc, utcnow
-from app.permissions import Capability
+from app.permissions import Capability, Role, capabilities_for
 from app.schemas import AuditCount, AuditEventOut, AuditLogOut, AuditSummaryOut
 
 router = APIRouter(prefix="/audit-log", tags=["audit"])
+
+
+def mask_email(email: str | None) -> str | None:
+    """"ann@example.com" -> "a***@example.com": the first letter and the company domain stay, so rows of the same person still look alike."""
+    if not email or "@" not in email:
+        return email
+    local, _, domain = email.partition("@")
+    return f"{local[:1]}***@{domain}"
 
 
 @router.get("", response_model=AuditLogOut)
@@ -25,13 +33,19 @@ async def read_log(
     until: dt.date | None = Query(None, description="inclusive"),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
-    _: User = Depends(require(Capability.READ_AUDIT_LOG)),
+    user: User = Depends(require(Capability.READ_AUDIT_LOG)),
     session: AsyncSession = Depends(get_session),
 ) -> AuditLogOut:
+    # A reviewer sees their own address in full and everyone else's masked. The email filter must not become a way to read the masked part
+    # (searching "ali" and counting hits), so for them it can only match their own events.
+    see_all = Capability.READ_AUDIT_EMAILS in capabilities_for(Role(user.role))
+    mine = user.email.lower()
     q = select(AuditEvent)
     if event:
         q = q.where(AuditEvent.event == event)
-    if email:
+    if email and not see_all:
+        q = q.where(func.lower(AuditEvent.email) == mine) if email.lower() in mine else q.where(false())
+    elif email:
         like = email.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         q = q.where(func.lower(AuditEvent.email).like(f"%{like.lower()}%", escape="\\"))
     if since:
@@ -43,7 +57,8 @@ async def read_log(
     names = (await session.execute(select(AuditEvent.event).distinct().order_by(AuditEvent.event))).scalars().all()
     return AuditLogOut(
         items=[
-            AuditEventOut(id=r.id, at=as_utc(r.at), event=r.event, email=r.email, ip=r.ip, detail=r.detail)
+            AuditEventOut(id=r.id, at=as_utc(r.at), event=r.event, ip=r.ip, detail=r.detail,
+                          email=r.email if see_all or (r.email or "").lower() == mine else mask_email(r.email))
             for r in rows
         ],
         total=total,

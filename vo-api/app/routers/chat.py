@@ -12,6 +12,7 @@ Streaming is not built yet.
 import datetime as dt
 import logging
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.encoders import jsonable_encoder
@@ -26,8 +27,8 @@ from app.chat.mirror import Json2Mirror, Mirror, MirrorUnavailable
 from app.config import get_settings
 from app.db import get_session
 from app.deps import audit, require
-from app.models import ChatMessage, ChatSession, User, utcnow
-from app.permissions import Capability
+from app.models import ChatMessage, ChatSession, Finding, User, utcnow
+from app.permissions import Capability, Role, capabilities_for
 from app.sync.status import freshness
 
 log = logging.getLogger("vo.chat")
@@ -38,9 +39,31 @@ MAX_SESSIONS_LISTED = 200
 TITLE_CHARS = 60
 
 
+class ChatContextIn(BaseModel):
+    """What the person is looking at (the floating chat's "Context" chip). Only the id is used: the server looks the item up itself, so the
+    browser cannot put its own words in front of the model. `label` is accepted for display only and ignored."""
+
+    kind: Literal["finding"]
+    id: uuid.UUID
+    label: str | None = Field(default=None, max_length=200)
+
+
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=agent.MAX_QUESTION_CHARS)
     session_id: uuid.UUID | None = None  # none = start a new conversation
+    context: ChatContextIn | None = None  # optional: the page the question was asked from
+
+
+async def context_note(session: AsyncSession, user: User, ctx: ChatContextIn | None) -> str | None:
+    """A one-line note for the model about the item on screen, from the database. Nothing for a person who may not view findings, for an
+    item that does not exist, or when there is no context."""
+    if ctx is None or Capability.VIEW_FINDINGS not in capabilities_for(Role(user.role)):
+        return None
+    f = await session.get(Finding, ctx.id)
+    if f is None:
+        return None
+    clean = lambda s, n: " ".join(str(s).split())[:n]  # noqa: E731  one line, bounded: a record title is data, never an instruction
+    return f"(Context: the person is looking at the finding {clean(f.reference, 80)}, titled \"{clean(f.title_en, 160)}\". Use it only to resolve words like \"this\".)"
 
 
 class EvidenceOut(BaseModel):
@@ -237,7 +260,8 @@ async def chat(
 
     try:
         turn = await agent.ask(llm, mirror, body.message.strip(), prior,
-                               today=dt.date.today().isoformat(), max_steps=get_settings().chat_max_steps)
+                               today=dt.date.today().isoformat(), max_steps=get_settings().chat_max_steps,
+                               context_note=await context_note(session, user, body.context))
     except (LLMError, MirrorUnavailable) as exc:
         log.warning("chat failed: %s", exc)
         audit(session, "question_failed", user=user, request=request,

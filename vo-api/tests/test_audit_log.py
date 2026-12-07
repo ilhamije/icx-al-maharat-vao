@@ -97,3 +97,26 @@ async def test_paging(client, make_user, login, events):
     assert len(p1["items"]) == 4 and len(p2["items"]) == 2 and p1["total"] == 6
     assert not {i["id"] for i in p1["items"]} & {i["id"] for i in p2["items"]}
     assert (await client.get("/audit-log?limit=201", headers=h)).status_code == 422
+
+
+async def test_reviewer_sees_other_addresses_masked_and_their_own_in_full(client, make_user, login, events):
+    h = await as_role(Role.REVIEWER, make_user, login)
+    body = (await client.get("/audit-log", headers=h)).json()
+    emails = {i["email"] for i in body["items"]}
+    assert "ann@example.com" not in emails and "bob_x@example.com" not in emails
+    assert {"a***@example.com", "b***@example.com", "o***@example.com"} <= emails
+    assert "reviewer@example.com" in emails  # their own login, in full
+
+
+async def test_reviewer_email_filter_cannot_probe_other_people(client, make_user, login, events):
+    h = await as_role(Role.REVIEWER, make_user, login)
+    assert (await client.get("/audit-log?email=ann", headers=h)).json()["total"] == 0
+    assert (await client.get("/audit-log?email=ann@example.com", headers=h)).json()["total"] == 0
+    own = (await client.get("/audit-log?email=reviewer", headers=h)).json()
+    assert own["total"] == 1 and own["items"][0]["email"] == "reviewer@example.com"
+
+
+async def test_auditor_still_sees_every_address(client, make_user, login, events):
+    h = await as_role(Role.AUDITOR, make_user, login)
+    emails = {i["email"] for i in (await client.get("/audit-log", headers=h)).json()["items"]}
+    assert {"ann@example.com", "bob_x@example.com", "old@example.com"} <= emails

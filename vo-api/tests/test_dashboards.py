@@ -133,9 +133,10 @@ async def test_overview_for_the_roles_that_may(client, make_user, login, synced,
     assert [c["id"] for c in b["cards"]][:2] == ["sales", "purchases"] and b["data"]["state"] == "unproven"
 
 
-async def test_overview_is_closed_to_the_vendor_role_and_anonymous(client, make_user, login, synced):
+async def test_overview_needs_a_signed_in_user_and_is_open_to_the_vendor_role(client, make_user, login, synced):
     use(ByDate())
-    assert (await client.get("/dashboards/overview", headers=await headers(make_user, login, Role.ICX_ADMIN))).status_code == 403
+    # Decided 2026-12-06 (Ilham): the ICX admin has view_dashboards (Dashboard + Ask the Accountant), so it may read the finance overview too.
+    assert (await client.get("/dashboards/overview", headers=await headers(make_user, login, Role.ICX_ADMIN))).status_code == 200
     assert (await client.get("/dashboards/overview")).status_code == 401
 
 
@@ -247,7 +248,7 @@ async def test_breakdown_endpoint_states(client, make_user, login, sessionmaker)
         s.add(SyncRun(kind="light", status="ok", started_at=dt.datetime.now(dt.UTC), finished_at=dt.datetime.now(dt.UTC)))
         await s.commit()
     assert (await client.get("/dashboards/overview/breakdown?period=forever", headers=h)).status_code == 422
-    assert (await client.get("/dashboards/overview/breakdown", headers=await headers(make_user, login, Role.ICX_ADMIN))).status_code == 403
+    assert (await client.get("/dashboards/overview/breakdown", headers=await headers(make_user, login, Role.ICX_ADMIN))).status_code == 200  # the vendor has view_dashboards since 2026-12-06
     assert (await client.get("/dashboards/overview/breakdown")).status_code == 401
 
     class Down(FakeMirror):

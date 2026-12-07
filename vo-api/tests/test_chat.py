@@ -153,11 +153,11 @@ def test_system_prompt_names_what_is_not_available():
 
 # ---- the endpoint --------------------------------------------------------------------------------------------------
 
-async def test_chat_needs_the_capability(client, make_user, login, synced):
+async def test_chat_needs_a_signed_in_user_with_the_capability(client, make_user, login, synced):
     use([[text("hi")]])
-    for role in (Role.ICX_ADMIN,):
-        assert (await client.post("/chat", json={"message": "hi"}, headers=await headers(make_user, login, role))).status_code == 403
     assert (await client.post("/chat", json={"message": "hi"})).status_code == 401
+    # Decided 2026-12-06 (Ilham): the ICX admin has the capability too, so it may ask. Every role has it now; the check stays in the endpoint.
+    assert (await client.post("/chat", json={"message": "hi"}, headers=await headers(make_user, login, Role.ICX_ADMIN))).status_code == 200
 
 
 @pytest.mark.parametrize("role", [Role.MANAGEMENT, Role.REVIEWER, Role.AUDITOR])

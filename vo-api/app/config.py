@@ -46,6 +46,26 @@ class Settings(BaseSettings):
     demo_mode: bool = False  # a DEMO instance: the Office floor may animate clearly labelled sample activity. Never set on an instance with real data.
     chat_retention_days: int = 90  # a conversation idle this long is deleted (content and all); the audit log keeps only that it happened
 
+    # The alert path (app/alerts). Off until VO_ALERTS_ENABLED is true AND an SMTP host and a from address are set; nothing is queued while it is off,
+    # so switching it on never sends old news. Email only for now (push is not built).
+    alerts_enabled: bool = False
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: SecretStr = SecretStr("")
+    smtp_from: str = ""
+    smtp_starttls: bool = True
+    app_url: str = ""  # the link in the email, e.g. https://vo.al-maharat.com
+    alerts_poll_seconds: int = 60
+    alerts_worker_silent_minutes: int = 10  # the worker must be silent this long before anyone is told (the activity page says "silent" after 3)
+    alerts_retry_minutes: int = 10
+    alerts_max_attempts: int = 3
+    alerts_expire_hours: int = 24  # a notice still unsent after this is dropped: old news is never sent
+
+    @property
+    def alerts_ready(self) -> bool:
+        return self.alerts_enabled and bool(self.smtp_host and self.smtp_from)
+
     @property
     def mirror_ready(self) -> bool:
         """The mirror can be read (dashboards need no model and no key)."""

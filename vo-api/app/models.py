@@ -254,3 +254,23 @@ class Job(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     error: Mapped[str | None] = mapped_column(String(120), nullable=True)
+
+
+class AlertNotice(Base):
+    """One alert to one person (the outbox of the alert path). `key` = "<kind>:<episode>": the same trouble is told once per person, and a new
+    episode (a new stale streak, a new silence, a new finding) is a new key. Holds no figure, name or amount: the email says what kind and how many."""
+
+    __tablename__ = "alert_notices"
+    __table_args__ = (UniqueConstraint("user_id", "key", "channel"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"), index=True)
+    key: Mapped[str] = mapped_column(String(120))
+    kind: Mapped[str] = mapped_column(String(24))  # stale | worker_silent | finding_high
+    channel: Mapped[str] = mapped_column(String(8), default="email")
+    state: Mapped[str] = mapped_column(String(8), default="pending", index=True)  # pending | sent | failed | skipped
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str | None] = mapped_column(String(60), nullable=True)  # an error class, never a message
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

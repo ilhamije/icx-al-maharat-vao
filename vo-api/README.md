@@ -1,6 +1,6 @@
 # vo-api
 
-Virtual Accountant Office API. FastAPI, PostgreSQL, JWT auth with four roles.
+Virtual Office API. FastAPI, PostgreSQL, JWT auth with four roles.
 
 ## Run locally
 

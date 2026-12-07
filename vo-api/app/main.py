@@ -1,10 +1,35 @@
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.routers import activity, audit_log, auth, chat, dashboards, findings, jobs, review, rules, sync, users
 
-app = FastAPI(title="Virtual Accountant Office API", version="0.1.0")
+log = logging.getLogger("vo.alerts")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    """Starts the alert loop only when the alert path is switched on and configured (VO_ALERTS_ENABLED + SMTP); otherwise nothing runs."""
+    from app.alerts.mail import build_mailer
+    from app.alerts.service import run_forever
+    from app.db import get_sessionmaker
+
+    mailer = build_mailer(get_settings())
+    stop, task = asyncio.Event(), None
+    if mailer is not None:
+        log.info("alert path on: email")
+        task = asyncio.create_task(run_forever(get_sessionmaker(), get_settings(), mailer, stop))
+    yield
+    stop.set()
+    if task is not None:
+        await task
+
+
+app = FastAPI(title="Virtual Office API", version="0.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
