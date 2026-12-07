@@ -469,9 +469,9 @@ html[lang="en"] .scene .sc-zt { letter-spacing: .08em; } /* never on Arabic: spa
 @keyframes sc-pulse { from { transform: scale(1); opacity: .6; } to { transform: scale(1.7); opacity: 0; } }
 @keyframes sc-flow { to { stroke-dashoffset: -12; } }
 @media (prefers-reduced-motion: reduce) { .scene .sc-pulse, .scene .sc-wline { animation: none; } }
-html[data-skin="cyber"] .scene .sc-body { filter: drop-shadow(0 0 6px var(--c)); }
-html[data-skin="pixel"] .scene svg { shape-rendering: crispEdges; }
-html[data-skin="pixel"] .scene .sc-ring { stroke-linecap: butt; }
+[data-office-skin="cyber"] .scene .sc-body { filter: drop-shadow(0 0 6px var(--c)); }
+[data-office-skin="pixel"] .scene svg { shape-rendering: crispEdges; }
+[data-office-skin="pixel"] .scene .sc-ring { stroke-linecap: butt; }
 
 /* ---------- Office: the sample queue ---------- */
 .sample-queue { display: flex; flex-direction: column; gap: .7rem; }

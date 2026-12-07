@@ -1,13 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SKIN, SKINS, applySkin, currentSkin, isSkin, type SkinDoc } from "./theme";
-
-function fakeDoc(): SkinDoc {
-  const attrs: Record<string, string> = {};
-  return {
-    cookie: "",
-    documentElement: { getAttribute: (n) => attrs[n] ?? null, setAttribute: (n, v) => void (attrs[n] = v) },
-  };
-}
+import { DEFAULT_SKIN, SKINS, SKIN_EVENT, applySkin, currentSkin, isSkin, type SkinDoc } from "./theme";
 
 describe("skins", () => {
   it("knows exactly the three skins and Calm is the default", () => {
@@ -19,18 +11,19 @@ describe("skins", () => {
   });
 });
 
-describe("applying a skin in the browser", () => {
-  it("sets the attribute and the cookie, and reads the attribute back", () => {
-    const doc = fakeDoc();
-    expect(currentSkin(doc)).toBe("calm"); // nothing set: the default
-    applySkin("cyber", doc);
-    expect(doc.documentElement.getAttribute("data-skin")).toBe("cyber");
+describe("the chosen mode", () => {
+  it("is kept in the cookie, read back, and announced to the Dashboard", () => {
+    const doc: SkinDoc = { cookie: "" };
+    const seen: string[] = [];
+    const target = new EventTarget();
+    target.addEventListener(SKIN_EVENT, () => seen.push(currentSkin(doc)));
+    expect(currentSkin(doc)).toBe("calm"); // nothing chosen: the default
+    applySkin("cyber", doc, target);
     expect(doc.cookie).toContain("vo_skin=cyber");
     expect(currentSkin(doc)).toBe("cyber");
+    expect(seen).toEqual(["cyber"]);
   });
-  it("does not trust an unknown attribute value", () => {
-    const doc = fakeDoc();
-    doc.documentElement.setAttribute("data-skin", "bogus");
-    expect(currentSkin(doc)).toBe("calm");
+  it("does not trust an unknown cookie value", () => {
+    expect(currentSkin({ cookie: "vo_skin=bogus; path=/" })).toBe("calm");
   });
 });

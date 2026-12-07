@@ -4,7 +4,7 @@ import { IBM_Plex_Sans_Arabic } from "next/font/google";
 import { AuthProvider } from "@/lib/auth";
 import { DEFAULT_LANG, LANG_COOKIE, dirFor, dictionaries, isLang } from "@/lib/i18n";
 import { I18nProvider } from "@/lib/i18n/provider";
-import { DEFAULT_SKIN, SKIN_COOKIE, isSkin } from "@/lib/theme";
+import { DEFAULT_SKIN } from "@/lib/theme";
 import "./globals.css";
 import "./skins.css";
 
@@ -30,10 +30,8 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const stored = (await cookies()).get(LANG_COOKIE)?.value;
   const lang = isLang(stored) ? stored : DEFAULT_LANG;
-  const skinStored = (await cookies()).get(SKIN_COOKIE)?.value;
-  const skin = isSkin(skinStored) ? skinStored : DEFAULT_SKIN;
   return (
-    <html lang={lang} dir={dirFor(lang)} data-skin={skin} className={`${font.className} ${font.variable}`}>
+    <html lang={lang} dir={dirFor(lang)} data-skin={DEFAULT_SKIN} className={`${font.className} ${font.variable}`}>
       <head>
         <title>{dictionaries[lang].appName}</title>
       </head>

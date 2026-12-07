@@ -95,7 +95,7 @@ export function OfficeScene({ sim, tick, nodes }: { sim: Sim; tick: number; node
       })()}
 
       <div className="scroll-x">
-        <svg viewBox="0 0 1000 600" role="group" aria-label={t.office.floorLabel} className="scene-svg" style={{ direction: rtl ? "rtl" : "ltr" }}>
+        <svg viewBox="0 28 1000 572" role="group" aria-label={t.office.floorLabel} className="scene-svg" style={{ direction: rtl ? "rtl" : "ltr" }}>
           <defs>
             <pattern id="sc-dots" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" className="sc-dot" /></pattern>
           </defs>
@@ -113,31 +113,31 @@ export function OfficeScene({ sim, tick, nodes }: { sim: Sim; tick: number; node
                 <rect className="sc-zone" x={L(dk.x, DESK_W)} y={dk.y} width={DESK_W} height={DESK_H} rx="10" />
                 <text className="sc-zt" x={X(dk.x + 12)} y={dk.y + 20}>{s.agents[id].toUpperCase()}</text>
                 <text className="sc-zn" x={X(dk.x + DESK_W - 12)} y={dk.y + 20} textAnchor="end"><SvgNums text={fill(s.done, { n: a.stats.post + a.stats.appr + a.stats.exc })} /></text>
-                <text className="sc-st" x={X(dk.x + 95)} y={dk.y + DESK_H - 12} textAnchor="middle"><SvgNums text={trunc(status(a), 30)} /></text>
+                <text className="sc-st" x={X(dk.x + DESK_W / 2)} y={dk.y + DESK_H - 14} textAnchor="middle"><SvgNums text={trunc(status(a), 30)} /></text>
               </g>
             );
           })}
 
-          <rect className="sc-zone" x={L(730, 250)} y="40" width="250" height="230" rx="10" />
-          <text className="sc-zt" x={X(746)} y="62">{s.ledger.toUpperCase()}</text>
-          <text className="sc-zn num" x={X(966)} y="62" textAnchor={numAnchor("end", rtl)}>{sim.posted}</text>
+          <rect className="sc-zone" x={L(696, 284)} y="40" width="284" height="202" rx="10" />
+          <text className="sc-zt" x={X(712)} y="62">{s.ledger.toUpperCase()}</text>
+          <text className="sc-zn num" x={X(964)} y="62" textAnchor={numAnchor("end", rtl)}>{sim.posted}</text>
           {sim.ledger.map((r, i) => {
             const agent = r.from === "human" ? null : sim.agents.find((a) => a.id === r.from);
             return (
               <g key={`${r.inv}-${i}`}>
-                <Marker shape={agent ? agent.shape : "person"} x={X(743)} y={96 + i * 24} color={agent ? `var(--c-${agent.id})` : "var(--text)"} />
-                <text className="sc-row num" x={X(753)} y={100 + i * 24} textAnchor={numAnchor("start", rtl)}>{r.inv}</text>
-                <text className="sc-cust" x={X(829)} y={100 + i * 24}>{trunc(s.customers[r.cust % s.customers.length], 11)}</text>
-                <text className="sc-amt num" x={X(966)} y={100 + i * 24} textAnchor={numAnchor("end", rtl)}>+{money(r.amt)}</text>
+                <Marker shape={agent ? agent.shape : "person"} x={X(709)} y={96 + i * 24} color={agent ? `var(--c-${agent.id})` : "var(--text)"} />
+                <text className="sc-row num" x={X(719)} y={100 + i * 24} textAnchor={numAnchor("start", rtl)}>{r.inv}</text>
+                <text className="sc-cust" x={X(795)} y={100 + i * 24}>{trunc(s.customers[r.cust % s.customers.length], 11)}</text>
+                <text className="sc-amt num" x={X(964)} y={100 + i * 24} textAnchor={numAnchor("end", rtl)}>+{money(r.amt)}</text>
               </g>
             );
           })}
 
-          <rect className="sc-zone" x={L(730, 250)} y="290" width="250" height="170" rx="10" />
-          <text className="sc-zt" x={X(746)} y="312">{s.approvalDesk.toUpperCase()}</text>
+          <rect className="sc-zone" x={L(696, 284)} y="258" width="284" height="202" rx="10" />
+          <text className="sc-zt" x={X(712)} y="282">{s.approvalDesk.toUpperCase()}</text>
           {sim.queue.slice(0, 12).map((q, i) => {
-            const cx = 746 + (i % 6) * 38;
-            const cy = 328 + Math.floor(i / 6) * 34;
+            const cx = 712 + (i % 6) * 38;
+            const cy = 302 + Math.floor(i / 6) * 34;
             const bad = q.type === "exc";
             return (
               <g key={q.id}>
@@ -153,7 +153,7 @@ export function OfficeScene({ sim, tick, nodes }: { sim: Sim; tick: number; node
               </g>
             );
           })}
-          <text className="sc-zn" x={X(746)} y="446">{sim.queue.length ? <SvgNums text={fill(s.tray, { a: waiting, f: flagged })} /> : s.trayNone}</text>
+          <text className="sc-zn" x={X(712)} y="444">{sim.queue.length ? <SvgNums text={fill(s.tray, { a: waiting, f: flagged })} /> : s.trayNone}</text>
 
           <rect className="sc-zone" x={L(20, 960)} y="480" width="960" height="110" rx="10" />
           <text className="sc-zt" x={X(36)} y="502">{t.office.wall.toUpperCase()}</text>

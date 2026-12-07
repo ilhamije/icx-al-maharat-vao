@@ -10,16 +10,16 @@ export type AgentShape = "circle" | "triangle" | "square" | "diamond";
 export type AgentPhase = "idle" | "toInbox" | "carry" | "read" | "write" | "deliver";
 type DocState = "inbox" | "claimed" | "carried" | "reading" | "flying" | "gone";
 
-export const DESK_W = 190;
-export const DESK_H = 130;
+export const DESK_W = 244;
+export const DESK_H = 202; // the zones are laid out on one 16-unit gap: inbox 20-160, desks 176-420 and 436-680, ledger 696-980; rows 40-242 and 258-460
 export const DESKS: Record<AgentId, { x: number; y: number }> = {
-  slip: { x: 200, y: 60 },
-  recon: { x: 470, y: 60 },
-  stmt: { x: 200, y: 250 },
-  rem: { x: 470, y: 250 },
+  slip: { x: 176, y: 40 },
+  recon: { x: 436, y: 40 },
+  stmt: { x: 176, y: 258 },
+  rem: { x: 436, y: 258 },
 };
-export const TARGET: Record<Outcome, { x: number; y: number }> = { post: { x: 855, y: 150 }, appr: { x: 855, y: 385 }, exc: { x: 855, y: 385 } };
-export const LINE_END: Record<Outcome, { x: number; y: number }> = { post: { x: 730, y: 150 }, appr: { x: 730, y: 385 }, exc: { x: 730, y: 385 } };
+export const TARGET: Record<Outcome, { x: number; y: number }> = { post: { x: 838, y: 150 }, appr: { x: 838, y: 385 }, exc: { x: 838, y: 385 } };
+export const LINE_END: Record<Outcome, { x: number; y: number }> = { post: { x: 696, y: 150 }, appr: { x: 696, y: 385 }, exc: { x: 696, y: 385 } };
 export const WALL_IN = { x: 300, y: 482 };
 export const INBOX_X = 52;
 export const MAX_INBOX = 9;
@@ -93,7 +93,7 @@ export class Sim {
   constructor(rng: () => number = Math.random) {
     this.rng = rng;
     this.agents = AGENT_IDS.map((id, i) => ({
-      id, shape: SHAPES[id], hx: DESKS[id].x + 95, hy: DESKS[id].y + 62, x: DESKS[id].x + 95, y: DESKS[id].y + 62, phase: "idle",
+      id, shape: SHAPES[id], hx: DESKS[id].x + DESK_W / 2, hy: DESKS[id].y + 90, x: DESKS[id].x + DESK_W / 2, y: DESKS[id].y + 90, phase: "idle",
       cool: 0.3 + i * 0.5, prog: 0, t: 0, dur: 1, doc: null, stats: { post: [9, 7, 0, 0][i], appr: [2, 1, 4, 2][i], exc: [1, 2, 0, 0][i] },
       phaseOffset: i * 1.7, lx: 0, ly: 0, tlx: 0, tly: 0, asleep: false,
     }));

@@ -5,6 +5,8 @@ import { ActivityView } from "@/components/ActivityView";
 import { Nums } from "@/components/Nums";
 import { ChatDockSlot } from "@/lib/chatDock";
 import { OfficeFloor } from "@/components/OfficeFloor";
+import { SkinPicker } from "@/components/SkinPicker";
+import { useChosenSkin } from "@/lib/useChosenSkin";
 import { OfficeQueue } from "@/components/OfficeQueue";
 import { OfficeScene } from "@/components/OfficeScene";
 import { SampleQueue } from "@/components/SampleQueue";
@@ -46,6 +48,7 @@ export function OfficeView() {
   const [failed, setFailed] = useState(false);
   const [fx, setFx] = useState<Fx[]>([]);
   const [sample, setSample] = useState(false);
+  const skin = useChosenSkin(); // the Dashboard wears the chosen mode; nothing else in the app does
   const [jobs, setJobs] = useState<Jobs | null>(null);
   const [paused, setPaused] = useState(false);
   const [tick, setTick] = useState(0);
@@ -157,7 +160,7 @@ export function OfficeView() {
   const sim = simRef.current;
 
   return (
-    <div className={full ? "office office-full" : "office"} data-mode={mode}>
+    <div className={full ? "office office-full" : "office"} data-mode={mode} data-office-skin={skin}>
       <p className="sr-only">{o.intro}</p>
 
       <div className="office-bar">
@@ -176,6 +179,7 @@ export function OfficeView() {
           </button>
         )}
         <span className="office-bar-end">
+          <SkinPicker />
           <span className="muted small"><Nums text={fill(o.updated, { time: formatClock(data.generated_at, lang) })} /></span>
           {wide && (
             <button type="button" className="btn btn-quiet" aria-pressed={full} onClick={() => setFull((v) => !v)}>

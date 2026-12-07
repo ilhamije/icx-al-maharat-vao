@@ -73,7 +73,7 @@
 }
 
 /* ---------- Cyberpunk: night city, neon edges, scanlines. Orbitron only for titles; everything else is Plex, numbers in JetBrains Mono ---------- */
-html[data-skin="cyber"] {
+[data-office-skin="cyber"] {
   --bg: #07070f; --surface: #0e0e1d; --text: #e6f0ff; --muted: #8e97cc; --border: #2a2d5e;
   --brand: #05d9e8; --brand-contrast: #04040a; --accent-bg: #181a36; --danger: #ff3860; --ok: #39ff88; --warn: #ffb000;
   --c-slip: #05d9e8; --c-recon: #b967ff; --c-stmt: #ff2a6d; --c-rem: #f9f002;
@@ -84,32 +84,30 @@ html[data-skin="cyber"] {
   --font-wall: var(--font-body); --wall-size: 13px;
   color-scheme: dark;
 }
-html[data-skin="cyber"] body {
+[data-office-skin="cyber"] {
   background-image:
     linear-gradient(rgba(5, 217, 232, .05) 1px, transparent 1px),
     linear-gradient(90deg, rgba(5, 217, 232, .05) 1px, transparent 1px);
   background-size: 34px 34px;
 }
-html[data-skin="cyber"] body::after {
-  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 1000;
+[data-office-skin="cyber"]::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 5; border-radius: inherit;
   background: repeating-linear-gradient(transparent 0 2px, rgba(0, 0, 0, .18) 2px 3px);
 }
-html[data-skin="cyber"] :is(h1, h2) { font-family: var(--font-display); color: var(--brand); letter-spacing: .04em; }
-html[data-skin="cyber"] h1 { font-size: 24px; }
-html[data-skin="cyber"] h2 { font-size: 22px; }
-html[data-skin="cyber"] :is(.nav-link, .btn, .office-seg button, .chip, .lang-switch button) { font-size: 15px; letter-spacing: .02em; }
-html[data-skin="cyber"] .nav-link { font-size: 16px; }
-html[data-skin="cyber"] :is(.card, .login-card, .sidebar, .topbar, .dialog, .menu, .actmap, .table-wrap) {
+[data-office-skin="cyber"] :is(h1, h2) { font-family: var(--font-display); color: var(--brand); letter-spacing: .04em; }
+[data-office-skin="cyber"] h1 { font-size: 24px; }
+[data-office-skin="cyber"] h2 { font-size: 22px; }
+[data-office-skin="cyber"] :is(.btn, .office-seg button, .chip) { font-size: 15px; letter-spacing: .02em; }
+[data-office-skin="cyber"] :is(.card, .dialog, .menu, .actmap, .table-wrap) {
   border-color: color-mix(in srgb, var(--brand) 45%, transparent);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand) 12%, transparent), 0 0 22px color-mix(in srgb, var(--brand) 10%, transparent);
 }
-/* glow on the active menu item and on the main buttons only */
-html[data-skin="cyber"] .btn:not(.btn-quiet) { box-shadow: 0 0 12px color-mix(in srgb, var(--brand) 50%, transparent); }
-html[data-skin="cyber"] .btn:disabled { box-shadow: none; }
-html[data-skin="cyber"] .nav-link[aria-current="page"] { color: var(--brand); box-shadow: inset 3px 0 var(--brand), 0 0 12px color-mix(in srgb, var(--brand) 35%, transparent); }
+/* glow on the main buttons only */
+[data-office-skin="cyber"] .btn:not(.btn-quiet) { box-shadow: 0 0 12px color-mix(in srgb, var(--brand) 50%, transparent); }
+[data-office-skin="cyber"] .btn:disabled { box-shadow: none; }
 
 /* ---------- Pixel: 32-bit game, hard edges, offset shadows. Pixelify Sans for text, JetBrains Mono (slashed zero) for numbers ---------- */
-html[data-skin="pixel"] {
+[data-office-skin="pixel"] {
   --bg: #1a1c2c; --surface: #262b44; --text: #f4f4f4; --muted: #94b0c2; --border: #566c86;
   --brand: #ffcd75; --brand-contrast: #1a1c2c; --accent-bg: #333c57; --danger: #ff8a96; --ok: #4cc97a; --warn: #ffcd75; /* red and green lightened: 4.2:1 and 4.2:1 on the lighter surfaces before */
   --c-slip: #41a6f6; --c-recon: #73eff7; --c-stmt: #ef7d57; --c-rem: #a7f070;
@@ -123,18 +121,20 @@ html[data-skin="pixel"] {
   color-scheme: dark;
 }
 /* sizes in whole multiples of 8: 16 for text, nav and buttons, 24 for the page title */
-html[data-skin="pixel"] body { font-size: 16px; line-height: 1.4; }
-html[data-skin="pixel"] h1 { font-size: 24px; font-weight: 700; }
-html[data-skin="pixel"] h2 { font-size: 16px; font-weight: 700; }
-html[data-skin="pixel"] :is(.nav-link, .btn, .office-seg button, .chip, .lang-switch button, input, select, textarea) { font-family: var(--font-display); font-size: 16px; }
-html[data-skin="pixel"] :is(.sample-tag, .qcard header, th, .legend, .scene .sc-zt, .floor .fl-cap) { font-family: var(--font-tiny); }
+[data-office-skin="pixel"] { font-size: 16px; line-height: 1.4; }
+[data-office-skin="pixel"] h1 { font-size: 24px; font-weight: 700; }
+[data-office-skin="pixel"] h2 { font-size: 16px; font-weight: 700; }
+[data-office-skin="pixel"] :is(.btn, .office-seg button, .chip, input, select, textarea) { font-family: var(--font-display); font-size: 16px; }
+[data-office-skin="pixel"] :is(.sample-tag, .qcard header, th, .legend, .scene .sc-zt, .floor .fl-cap) { font-family: var(--font-tiny); }
 /* Silkscreen is wide: no letter-spacing, so a desk title never runs into the count beside it */
-html[data-skin="pixel"] :is(.scene .sc-zt, .floor .fl-cap, .sample-tag) { letter-spacing: 0; font-size: 12px; }
-html[data-skin="pixel"] * { border-radius: 0 !important; }
-html[data-skin="pixel"] :is(.card, .login-card, .sidebar, .topbar, .dialog, .menu, .actmap, .table-wrap) { border-width: 2px; box-shadow: 4px 4px 0 #0d0f1a; }
-html[data-skin="pixel"] :is(.btn, .btn-quiet, .chip, .lang-switch button) { border-width: 2px; box-shadow: 3px 3px 0 #0d0f1a; }
-html[data-skin="pixel"] :is(.btn, .btn-quiet, .chip):active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #0d0f1a; }
-html[data-skin="pixel"] .btn:disabled { box-shadow: none; }
-html[data-skin="pixel"] .nav-link[aria-current="page"] { background: var(--brand); color: var(--brand-contrast); }
-html[data-skin="pixel"] svg { shape-rendering: crispEdges; }
-html[data-skin="pixel"] svg text { shape-rendering: auto; }
+[data-office-skin="pixel"] :is(.scene .sc-zt, .floor .fl-cap, .sample-tag) { letter-spacing: 0; font-size: 12px; }
+[data-office-skin="pixel"] * { border-radius: 0 !important; }
+[data-office-skin="pixel"] :is(.card, .dialog, .menu, .actmap, .table-wrap) { border-width: 2px; box-shadow: 4px 4px 0 #0d0f1a; }
+[data-office-skin="pixel"] :is(.btn, .btn-quiet, .chip) { border-width: 2px; box-shadow: 3px 3px 0 #0d0f1a; }
+[data-office-skin="pixel"] :is(.btn, .btn-quiet, .chip):active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #0d0f1a; }
+[data-office-skin="pixel"] .btn:disabled { box-shadow: none; }
+[data-office-skin="pixel"] svg { shape-rendering: crispEdges; }
+[data-office-skin="pixel"] svg text { shape-rendering: auto; }
+
+/* The looks apply to the Dashboard content only (a wrapper with data-office-skin, see OfficeView); the menu, header and every other page stay Calm. */
+[data-office-skin="cyber"], [data-office-skin="pixel"] { position: relative; background-color: var(--bg); color: var(--text); padding: 1rem; border-radius: 12px; border: 1px solid var(--border); }

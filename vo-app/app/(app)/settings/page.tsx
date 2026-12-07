@@ -4,7 +4,6 @@ import { useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { checkNewPassword } from "@/lib/password";
-import { SkinPicker } from "@/components/SkinPicker";
 import { useI18n } from "@/lib/i18n/provider";
 
 export default function SettingsPage() {
@@ -51,11 +50,6 @@ export default function SettingsPage() {
   return (
     <>
       <h1>{s.title}</h1>
-      <section className="card" style={{ maxWidth: 480, marginBlockEnd: "1rem" }} aria-label={s.themeTitle}>
-        <h2>{s.themeTitle}</h2>
-        <p className="muted small">{s.themeHelp}</p>
-        <SkinPicker />
-      </section>
       <form className="card" onSubmit={changePassword} style={{ maxWidth: 480 }} noValidate>
         <h2>{s.passwordTitle}</h2>
         <label className="field">

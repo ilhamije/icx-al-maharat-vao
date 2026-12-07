@@ -168,8 +168,7 @@ export const en = {
   settings: {
     title: "My settings",
     languageHelp: "The language of the app. It is saved to your account.",
-    themeTitle: "Appearance",
-    themeHelp: "The look of the app. It is saved to your account and follows you to any device.",
+    themeTitle: "Mode",
     themeFailed: "Could not save your choice. It applies on this device only.",
     skin: { calm: "Calm", cyber: "Cyberpunk", pixel: "Pixel" },
     saved: "Saved.",

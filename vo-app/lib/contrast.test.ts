@@ -29,8 +29,8 @@ const skins = css("skins.css");
 const LOOKS: Record<string, Record<string, string>> = {
   "Calm, light": tokens(blockAfter(globals, ":root {")),
   "Calm, dark": tokens(blockAfter(globals, "@media (prefers-color-scheme: dark) {\n  :root {")),
-  Cyberpunk: tokens(blockAfter(skins, 'html[data-skin="cyber"] {')),
-  Pixel: tokens(blockAfter(skins, 'html[data-skin="pixel"] {')),
+  Cyberpunk: tokens(blockAfter(skins, '[data-office-skin="cyber"] {')),
+  Pixel: tokens(blockAfter(skins, '[data-office-skin="pixel"] {')),
 };
 const TEXT = ["text", "muted", "brand", "danger", "ok", "warn"];
 const SURFACES = ["bg", "surface", "accent-bg"];

@@ -170,8 +170,7 @@ export const ar: Messages = {
   settings: {
     title: "إعداداتي",
     languageHelp: "لغة التطبيق. تُحفظ في حسابك.",
-    themeTitle: "المظهر",
-    themeHelp: "مظهر التطبيق. يُحفظ في حسابك ويرافقك على أي جهاز.",
+    themeTitle: "النمط",
     themeFailed: "تعذّر حفظ اختيارك. سيُطبَّق على هذا الجهاز فقط.",
     skin: { calm: "هادئ", cyber: "سايبربانك", pixel: "بكسل" },
     saved: "تم الحفظ.",

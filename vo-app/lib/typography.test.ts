@@ -30,23 +30,23 @@ describe("type tokens", () => {
     expect(root).toMatch(/--wall-size:\s*13px/);
   });
   it("Cyberpunk: Orbitron for titles only, JetBrains Mono numbers with a slashed zero, no forced upper case, light letter-spacing", () => {
-    const b = skins.slice(skins.indexOf('html[data-skin="cyber"] {'), skins.indexOf("}", skins.indexOf('html[data-skin="cyber"] {')));
+    const b = skins.slice(skins.indexOf('[data-office-skin="cyber"] {'), skins.indexOf("}", skins.indexOf('[data-office-skin="cyber"] {')));
     expect(b).toMatch(/--font-display:\s*"Orbitron"/);
     expect(b).toMatch(/--font-num:\s*"JetBrains Mono"/);
     expect(b).toMatch(/--num-features:\s*"zero"/);
-    expect(skins).not.toMatch(/data-skin="cyber"\][^{]*\{[^}]*text-transform:\s*uppercase/);
-    expect(skins).not.toMatch(/data-skin="cyber"[^{]*(\.btn|\.nav-link)[^{]*\{[^}]*letter-spacing:\s*\.0[3-9]/);
+    expect(skins).not.toMatch(/data-office-skin="cyber"\][^{]*\{[^}]*text-transform:\s*uppercase/);
+    expect(skins).not.toMatch(/data-office-skin="cyber"[^{]*(\.btn|\.nav-link)[^{]*\{[^}]*letter-spacing:\s*\.0[3-9]/);
     expect(skins).toMatch(/h1, h2\) \{[^}]*letter-spacing: \.04em/);
-    expect(skins).toMatch(/\.nav-link, \.btn[^{]*\{[^}]*letter-spacing: \.02em/);
+    expect(skins).toMatch(/\.btn, \.office-seg button, \.chip\) \{[^}]*letter-spacing: \.02em/);
   });
   it("Pixel: Pixelify Sans for text, JetBrains Mono with a slashed zero for numbers, sizes 16 and 24, never Handjet", () => {
-    const b = skins.slice(skins.indexOf('html[data-skin="pixel"] {'), skins.indexOf("}", skins.indexOf('html[data-skin="pixel"] {')));
+    const b = skins.slice(skins.indexOf('[data-office-skin="pixel"] {'), skins.indexOf("}", skins.indexOf('[data-office-skin="pixel"] {')));
     expect(b).toMatch(/--font-body:\s*"Pixelify Sans"/);
     expect(b).toMatch(/--font-num:\s*"JetBrains Mono"/);
     expect(b).toMatch(/--num-features:\s*"zero"/);
     expect(b).toMatch(/--font-tiny:\s*"Silkscreen"/);
-    expect(skins).toMatch(/data-skin="pixel"\] body \{ font-size: 16px/);
-    expect(skins).toMatch(/data-skin="pixel"\] h1 \{ font-size: 24px/);
+    expect(skins).toMatch(/data-office-skin="pixel"\] \{ font-size: 16px/);
+    expect(skins).toMatch(/data-office-skin="pixel"\] h1 \{ font-size: 24px/);
   });
   it("Changa and Handjet are gone, from the styles and from the layout", () => {
     for (const text of [globals, skins, layout]) expect(text).not.toMatch(/Changa|Handjet/i);
