@@ -10,6 +10,7 @@ import { useAuth } from "@/lib/auth";
 import { fill, pick, type Finding, type FindingList } from "@/lib/findings";
 import { countText, type Forms } from "@/lib/plural";
 import { useI18n } from "@/lib/i18n/provider";
+import { canOpen } from "@/lib/screens";
 
 const SHOWN = 5;
 const REFRESH_MS = 15000;
@@ -22,10 +23,15 @@ export function OfficeQueue({ attention }: { attention: Attention[] }) {
   const o = t.office;
   const [list, setList] = useState<FindingList | null>(null);
   const [failed, setFailed] = useState(false);
-  const canDecide = !!me?.capabilities.includes("decide_findings");
+  const caps = me?.capabilities ?? [];
+  const canDecide = caps.includes("decide_findings");
+  const canSeeFindings = caps.includes("view_findings"); // the ICX admin has the Dashboard but not the findings: no findings card, no call to /findings
   const openPath = canDecide ? "/review" : "/alerts";
+  // Only what this role can open: a sync problem for the ICX admin, a waiting finding for a role that sees findings (decide -> My queue, else Findings).
+  const items = attention.map((x) => (x.key === "review_open" ? { ...x, path: openPath } : x)).filter((x) => canOpen(caps, x.path));
 
   usePolling(async () => {
+    if (!canSeeFindings) return true;
     try {
       const r = await apiFetch(`/findings?state=open&sort=score_desc&limit=${SHOWN}`);
       if (!r.ok) throw new Error(String(r.status));
@@ -43,11 +49,11 @@ export function OfficeQueue({ attention }: { attention: Attention[] }) {
     <aside className="office-queue" aria-label={o.queueTitle}>
       <section className="card">
         <h2>{o.queueTitle}</h2>
-        {attention.length === 0 ? (
+        {items.length === 0 ? (
           <p className="muted">{o.queueEmpty}</p>
         ) : (
           <ul className="plain">
-            {attention.map((x) => (
+            {items.map((x) => (
               <li key={x.key}>
                 <Nums text={countText((t.activity.attention as Record<string, string | Forms>)[x.key] ?? x.key, x.count ?? 0, lang)} />{" "}
                 <Link className="link" href={x.path}>{o.open}</Link>
@@ -57,7 +63,7 @@ export function OfficeQueue({ attention }: { attention: Attention[] }) {
         )}
       </section>
 
-      <section className="card">
+      {canSeeFindings && <section className="card">
         <h2>{o.findingsTitle}{list ? <> (<span className="num">{open}</span>)</> : ""}</h2>
         {list && open > 0 && (
           <p className="muted small" style={{ marginBlockStart: 0 }}>
@@ -81,7 +87,7 @@ export function OfficeQueue({ attention }: { attention: Attention[] }) {
           <Link className="btn btn-quiet" href={openPath}>{canDecide ? t.nav.review : o.allFindings}</Link>
           {canDecide && <Link className="btn btn-quiet" href="/alerts">{o.allFindings}</Link>}
         </div>
-      </section>
+      </section>}
     </aside>
   );
 }

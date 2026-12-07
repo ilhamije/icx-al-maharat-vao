@@ -64,6 +64,12 @@ export function screensFor(capabilities: readonly string[]): Screen[] {
   return SCREENS.filter((s) => s.built && (s.anyOf.length === 0 || s.anyOf.some((c) => capabilities.includes(c))));
 }
 
+// Can this role open that path? Used to hide links a role would only reach a 403 page with (the Dashboard's "needs a person" list).
+export function canOpen(capabilities: readonly string[], path: string): boolean {
+  const base = path.split(/[?#]/)[0];
+  return screensFor(capabilities).some((s) => s.path === base);
+}
+
 export function screenByPath(path: string): Screen | undefined {
   return SCREENS.find((s) => s.path === path);
 }

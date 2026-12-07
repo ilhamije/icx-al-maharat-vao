@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backTarget, groupOf, homeFor, landingFor, MENU_GROUPS, screensFor } from "./screens";
+import { backTarget, canOpen, groupOf, homeFor, landingFor, MENU_GROUPS, screensFor } from "./screens";
 
 // Capability lists as vo-api returns them for each role (app/permissions.py).
 const ROLES = {
@@ -85,5 +85,17 @@ describe("back target of a missing page", () => {
     expect(backTarget(ROLES.reviewer)).toBe("/review");
     expect(backTarget(ROLES.management)).toBe("/alerts");
     expect(backTarget(ROLES.icx_admin)).toBe("/agents");
+  });
+});
+
+describe("which paths a role can open", () => {
+  it("lets the ICX admin open Sync status but not the findings pages, and a manager open Findings but not My queue", () => {
+    expect(canOpen(ROLES.icx_admin, "/sync")).toBe(true);
+    expect(canOpen(ROLES.icx_admin, "/alerts")).toBe(false);
+    expect(canOpen(ROLES.icx_admin, "/review")).toBe(false);
+    expect(canOpen(ROLES.management, "/alerts")).toBe(true);
+    expect(canOpen(ROLES.management, "/review")).toBe(false);
+    expect(canOpen(ROLES.reviewer, "/review?x=1")).toBe(true);
+    expect(canOpen(ROLES.reviewer, "/nowhere")).toBe(false);
   });
 });
