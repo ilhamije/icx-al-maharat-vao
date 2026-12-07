@@ -9,6 +9,9 @@ export const ar: Messages = {
   languageName: { ar: "العربية", en: "English" },
 
   login: {
+    tagline: "مكتبك المحاسبي الافتراضي.",
+    showPassword: "إظهار",
+    hidePassword: "إخفاء",
     title: "تسجيل الدخول",
     subtitle: "المكتب المحاسبي",
     email: "البريد الإلكتروني",

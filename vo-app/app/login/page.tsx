@@ -8,14 +8,18 @@ import { useAuth } from "@/lib/auth";
 import { clientName } from "@/lib/client";
 import { useI18n } from "@/lib/i18n/provider";
 
+// Sign-in: a brand panel (the sidebar's Deep Sapphire) beside the form; on a phone the panel becomes a slim band above it. The saved Mode (Calm,
+// Cyberpunk, Pixel) is for the Dashboard only, so this page is always Calm.
 export default function LoginPage() {
   const { t, lang } = useI18n();
   const { status, signIn } = useAuth();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [show, setShow] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const client = clientName(lang);
 
   useEffect(() => {
     if (status === "authed") router.replace("/");
@@ -35,31 +39,45 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="center-screen">
-      <form className="card login-card" onSubmit={submit}>
-        <div className="login-top">
-          <strong>{t.appShort}</strong>
+    <main className="login-split">
+      <aside className="login-brand">
+        <strong className="login-brand-name">{t.appName}</strong>
+        <div className="login-brand-copy">
+          <p className="login-tagline">{t.login.tagline}</p>
+          {client && <p className="login-client">{client}</p>}
+        </div>
+      </aside>
+      <section className="login-panel">
+        <div className="login-panel-top">
           <LanguageSwitcher />
         </div>
-        <h1>{t.login.title}</h1>
-        <p className="muted">{clientName(lang) || t.login.subtitle}</p>
-        <label className="field">
-          <span>{t.login.email}</span>
-          <input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} dir="ltr" />
-        </label>
-        <label className="field">
-          <span>{t.login.password}</span>
-          <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} dir="ltr" />
-        </label>
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-        <button className="btn" type="submit" disabled={busy}>
-          {busy ? t.login.submitting : t.login.submit}
-        </button>
-      </form>
-    </div>
+        <form className="login-form" onSubmit={submit} noValidate={false}>
+          <h1>{t.login.title}</h1>
+          <p className="muted">{client || t.login.subtitle}</p>
+          <label className="field">
+            <span>{t.login.email}</span>
+            <input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} dir="ltr" />
+          </label>
+          <label className="field">
+            <span>{t.login.password}</span>
+            <span className="pw-wrap">
+              <input type={show ? "text" : "password"} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} dir="ltr"
+                aria-describedby={error ? "login-error" : undefined} />
+              <button type="button" className="pw-toggle" aria-pressed={show} onClick={() => setShow((v) => !v)}>
+                {show ? t.login.hidePassword : t.login.showPassword}
+              </button>
+            </span>
+          </label>
+          {error && (
+            <p className="error" role="alert" id="login-error">
+              {error}
+            </p>
+          )}
+          <button className="btn login-submit" type="submit" disabled={busy}>
+            {busy ? t.login.submitting : t.login.submit}
+          </button>
+        </form>
+      </section>
+    </main>
   );
 }

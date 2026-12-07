@@ -7,6 +7,9 @@ export const en = {
   languageName: { ar: "العربية", en: "English" },
 
   login: {
+    tagline: "Your virtual accounting office.",
+    showPassword: "Show",
+    hidePassword: "Hide",
     title: "Sign in",
     subtitle: "Accounting office",
     email: "Email",
