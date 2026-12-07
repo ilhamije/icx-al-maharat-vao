@@ -181,3 +181,14 @@ async def test_update_unknown_user_404(client, make_user, login):
         json={"full_name": "Z"},
     )
     assert r.status_code == 404
+
+
+def test_every_admin_level_role_can_open_the_dashboard_and_the_chat():
+    # Ask the Accountant is gated by VIEW_DASHBOARDS (app/routers/chat.py), and so is the floating chat button. Decided 2026-12-07 (Ilham): every
+    # admin-level role gets the chat. A role that manages users, changes rules or sees the Automation menu is admin-level: when a client admin or
+    # superadmin is added to ROLE_CAPABILITIES, this test fails until that role also has VIEW_DASHBOARDS.
+    admin_marks = {C.MANAGE_USERS, C.CHANGE_RULES, C.VIEW_AUTOMATION}
+    admin_roles = [role for role, caps in ROLE_CAPABILITIES.items() if admin_marks & caps]
+    assert Role.ICX_ADMIN in admin_roles  # the check is looking at something
+    for role in admin_roles:
+        assert C.VIEW_DASHBOARDS in ROLE_CAPABILITIES[role], f"{role} is admin-level but cannot open the Dashboard and the chat"
