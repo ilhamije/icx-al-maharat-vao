@@ -175,7 +175,7 @@ export const ar: Messages = {
     languageHelp: "لغة التطبيق. تُحفظ في حسابك.",
     themeTitle: "النمط",
     themeFailed: "تعذّر حفظ اختيارك. سيُطبَّق على هذا الجهاز فقط.",
-    skin: { calm: "هادئ", cyber: "سايبربانك", pixel: "بكسل" },
+    skin: { calm: "هادئ", cyber: "سايبر", pixel: "بكسل" },
     saved: "تم الحفظ.",
     confirm: "تأكيد كلمة المرور الجديدة",
     show: "إظهار كلمات المرور",

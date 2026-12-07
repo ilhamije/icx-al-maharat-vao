@@ -496,7 +496,6 @@ html[lang="en"] .scene .sc-zt { letter-spacing: .08em; } /* never on Arabic: spa
 .office-view { grid-area: view; min-width: 0; }
 .office-side { grid-area: side; display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
 .office-chat { grid-area: chat; min-width: 0; }
-.office-bar-end { margin-inline-start: auto; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
 @media (max-width: 1599px) { .office { grid-template-columns: minmax(0, 1fr); grid-template-areas: "bar" "view" "side" "chat"; } }
 @media (max-width: 1229px) { .office { grid-template-areas: "bar" "side" "view" "chat"; } }
 @media (min-width: 1600px) { .office-side { position: sticky; top: 1rem; max-height: calc(100dvh - 2rem); overflow-y: auto; } }
@@ -801,3 +800,19 @@ a.stat-card:hover { border-color: var(--brand); }
   .login-client { display: none; }
   .login-panel { padding: 1rem 1.25rem 1.5rem; }
 }
+
+/* Dashboard toolbar: view buttons on the left, Mode + Full screen at the end of the first row, the "Updated" time on its own muted line below. */
+.office-tools { margin-inline-start: auto; display: inline-flex; align-items: center; gap: .5rem; flex: none; }
+.office-updated { flex: 1 0 100%; text-align: end; }
+.mode-pick { position: relative; display: inline-flex; align-items: center; }
+.mode-pick .mode-icon { position: absolute; inset-inline-start: .65rem; pointer-events: none; color: var(--brand); }
+.mode-pick select {
+  appearance: none; -webkit-appearance: none; min-height: 40px; padding-block: .4rem; padding-inline: 2.1rem 1.9rem; width: auto;
+  border: 1px solid var(--border); border-radius: 8px; background-color: var(--surface); color: var(--text); font-weight: 500; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right .6rem center;
+}
+[dir="rtl"] .mode-pick select { background-position: left .6rem center; }
+.mode-pick select:hover:not(:disabled) { border-color: var(--brand); }
+.mode-pick select:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.mode-pick select:disabled { cursor: not-allowed; opacity: .6; }

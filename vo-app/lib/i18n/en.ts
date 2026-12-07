@@ -173,7 +173,7 @@ export const en = {
     languageHelp: "The language of the app. It is saved to your account.",
     themeTitle: "Mode",
     themeFailed: "Could not save your choice. It applies on this device only.",
-    skin: { calm: "Calm", cyber: "Cyberpunk", pixel: "Pixel" },
+    skin: { calm: "Calm", cyber: "Cyber", pixel: "Pixel" },
     saved: "Saved.",
     confirm: "Confirm new password",
     show: "Show passwords",

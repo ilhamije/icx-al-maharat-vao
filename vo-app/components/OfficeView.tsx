@@ -179,15 +179,15 @@ export function OfficeView() {
             {paused ? o.sim.resume : o.sim.pause}
           </button>
         )}
-        <span className="office-bar-end">
+        <span className="office-tools">
           <SkinPicker />
-          <span className="muted small"><Nums text={fill(o.updated, { time: formatClock(data.generated_at, lang) })} /></span>
           {wide && (
             <button type="button" className="btn btn-quiet" aria-pressed={full} onClick={() => setFull((v) => !v)}>
               {full ? o.exitFull : o.fullScreen}
             </button>
           )}
         </span>
+        <span className="muted small office-updated"><Nums text={fill(o.updated, { time: formatClock(data.generated_at, lang) })} /></span>
       </div>
 
       <div className="office-view">
