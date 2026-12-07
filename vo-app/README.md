@@ -1,6 +1,6 @@
 # vo-app
 
-Virtual Accountant Office web app. Next.js 15 (App Router), React 19, TypeScript. Arabic (right to left) is
+Virtual Office web app. Next.js 15 (App Router), React 19, TypeScript. Arabic (right to left) is
 the default; English is one click away. Mobile and desktop.
 
 ## Run locally

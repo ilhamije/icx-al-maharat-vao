@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Virtual Accountant Office",
+    name: "Virtual Office",
     short_name: "VAO",
     start_url: "/",
     display: "standalone",

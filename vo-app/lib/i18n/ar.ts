@@ -3,7 +3,7 @@ import type { Messages } from "./en";
 
 // Draft Arabic text. Have a native speaker review it before it goes to users.
 export const ar: Messages = {
-  appName: "المكتب المحاسبي الافتراضي",
+  appName: "المكتب الافتراضي",
   appShort: "VAO",
   language: "اللغة",
   languageName: { ar: "العربية", en: "English" },
@@ -20,12 +20,17 @@ export const ar: Messages = {
   },
 
   nav: {
+    dashboard: "لوحة المتابعة",
     office: "المكتب",
     overview: "نظرة عامة",
     ask: "اسأل المحاسب",
     dashboards: "اللوحات الحيّة",
     review: "قائمتي",
-    alerts: "كل الملاحظات",
+    alerts: "الملاحظات",
+    agents: "الوكلاء",
+    tools: "الأدوات",
+    queues: "الطوابير",
+    jobs: "المهام الخلفية",
     reports: "التقارير",
     rules: "المعرفة والقواعد",
     audit: "سجل التدقيق",
@@ -33,6 +38,74 @@ export const ar: Messages = {
     admin: "الإدارة التقنية",
     sync: "حالة المزامنة",
     settings: "إعداداتي",
+  },
+
+  // The shared list page (search, status filter, details drawer) and the four Automation pages built on it. Arabic drafts: for a native reader.
+  lists: {
+    searchLabel: "بحث",
+    searchPlaceholder: "ابحث في هذه القائمة",
+    statusLabel: "الحالة",
+    statusAll: "كل الحالات",
+    showing: "عرض {shown} من {total}",
+    noMatch: "لا شيء يطابق بحثك أو التصفية.",
+    loadFailed: "تعذّر تحميل هذه القائمة. حاول مرة أخرى بعد قليل.",
+    loading: "جارٍ التحميل…",
+    detailsClose: "إغلاق التفاصيل",
+  },
+  // The floating chat (اسأل المحاسب); the conversation texts stay in `ask`. Arabic drafts: for a native reader.
+  chatWidget: {
+    history: "المحادثات",
+    noHistory: "لا توجد محادثات بعد.",
+    backToChat: "العودة إلى المحادثة",
+    expand: "تكبير المحادثة",
+    shrink: "تصغير المحادثة",
+    minimize: "تصغير نافذة المحادثة",
+    restore: "فتح المحادثة من جديد",
+    close: "إغلاق المحادثة",
+    context: "السياق: {label}",
+    removeContext: "إزالة السياق",
+    dock: "تثبيت المحادثة في هذه الصفحة",
+    undock: "إعادة المحادثة إلى النافذة العائمة",
+  },
+  automation: {
+    agents: {
+      intro: "وكلاء المكتب وأجزاء النظام كما يبلغ عنها النظام. الأجزاء المخطط لها مدرجة أيضًا لتبقى الخطة ظاهرة.",
+      colName: "الاسم",
+      colKind: "النوع",
+      colState: "الحالة",
+      colLast: "آخر حدث",
+      colEvents: "الأحداث خلال 24 ساعة",
+      kindAgent: "وكيل",
+      kindPiece: "جزء من النظام",
+      plannedNote: "مخطط له ولم يُبنَ بعد. لا يعمل شيئًا اليوم.",
+      noEvent: "لا يوجد حدث بعد",
+    },
+    tools: {
+      intro: "الأدوات التي يستطيع الوكلاء استدعاءها.",
+      emptyTitle: "لا توجد أدوات لعرضها بعد",
+      emptyBody: "لا يحتفظ النظام بقائمة أدوات بعد. عندما يفعل، ستظهر كل أداة هنا مع حالتها والوكلاء المسموح لهم باستدعائها.",
+    },
+    queues: {
+      intro: "الأعمال المنتظرة للوكلاء وأجزاء النظام. هذه ليست قائمة مراجعتك: تلك هي «قائمتي».",
+      emptyTitle: "لا توجد طوابير لعرضها بعد",
+      emptyBody: "لا توجد طوابير للوكلاء بعد. المهام المنتظرة تظهر في «المهام الخلفية».",
+    },
+    jobs: {
+      intro: "ما يعمل الآن، وما ينتظر، وما فشل أو انتهى خلال آخر {hours} ساعة.",
+      colProcess: "العملية",
+      colAgent: "الجزء",
+      colState: "الحالة",
+      colStep: "الخطوة",
+      colStarted: "بدأت",
+      colFinished: "انتهت",
+      states: { queued: "بالانتظار", running: "قيد التنفيذ", done: "تمت", failed: "فشلت" },
+      emptyTitle: "لا مهام خلال آخر {hours} ساعة",
+      emptyBody: "تظهر المهام هنا عندما يشغّل عامل المزامنة أو أحد الوكلاء مهمة.",
+      detailTool: "الأداة",
+      detailProgress: "التقدم",
+      detailError: "الخطأ",
+      detailCreated: "أُنشئت",
+    },
   },
 
   roles: {
@@ -45,7 +118,15 @@ export const ar: Messages = {
   shell: {
     logout: "تسجيل الخروج",
     menu: "القائمة",
+    hideMenu: "إخفاء القائمة",
+    showMenu: "إظهار القائمة",
+    groupWork: "العمل",
+    groupAutomation: "الأتمتة",
+    groupAdmin: "الإدارة",
     loading: "جارٍ التحميل…",
+    offlineTitle: "تعذّر الوصول إلى الخادم",
+    offlineBody: "لم يردّ الخادم. ما زلت مسجّلاً للدخول. تحقق من الاتصال ثم أعد المحاولة.",
+    retry: "إعادة المحاولة",
   },
 
 
@@ -223,6 +304,7 @@ export const ar: Messages = {
   },
 
   rules: {
+    engineOffReadOnly: "محرّك التدقيق لم يُبنَ بعد، لذلك لا يعمل أي فحص ولا تُنشأ أي ملاحظة من هذه القواعد.",
     engineOff:
       "محرك المراجعة لم يُبنَ بعد. اختياراتك تُحفظ، لكن لا يعمل أي فحص ولا تُنشأ ملاحظة منها إلى أن يُبنى.",
     loadFailed: "تعذّر تحميل القواعد.",
@@ -261,6 +343,7 @@ export const ar: Messages = {
     total: "عدد الأحداث: {n}",
     byEvent: "حسب نوع الحدث",
     byDay: "حسب اليوم",
+    emailsMasked: "عناوين البريد الإلكتروني للآخرين مخفية جزئيًا لدورك. عنوانك ظاهر كاملًا، والبحث يجد أحداثك أنت فقط.",
     logTitle: "السجل",
     time: "الوقت",
     event: "الحدث",
@@ -550,6 +633,7 @@ export const ar: Messages = {
     exitFull: "الخروج من ملء الشاشة",
     floorLabel: "ساحة المكتب: أجزاء النظام. النقطة المتحركة حدثٌ وقع فعلاً.",
     wall: "جدار التدقيق",
+    jobsLine: "المهام: {running} قيد التنفيذ · {queued} بالانتظار · {failed} فاشلة خلال آخر {hours} ساعة",
     wallEmpty: "لم يحدث شيء بعد.",
     notBuilt: "مخطط له",
     notBuiltTitle: "مخطط له: لم يُبنَ بعد (خافت ولا يُضاء)",
@@ -557,7 +641,7 @@ export const ar: Messages = {
     failedLoad: "تعذّر تحميل المكتب.",
     sampleBadge: "نشاط تجريبي",
     sampleLine: "مكتب تجريبي: مصطنع للعرض، وليس فيه شيء حقيقي.",
-    floorNeedsWidth: "الساحة تحتاج إلى شاشة أعرض (1024 بكسل أو أكثر).",
+    floorNeedsWidth: "الساحة تحتاج إلى شاشة أعرض (1230 بكسل أو أكثر).",
     sampleTag: "تجريبي",
     sampleNote: "هذه نسخة تجريبية. المكتب المزدحم أدناه مصطنع لتوضيح كيف ستعمل الساحة، وليس فيه شيء حقيقي. أوقفه لترى الأجزاء الحقيقية من النظام.",
     sampleOn: "إظهار المكتب التجريبي",
@@ -657,6 +741,22 @@ export const ar: Messages = {
     mineSome: { one: "ملاحظة واحدة بانتظار قرارك.", two: "ملاحظتان بانتظار قرارك.", few: "{n} ملاحظات بانتظار قرارك.", many: "{n} ملاحظة بانتظار قرارك.", other: "{n} ملاحظة بانتظار قرارك." } as Forms,
     syncTitle: "البيانات المحاسبية",
     syncTime: "آخر مطابقة مع المصدر",
+    // Arabic drafts: for a native reader.
+    welcome: {
+      title: "أهلًا بعودتك، {name}",
+      openSome: { one: "ملاحظة واحدة مفتوحة.", two: "ملاحظتان مفتوحتان.", few: "{n} ملاحظات مفتوحة.", many: "{n} ملاحظة مفتوحة.", other: "{n} ملاحظة مفتوحة." } as Forms,
+      openNone: "لا توجد ملاحظات مفتوحة.",
+    },
+    stats: {
+      waiting: "بانتظار قرارك",
+      open: "ملاحظات مفتوحة",
+      high: "خطورة عالية",
+      medium: "خطورة متوسطة",
+      data: "البيانات المحاسبية",
+      seeList: "عرض القائمة",
+      dataShort: { none: "لا توجد بيانات بعد", unproven: "لم تُراجع", ok: "مطابقة للمصدر", stale: "قد تكون قديمة" },
+    },
+    top: { title: "أعلى الملاحظات المفتوحة خطورة", none: "لا توجد ملاحظات مفتوحة.", all: "كل الملاحظات" },
     money: {
       title: "المال في نظرة",
       period: "الفترة",
@@ -698,7 +798,21 @@ export const ar: Messages = {
 
   notFound: {
     title: "الصفحة غير موجودة",
-    body: "هذه الصفحة غير موجودة، أو أن دورك لا يتيح فتحها.",
+    body: "هذا العنوان لا يقود إلى صفحة. ربما نُقلت الصفحة أو كُتب العنوان خطأً.",
     backTo: "العودة إلى {screen}",
+  },
+  // Error pages: 403, 404, 500, 503 and the fatal one. Arabic drafts: for a native reader.
+  errors: {
+    forbiddenTitle: "ليست لديك صلاحية لفتح هذه الصفحة",
+    forbiddenBody: "دورك لا يتيح فتحها. إذا كنت تحتاجها، اطلب من المسؤول تغيير دورك.",
+    serverTitle: "حدث خطأ ما",
+    serverBody: "واجهت هذه الصفحة خطأً غير متوقع. حاول مرة أخرى. إذا تكرر ذلك، أبلغ المسؤول وأعطه الرقم المرجعي أدناه.",
+    reference: "الرقم المرجعي: {ref}",
+    unavailableTitle: "الخدمة غير متاحة",
+    unavailableBody: "لم يردّ الخادم. ما زلت مسجّلاً للدخول. تحقق من الاتصال ثم أعد المحاولة.",
+    fatalTitle: "تعذّر تشغيل التطبيق",
+    fatalBody: "حال أمرٌ ما دون تحميل التطبيق. أعد تحميل الصفحة. إذا تكرر ذلك، أبلغ المسؤول.",
+    goBack: "رجوع",
+    reload: "إعادة تحميل الصفحة",
   },
 };

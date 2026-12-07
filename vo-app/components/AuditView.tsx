@@ -125,6 +125,7 @@ export function AuditView() {
       {full && (
         <section className="card" aria-labelledby="log-title" ref={tableRef}>
           <h2 id="log-title">{a.logTitle}</h2>
+          {!me?.capabilities.includes("read_audit_emails") && <p className="muted small" role="note">{a.emailsMasked}</p>}
           <form
             className="row"
             onSubmit={(e) => {

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { Attention } from "@/lib/activity";
+import { usePolling } from "@/lib/polling";
 import { apiFetch } from "@/lib/api";
 import { Nums } from "@/components/Nums";
 import { useAuth } from "@/lib/auth";
@@ -24,28 +25,18 @@ export function OfficeQueue({ attention }: { attention: Attention[] }) {
   const canDecide = !!me?.capabilities.includes("decide_findings");
   const openPath = canDecide ? "/review" : "/alerts";
 
-  useEffect(() => {
-    let live = true;
-    async function load() {
-      try {
-        const r = await apiFetch(`/findings?state=open&sort=score_desc&limit=${SHOWN}`);
-        if (!r.ok) throw new Error(String(r.status));
-        const body = (await r.json()) as FindingList;
-        if (live) {
-          setList(body);
-          setFailed(false);
-        }
-      } catch {
-        if (live) setFailed(true);
-      }
+  usePolling(async () => {
+    try {
+      const r = await apiFetch(`/findings?state=open&sort=score_desc&limit=${SHOWN}`);
+      if (!r.ok) throw new Error(String(r.status));
+      setList((await r.json()) as FindingList);
+      setFailed(false);
+      return true;
+    } catch {
+      setFailed(true);
+      return false;
     }
-    void load();
-    const id = setInterval(load, REFRESH_MS);
-    return () => {
-      live = false;
-      clearInterval(id);
-    };
-  }, []);
+  }, REFRESH_MS);
 
   const open = list ? list.open_counts.high + list.open_counts.medium + list.open_counts.low : 0;
   return (

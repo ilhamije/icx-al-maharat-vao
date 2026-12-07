@@ -1,17 +1,13 @@
 "use client";
 
-import { AskView } from "@/components/AskView";
-import { useAuth } from "@/lib/auth";
-import { useI18n } from "@/lib/i18n/provider";
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 
-export default function AskPage() {
-  const { t } = useI18n();
-  const { me } = useAuth();
-  if (!me?.capabilities.includes("view_dashboards")) return <h1>{t.notFound.title}</h1>;
-  return (
-    <>
-      <h1>{t.ask.title}</h1>
-      <AskView />
-    </>
-  );
+// This screen was merged into the Dashboard (2026-12-06). The old address still works: it goes to the Dashboard.
+export default function Moved() {
+  const router = useRouter();
+  useEffect(() => {
+    router.replace("/dashboard");
+  }, [router]);
+  return null;
 }

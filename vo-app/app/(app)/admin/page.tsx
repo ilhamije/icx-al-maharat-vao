@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { NoAccess } from "@/components/ErrorPage";
 import { UserDialog } from "@/components/UserDialog";
 import { apiFetch } from "@/lib/api";
 import type { AdminUser } from "@/lib/admin";
@@ -30,7 +31,7 @@ export default function AdminPage() {
     setDialog(null);
   }
 
-  if (!allowed) return <h1>{t.notFound.title}</h1>;
+  if (!allowed) return <NoAccess />;
   return (
     <>
       <div className="page-head">

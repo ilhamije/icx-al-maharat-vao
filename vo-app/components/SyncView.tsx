@@ -1,35 +1,35 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { usePolling } from "@/lib/polling";
 import { apiFetch } from "@/lib/api";
 import { fill } from "@/lib/findings";
 import { useI18n } from "@/lib/i18n/provider";
 import { canRequest, formatTime, hasFullLoad, mismatchText, orderedChecks, workerView, type SyncStatus } from "@/lib/sync";
 
 export function SyncView() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const s = t.sync;
   const [data, setData] = useState<SyncStatus | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<boolean> => {
     try {
       const r = await apiFetch("/sync/status");
       if (!r.ok) throw new Error(String(r.status));
       setData((await r.json()) as SyncStatus);
       setFailed(false);
+      return true;
     } catch {
       setFailed(true);
+      return false;
     }
   }, []);
 
-  useEffect(() => {
-    load();
-    const id = setInterval(load, 15000); // the worker's state and a waiting request change without any click
-    return () => clearInterval(id);
-  }, [load]);
+  // the worker's state and a waiting request change without any click
+  usePolling(load, 15000);
 
   async function request(kind: "light" | "full") {
     setBusy(true);
@@ -60,11 +60,11 @@ export function SyncView() {
         <p>
           {s.state}: <strong className={f.state === "ok" ? "ok" : f.state === "stale" ? "error" : undefined}>{s.states[f.state]}</strong>
         </p>
-        {f.data_time && <p className="muted">{s.dataTime}: <span dir="ltr">{formatTime(f.data_time)}</span></p>}
-        {f.stale_since && <p className="muted">{s.staleSince}: <span dir="ltr">{formatTime(f.stale_since)}</span></p>}
+        {f.data_time && <p className="muted">{s.dataTime}: <span dir="ltr">{formatTime(f.data_time, lang)}</span></p>}
+        {f.stale_since && <p className="muted">{s.staleSince}: <span dir="ltr">{formatTime(f.stale_since, lang)}</span></p>}
         {f.last_run_at && (
           <p className="muted">
-            {s.lastRun}: <span dir="ltr">{formatTime(f.last_run_at)}</span> ({f.last_run_status})
+            {s.lastRun}: <span dir="ltr">{formatTime(f.last_run_at, lang)}</span> ({f.last_run_status})
           </p>
         )}
         <p className={data.enabled ? "muted" : "error"}>{data.enabled ? s.switchOn : s.switchOff}</p>
@@ -73,9 +73,9 @@ export function SyncView() {
       <section className="card" aria-labelledby="sync-worker">
         <h2 id="sync-worker">{s.workerTitle}</h2>
         <p className={view === "silent" || view === "never" || view === "unconfigured" ? "error" : "muted"}>{s.worker[view]}</p>
-        {data.worker.seen_at && <p className="muted">{fill(s.workerSeen, { time: formatTime(data.worker.seen_at) })}</p>}
+        {data.worker.seen_at && <p className="muted">{fill(s.workerSeen, { time: formatTime(data.worker.seen_at, lang) })}</p>}
         {data.request && (
-          <p>{fill(s.requestWaiting, { kind: (s.kinds as Record<string, string>)[data.request.kind] ?? data.request.kind, time: formatTime(data.request.at) })}</p>
+          <p>{fill(s.requestWaiting, { kind: (s.kinds as Record<string, string>)[data.request.kind] ?? data.request.kind, time: formatTime(data.request.at, lang) })}</p>
         )}
         <div className="row">
           <button className="btn" type="button" disabled={busy || !canRequest(data)} onClick={() => request("full")}>{s.syncFull}</button>
@@ -92,7 +92,7 @@ export function SyncView() {
           <>
             <p className="muted" dir="auto">
               {fill(s.proofAt, {
-                time: formatTime(data.proof.checked_at ?? null),
+                time: formatTime(data.proof.checked_at ?? null, lang),
                 level: data.proof.level ?? "",
                 attempts: data.proof.attempts ?? 1,
               })}
@@ -133,7 +133,7 @@ export function SyncView() {
                     <td dir="ltr">{e.model}</td>
                     <td dir="ltr">{e.source_id}</td>
                     <td dir="ltr" style={{ overflowWrap: "anywhere" }}>{e.reason}</td>
-                    <td dir="ltr">{formatTime(e.at)}</td>
+                    <td dir="ltr">{formatTime(e.at, lang)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -155,7 +155,7 @@ export function SyncView() {
             <tbody>
               {data.runs.map((r) => (
                 <tr key={r.id}>
-                  <td dir="ltr">{formatTime(r.started_at)}</td>
+                  <td dir="ltr">{formatTime(r.started_at, lang)}</td>
                   <td dir="ltr">{(s.kinds as Record<string, string>)[r.kind] ?? r.kind}</td>
                   <td dir="ltr" title={r.failure ?? undefined}>{r.status}</td>
                   <td dir="ltr">{r.created}</td>

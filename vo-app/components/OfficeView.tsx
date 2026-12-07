@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityView } from "@/components/ActivityView";
 import { Nums } from "@/components/Nums";
-import { AskView } from "@/components/AskView";
+import { ChatDockSlot } from "@/lib/chatDock";
 import { OfficeFloor } from "@/components/OfficeFloor";
 import { OfficeQueue } from "@/components/OfficeQueue";
 import { OfficeScene } from "@/components/OfficeScene";
 import { SampleQueue } from "@/components/SampleQueue";
-import { SkinPicker } from "@/components/SkinPicker";
 import { formatClock, newEvents, routeFor, toneOf, type Activity, type Fx } from "@/lib/activity";
+import { usePolling } from "@/lib/polling";
+import { jobCounts, type Jobs } from "@/lib/jobs";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fill } from "@/lib/findings";
@@ -21,7 +22,7 @@ const POLL_MS = 5000;
 const FX_MS = 2600;
 const FEED_MAX = 40;
 
-// True while the window is at least `px` wide. The floor is a drawing that must stay readable, so below 1024 px the List takes its place.
+// True while the window is at least `px` wide. The floor is a drawing that must stay readable, so below 1230 px the List takes its place.
 function useWide(px: number): boolean {
   const query = `(min-width: ${px}px)`;
   const [wide, setWide] = useState(() => (typeof window === "undefined" ? true : window.matchMedia(query).matches));
@@ -36,7 +37,7 @@ function useWide(px: number): boolean {
 }
 
 export function OfficeView() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { me } = useAuth();
   const o = t.office;
   const wide = useWide(MIN_FLOOR_WIDTH);
@@ -45,6 +46,7 @@ export function OfficeView() {
   const [failed, setFailed] = useState(false);
   const [fx, setFx] = useState<Fx[]>([]);
   const [sample, setSample] = useState(false);
+  const [jobs, setJobs] = useState<Jobs | null>(null);
   const [paused, setPaused] = useState(false);
   const [tick, setTick] = useState(0);
   const [full, setFull] = useState(false);
@@ -57,7 +59,7 @@ export function OfficeView() {
   const caps = me?.capabilities ?? [];
   const mode = effectiveMode(chosen ?? defaultModeFor(caps), wide);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<boolean> => {
     try {
       const r = await apiFetch("/activity");
       if (!r.ok) throw new Error(String(r.status));
@@ -75,18 +77,32 @@ export function OfficeView() {
         setFx((cur) => [...cur, ...added]);
         setTimeout(() => setFx((cur) => cur.filter((f) => !added.some((x) => x.id === f.id))), FX_MS + 800);
       }
+      return true;
     } catch {
       setFailed(true);
+      return false;
     }
   }, []);
 
   useEffect(() => {
     reduced.current = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     if (reduced.current) setPaused(true); // nothing moves until the viewer asks
-    void load();
-    const id = setInterval(load, POLL_MS);
-    return () => clearInterval(id);
-  }, [load]);
+  }, []);
+
+  usePolling(load, POLL_MS);
+
+  // The job queue. A role that may not read it (403) simply has no job line; that is not a failure to retry.
+  usePolling(async () => {
+    try {
+      const r = await apiFetch("/jobs");
+      if (r.status === 403) { setJobs(null); return true; }
+      if (!r.ok) throw new Error(String(r.status));
+      setJobs((await r.json()) as Jobs);
+      return true;
+    } catch {
+      return false;
+    }
+  }, POLL_MS);
 
   useEffect(() => {
     if (!me) return;
@@ -160,8 +176,7 @@ export function OfficeView() {
           </button>
         )}
         <span className="office-bar-end">
-          <span className="muted small"><Nums text={fill(o.updated, { time: formatClock(data.generated_at) })} /></span>
-          <SkinPicker compact />
+          <span className="muted small"><Nums text={fill(o.updated, { time: formatClock(data.generated_at, lang) })} /></span>
           {wide && (
             <button type="button" className="btn btn-quiet" aria-pressed={full} onClick={() => setFull((v) => !v)}>
               {full ? o.exitFull : o.fullScreen}
@@ -182,7 +197,14 @@ export function OfficeView() {
                 <OfficeScene sim={sim} tick={tick} nodes={data.nodes} />
               </>
             ) : (
-              <OfficeFloor data={data} feed={feed} fx={fx} />
+              <>
+                {jobs && (
+                  <p className="muted small jobs-line" role="status">
+                    <Nums text={fill(o.jobsLine, { ...jobCounts(jobs), hours: jobs.window_hours })} />
+                  </p>
+                )}
+                <OfficeFloor data={data} feed={feed} fx={fx} jobs={jobs} />
+              </>
             )}
           </section>
         ) : (
@@ -195,10 +217,7 @@ export function OfficeView() {
         <OfficeQueue attention={data.attention} />
       </div>
 
-      <section className="office-chat" aria-label={o.asking}>
-        <h2>{o.asking}</h2>
-        <AskView compact />
-      </section>
+      <ChatDockSlot className="office-chat" />
     </div>
   );
 }

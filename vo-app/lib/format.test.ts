@@ -27,9 +27,28 @@ describe("money", () => {
 
 describe("dates", () => {
   const iso = "2026-11-28T13:26:04Z"; // 16:26 in Riyadh
-  it("shows the client's time zone", () => {
-    expect(formatDateTime(iso, "en")).toBe("28/11/2026, 16:26 AST");
-    expect(formatDateTime(iso, "ar")).toBe("28/11/2026, 16:26 AST"); // the same text in Arabic: no Arabic punctuation to scramble it
+  it("in Saudi Arabia shows one time, labelled by country", () => {
+    expect(formatDateTime(iso, "en", "Asia/Riyadh")).toBe("28/11/2026, 16:26 Saudi Arabia");
+    expect(formatDateTime(iso, "ar", "Asia/Riyadh")).toMatch(/^\u206628\/11\/2026, 16:26 \u2067.+\u2069\u2069$/);
+  });
+  it("outside Saudi Arabia shows the user's time, then the Saudi time, both labelled by country", () => {
+    expect(formatDateTime(iso, "en", "Asia/Jakarta")).toBe("28/11/2026, 20:26 Indonesia · 16:26 Saudi Arabia");
+  });
+  it("adds the Saudi date only when the day differs", () => {
+    expect(formatDateTime("2026-11-28T20:30:00Z", "en", "Asia/Jakarta")).toBe("29/11/2026, 03:30 Indonesia · 28/11/2026, 23:30 Saudi Arabia");
+  });
+  it("shows one time for a country that shares Saudi time", () => {
+    expect(formatDateTime(iso, "en", "Asia/Kuwait")).toBe("28/11/2026, 16:26 Kuwait");
+  });
+  it("labels an unlisted zone by its offset, never by a guessed place", () => {
+    expect(formatDateTime(iso, "en", "Pacific/Chatham")).toBe("29/11/2026, 03:11 GMT+13:45 · 28/11/2026, 16:26 Saudi Arabia");
+  });
+  it("names the country in Arabic on an Arabic screen", () => {
+    const t = formatDateTime(iso, "ar", "Asia/Jakarta");
+    expect(t).toContain("إندونيسيا");
+    expect(t.startsWith("\u2066") && t.endsWith("\u2069")).toBe(true); // isolated left to right, so the order of the two times holds
+    expect(t).toMatch(/\u2067إندونيسيا\u2069 · 16:26 \u2067.+\u2069\u2069$/); // each name is its own isolate, so "name · time name" keeps its order
+    expect(formatDateTime(iso, "en", "Asia/Jakarta")).not.toMatch(/[\u2066\u2067]/);
   });
   it("shows just the date", () => {
     expect(formatDate(iso, "en")).toBe("28/11/2026");

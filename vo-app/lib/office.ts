@@ -7,7 +7,7 @@ import { EDGES, type ActivityEvent } from "./activity";
 export type OfficeMode = "floor" | "list";
 // The saved choice belongs to a person, not to a browser: two people on one computer do not overwrite each other.
 export const modeKey = (userId: string): string => `vo_office_mode:${userId}`;
-export const MIN_FLOOR_WIDTH = 1024; // below this the floor would be too small to read, so the List is shown instead
+export const MIN_FLOOR_WIDTH = 1230; // the drawing is 1000 units wide: below this window width its 13-unit text would print under 12 px, so the List is shown instead
 
 export function parseMode(v: string | null | undefined): OfficeMode | null {
   return v === "list" || v === "floor" ? v : null;

@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment } from "react";
+import { jobText, runningByAgent, type Jobs } from "@/lib/jobs";
 import { type Activity, type ActivityEvent, type Fx, type NodeState } from "@/lib/activity";
 import { DIM_ROW_MAX, FLOOR, LINKS, PLACES, WALL, floorCenter, floorLeft, floorPath, floorRows, floorX, isSample, wallEvents, type Shape } from "@/lib/office";
 import { SvgNums } from "@/components/Nums";
@@ -21,13 +22,14 @@ function Body({ shape }: { shape: Shape }) {
 
 // A picture of Agent activity. Every light on it comes from GET /activity; a dot moves only for an event that arrived (or, on a demo
 // instance, for a sample event, which carries the sample mark). The table in the List view says the same things in words.
-export function OfficeFloor({ data, feed, fx }: { data: Activity; feed: ActivityEvent[]; fx: Fx[] }) {
+export function OfficeFloor({ data, feed, fx, jobs = null }: { data: Activity; feed: ActivityEvent[]; fx: Fx[]; jobs?: Jobs | null }) {
   const { t, lang } = useI18n();
   const o = t.office;
   const a = t.activity;
   const state = (key: string): NodeState => data.nodes.find((n) => n.key === key)?.state ?? "off";
   const label = (key: string) => (a.nodes as Record<string, string>)[key] ?? key;
   const asleep = (s: NodeState) => s === "quiet" || s === "off";
+  const busy = runningByAgent(jobs);
   const rows = floorRows(data.nodes);
   const lit = new Set(rows.lit);
   const chips = [...rows.extra, ...rows.dim].slice(0, DIM_ROW_MAX); // the bottom row: new built pieces first (they show their state), then the planned ones
@@ -62,8 +64,11 @@ export function OfficeFloor({ data, feed, fx }: { data: Activity; feed: Activity
 
         {Object.entries(PLACES).filter(([key]) => lit.has(key)).map(([key, p]) => {
           const s = state(key);
+          const j = busy[key];
+          const jt = j ? jobText(j) : "";
+          const stateText = jt ? `${a.shortStates[s]} · ${jt}` : a.shortStates[s];
           return (
-            <g key={key} className={`fl-place st-${s}`} transform={`translate(${X(p.x)} ${p.y})`} role="img" aria-label={`${label(key)}: ${a.shortStates[s]}`}>
+            <g key={key} className={`fl-place st-${s}`} transform={`translate(${X(p.x)} ${p.y})`} role="img" aria-label={`${label(key)}: ${stateText}`}>
               <Body shape={p.shape} />
               {p.agent && (
                 <g className={asleep(s) ? "fl-face asleep" : "fl-face"}>
@@ -71,7 +76,7 @@ export function OfficeFloor({ data, feed, fx }: { data: Activity; feed: Activity
                 </g>
               )}
               <text y="52" textAnchor="middle" className="fl-name">{label(key)}</text>
-              <text y="68" textAnchor="middle" className="fl-state">{a.shortStates[s]}</text>
+              <text y="68" textAnchor="middle" className="fl-state num">{stateText}</text>
             </g>
           );
         })}

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usePolling } from "@/lib/polling";
 import { apiFetch } from "@/lib/api";
 import {
   BOX, CHIP, CLUSTER, EDGES, EXAMPLE_ROUTE, MAP, SPECIALISTS, center, chipPos, edgePoints, formatClock, isPlanned, liveEdges, mirrorLeft, mirrorX,
@@ -36,7 +37,7 @@ export function ActivityView({ embedded = false }: { embedded?: boolean }) {
   const first = useRef(true);
   const reduced = useRef(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<boolean> => {
     try {
       const r = await apiFetch("/activity");
       if (!r.ok) throw new Error(String(r.status));
@@ -50,17 +51,18 @@ export function ActivityView({ embedded = false }: { embedded?: boolean }) {
         setFx((cur) => [...cur, ...added]);
         setTimeout(() => setFx((cur) => cur.filter((f) => !added.some((x) => x.id === f.id))), FX_MS + 800);
       }
+      return true;
     } catch {
       setFailed(true);
+      return false;
     }
   }, []);
 
   useEffect(() => {
     reduced.current = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    load();
-    const id = setInterval(load, POLL_MS);
-    return () => clearInterval(id);
-  }, [load]);
+  }, []);
+
+  usePolling(load, POLL_MS);
 
   if (failed && !data) return <p role="alert">{a.failedLoad}</p>;
   if (!data) return <p className="muted">{t.shell.loading}</p>;
@@ -136,7 +138,7 @@ export function ActivityView({ embedded = false }: { embedded?: boolean }) {
 
       <section className="card" aria-labelledby="act-map">
         <h2 id="act-map">{a.mapTitle}</h2>
-        <p className="muted">{a.live} <Nums text={fill(a.updated, { time: formatClock(data.generated_at) })} /></p>
+        <p className="muted">{a.live} <Nums text={fill(a.updated, { time: formatClock(data.generated_at, lang) })} /></p>
         {showExampleOffer(data.events) && (
           <p className="muted" role="status">
             {a.exampleOffer}{" "}
@@ -220,7 +222,7 @@ export function ActivityView({ embedded = false }: { embedded?: boolean }) {
                 ) : (
                   <>
                     <dl className="facts">
-                      <dt>{a.panelLast}</dt><dd className="num">{n?.last_at ? formatClock(n.last_at) : "—"}</dd>
+                      <dt>{a.panelLast}</dt><dd className="num">{n?.last_at ? formatClock(n.last_at, lang) : "—"}</dd>
                       <dt>{a.panelCount}</dt><dd className="num">{n?.count ?? 0}</dd>
                     </dl>
                     <h4>{a.panelRecent}</h4>
@@ -249,7 +251,7 @@ export function ActivityView({ embedded = false }: { embedded?: boolean }) {
                 <tr key={n.key}>
                   <td>{nodeLabel(n.key)}</td>
                   <td><span className={`apill st-${n.state}`}>{stateLabel(n.state)}</span></td>
-                  <td className="num">{n.last_at ? formatClock(n.last_at) : "—"}</td>
+                  <td className="num">{n.last_at ? formatClock(n.last_at, lang) : "—"}</td>
                   <td className="num">{n.count}</td>
                 </tr>
               ))}

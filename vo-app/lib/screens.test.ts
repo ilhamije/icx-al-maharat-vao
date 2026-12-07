@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { backTarget, homeFor, landingFor, screensFor } from "./screens";
+import { backTarget, groupOf, homeFor, landingFor, MENU_GROUPS, screensFor } from "./screens";
 
 // Capability lists as vo-api returns them for each role (app/permissions.py).
 const ROLES = {
   management: ["view_dashboards", "view_findings", "draft_entries", "read_audit_summary"],
   reviewer: ["view_dashboards", "view_findings", "decide_findings", "draft_entries", "approve_proposals", "view_rules", "read_audit_log"],
-  auditor: ["view_dashboards", "view_findings", "view_rules", "read_audit_log"],
-  icx_admin: ["view_rules", "change_rules", "read_audit_log", "manage_users"],
+  auditor: ["view_dashboards", "view_findings", "view_rules", "read_audit_log", "read_audit_emails"],
+  icx_admin: ["view_dashboards", "view_rules", "change_rules", "read_audit_log", "read_audit_emails", "manage_users", "view_automation"],
 };
+const AUTOMATION = ["agents", "tools", "queues", "jobs", "activity"];
 
 const keys = (caps: string[]) => screensFor(caps).map((s) => s.key);
 
@@ -18,17 +19,37 @@ describe("menu by role", () => {
       expect(homeFor(caps)).not.toMatch(/dashboards|reports/);
     }
   });
-  it("management: ask, alerts and the audit summary (Dashboards and Reports are not built, so not listed)", () => {
-    expect(keys(ROLES.management)).toEqual(["office", "overview", "ask", "alerts", "activity", "audit", "settings"]);
+  it("management: dashboard, overview, findings and the audit summary (Live Dashboards and Reports are not built, so not listed)", () => {
+    expect(keys(ROLES.management)).toEqual(["dashboard", "overview", "alerts", "audit", "settings"]);
   });
-  it("reviewer: review queue and rules, no admin", () => {
-    expect(keys(ROLES.reviewer)).toEqual(["office", "overview", "ask", "review", "alerts", "rules", "activity", "audit", "settings"]);
+  it("reviewer: dashboard, overview, My queue, findings and rules; no Automation group, no admin", () => {
+    expect(keys(ROLES.reviewer)).toEqual(["dashboard", "overview", "review", "alerts", "rules", "audit", "settings"]);
   });
   it("auditor: read-only screens", () => {
-    expect(keys(ROLES.auditor)).toEqual(["office", "overview", "ask", "alerts", "rules", "activity", "audit", "settings"]);
+    expect(keys(ROLES.auditor)).toEqual(["dashboard", "overview", "alerts", "rules", "audit", "settings"]);
   });
-  it("icx admin: rules, admin, sync status and settings only", () => {
-    expect(keys(ROLES.icx_admin)).toEqual(["rules", "activity", "audit", "admin", "sync", "settings"]);
+  it("icx admin: the Dashboard, the Automation group, rules, audit, admin, sync status and settings (no Overview: that needs findings)", () => {
+    expect(keys(ROLES.icx_admin)).toEqual(["dashboard", "agents", "tools", "queues", "jobs", "activity", "rules", "audit", "admin", "sync", "settings"]);
+  });
+  it("the Dashboard is always the first item of the menu, for every role that has it", () => {
+    for (const caps of Object.values(ROLES)) expect(keys(caps)[0]).toBe("dashboard");
+  });
+  it("the Automation group is for operators only: no other role sees any of it", () => {
+    for (const role of ["management", "reviewer", "auditor"] as const) {
+      for (const k of AUTOMATION) expect(keys(ROLES[role])).not.toContain(k);
+    }
+    for (const k of AUTOMATION) expect(keys(ROLES.icx_admin)).toContain(k);
+  });
+  it("Ask the Accountant and the old Office are no menu items any more (the chat is a floating widget; the office is the Dashboard)", () => {
+    for (const caps of Object.values(ROLES)) {
+      for (const k of ["ask", "office"]) expect(keys(caps)).not.toContain(k);
+    }
+  });
+  it("every group has at least one screen for the role that sees it, and the groups come in the order Work, Automation, Administration", () => {
+    expect(MENU_GROUPS).toEqual(["work", "automation", "admin"]);
+    expect(groupOf("review")).toBe("work");
+    expect(groupOf("jobs")).toBe("automation");
+    expect(groupOf("audit")).toBe("admin");
   });
   it("nobody without capabilities sees more than settings", () => {
     expect(keys([])).toEqual(["settings"]);
@@ -40,7 +61,7 @@ describe("home screen", () => {
     expect(homeFor(ROLES.management)).toBe("/alerts");
     expect(homeFor(ROLES.reviewer)).toBe("/review");
     expect(homeFor(ROLES.auditor)).toBe("/alerts");
-    expect(homeFor(ROLES.icx_admin)).toBe("/rules");
+    expect(homeFor(ROLES.icx_admin)).toBe("/agents");
   });
   it("falls back to settings", () => {
     expect(homeFor([])).toBe("/settings");
@@ -48,17 +69,14 @@ describe("home screen", () => {
 });
 
 describe("landing screen", () => {
-  it("is the Office for everybody who can ask and see dashboards (it replaced the Overview as home)", () => {
-    expect(landingFor(ROLES.management)).toBe("/office");
-    expect(landingFor(ROLES.reviewer)).toBe("/office");
-    expect(landingFor(ROLES.auditor)).toBe("/office");
+  it("is the Overview for everybody who can see dashboards (the Dashboard, the animated office, is its own menu item)", () => {
+    expect(landingFor(ROLES.management)).toBe("/overview");
+    expect(landingFor(ROLES.reviewer)).toBe("/overview");
+    expect(landingFor(ROLES.auditor)).toBe("/overview");
   });
-  it("is the first real screen for a role without an Office, and settings for nobody-with-nothing", () => {
-    expect(landingFor(ROLES.icx_admin)).toBe("/rules");
+  it("is the first real screen for a role without the Overview, and settings for nobody-with-nothing", () => {
+    expect(landingFor(ROLES.icx_admin)).toBe("/dashboard"); // it has the Dashboard but not the Overview (no findings)
     expect(landingFor([])).toBe("/settings");
-  });
-  it("keeps the Overview reachable at its own address", () => {
-    expect(screensFor(ROLES.management).find((s) => s.key === "overview")?.path).toBe("/overview");
   });
 });
 
@@ -66,6 +84,6 @@ describe("back target of a missing page", () => {
   it("takes a reviewer to My queue and everyone else to their first screen", () => {
     expect(backTarget(ROLES.reviewer)).toBe("/review");
     expect(backTarget(ROLES.management)).toBe("/alerts");
-    expect(backTarget(ROLES.icx_admin)).toBe("/rules");
+    expect(backTarget(ROLES.icx_admin)).toBe("/agents");
   });
 });

@@ -17,7 +17,7 @@ const font = IBM_Plex_Sans_Arabic({
 });
 
 export const metadata: Metadata = {
-  title: "Virtual Accountant Office",
+  title: "Virtual Office",
   description: "Virtual accounting office",
 };
 

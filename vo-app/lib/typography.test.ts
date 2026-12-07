@@ -27,7 +27,7 @@ describe("type tokens", () => {
     const root = globals.slice(globals.indexOf(":root {"), globals.indexOf("}", globals.indexOf(":root {")));
     for (const t of ["--font-body", "--font-display", "--font-num", "--num-features", "--font-wall", "--wall-size", "--font-tiny"]) expect(root, t).toContain(t + ":");
     expect(root).toContain("IBM Plex Mono"); // the audit wall
-    expect(root).toMatch(/--wall-size:\s*12\.5px/);
+    expect(root).toMatch(/--wall-size:\s*13px/);
   });
   it("Cyberpunk: Orbitron for titles only, JetBrains Mono numbers with a slashed zero, no forced upper case, light letter-spacing", () => {
     const b = skins.slice(skins.indexOf('html[data-skin="cyber"] {'), skins.indexOf("}", skins.indexOf('html[data-skin="cyber"] {')));

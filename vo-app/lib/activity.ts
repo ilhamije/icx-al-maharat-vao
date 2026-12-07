@@ -1,3 +1,4 @@
+import type { Lang } from "./i18n";
 import { formatDateTime } from "./format";
 
 // The Agent activity screen: types, the map layout and the rules for what is animated.
@@ -171,6 +172,6 @@ export function stateRank(s: NodeState): number {
   return ["attention", "running", "ok", "quiet", "off", "not_built"].indexOf(s);
 }
 
-export function formatClock(iso: string | null): string {
-  return formatDateTime(iso, "en");
+export function formatClock(iso: string | null, lang: Lang = "en"): string {
+  return formatDateTime(iso, lang);
 }

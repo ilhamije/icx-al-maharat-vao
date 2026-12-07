@@ -10,8 +10,10 @@ export type Capability =
   | "view_rules"
   | "change_rules"
   | "read_audit_log"
+  | "read_audit_emails"
   | "read_audit_summary"
-  | "manage_users";
+  | "manage_users"
+  | "view_automation";
 
 export type ScreenKey = keyof Messages["nav"];
 
@@ -24,22 +26,39 @@ export type Screen = {
   built: boolean;
 };
 
-// Order is the menu order. Source: the screen table in plan v2.1.
+// Order is the menu order. Source: the screen table in plan v2.1, changed 2026-12-06: one Dashboard (it replaced the Office and the Overview),
+// the Automation group for operators, and Ask the Accountant moved out of the menu into the floating chat. The office, overview and ask keys
+// stay in the messages (their old addresses redirect to the Dashboard) but are no screens.
 export const SCREENS: Screen[] = [
-  { key: "office", path: "/office", anyOf: ["view_dashboards"], built: true },
+  { key: "dashboard", path: "/dashboard", anyOf: ["view_dashboards"], built: true }, // the animated office (floor, list, sample office): always the first item
   { key: "overview", path: "/overview", anyOf: ["view_findings"], built: true },
-  { key: "ask", path: "/ask", anyOf: ["view_dashboards"], built: true },
   { key: "dashboards", path: "/dashboards", anyOf: ["view_dashboards"], built: false },
   { key: "review", path: "/review", anyOf: ["decide_findings"], built: true },
   { key: "alerts", path: "/alerts", anyOf: ["view_findings"], built: true },
   { key: "reports", path: "/reports", anyOf: ["view_dashboards"], built: false },
+  { key: "agents", path: "/agents", anyOf: ["view_automation"], built: true },
+  { key: "tools", path: "/tools", anyOf: ["view_automation"], built: true },
+  { key: "queues", path: "/queues", anyOf: ["view_automation"], built: true },
+  { key: "jobs", path: "/jobs", anyOf: ["view_automation"], built: true },
+  { key: "activity", path: "/activity", anyOf: ["view_automation"], built: true },
   { key: "rules", path: "/rules", anyOf: ["view_rules", "change_rules"], built: true },
-  { key: "activity", path: "/activity", anyOf: ["read_audit_log", "read_audit_summary"], built: true },
   { key: "audit", path: "/audit", anyOf: ["read_audit_log", "read_audit_summary"], built: true },
   { key: "admin", path: "/admin", anyOf: ["manage_users"], built: true },
   { key: "sync", path: "/sync", anyOf: ["manage_users"], built: true },
   { key: "settings", path: "/settings", anyOf: [], built: true },
 ];
+
+// The menu groups: what you do every day, the automation an operator watches, what an administrator keeps.
+export type MenuGroup = "work" | "automation" | "admin";
+const GROUP_OF: Record<ScreenKey, MenuGroup> = {
+  dashboard: "work", dashboards: "work", review: "work", alerts: "work", reports: "work", office: "work", overview: "work", ask: "work",
+  agents: "automation", tools: "automation", queues: "automation", jobs: "automation", activity: "automation",
+  rules: "admin", audit: "admin", admin: "admin", sync: "admin", settings: "admin",
+};
+export const MENU_GROUPS: MenuGroup[] = ["work", "automation", "admin"];
+export function groupOf(key: ScreenKey): MenuGroup {
+  return GROUP_OF[key];
+}
 
 export function screensFor(capabilities: readonly string[]): Screen[] {
   return SCREENS.filter((s) => s.built && (s.anyOf.length === 0 || s.anyOf.some((c) => capabilities.includes(c))));
@@ -49,15 +68,17 @@ export function screenByPath(path: string): Screen | undefined {
   return SCREENS.find((s) => s.path === path);
 }
 
-// The landing screen: the Office replaced the Overview as the home (2026-11-30). Everybody who can use it lands there.
+// The landing screen: the Overview (what is open, what waits for me) for everybody who can see findings. The Dashboard (the animated office,
+// formerly /office) is its own menu item since 2026-12-06 and is the landing screen of a role that has it without findings (the ICX admin).
 export function landingFor(capabilities: readonly string[]): string {
-  return capabilities.includes("view_dashboards") ? "/office" : homeFor(capabilities);
+  if (capabilities.includes("view_findings")) return "/overview";
+  return capabilities.includes("view_dashboards") ? "/dashboard" : homeFor(capabilities);
 }
 
-// The first real screen of a role that has no Office, and where a missing page sends people back to. The Office, the Overview and Ask are in
-// the menu but are never this fallback, so adding them did not change where anyone falls back to.
+// The first real screen of a role that has no Overview, and where a missing page sends people back to. The Overview and the Dashboard are in the
+// menu but are never this fallback, so adding them did not change where anyone falls back to.
 export function homeFor(capabilities: readonly string[]): string {
-  const list = screensFor(capabilities).filter((s) => !["settings", "office", "overview", "ask"].includes(s.key));
+  const list = screensFor(capabilities).filter((s) => !["settings", "dashboard", "overview"].includes(s.key));
   return (list[0] ?? SCREENS[SCREENS.length - 1]).path;
 }
 

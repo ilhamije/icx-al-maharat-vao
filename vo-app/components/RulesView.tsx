@@ -105,7 +105,7 @@ export function RulesView() {
       {!canChange && <div className="banner-info" role="note">{r.readOnly}</div>}
       {!data.engine_running && (
         <div className="card" role="status">
-          <p style={{ margin: 0 }}>{r.engineOff}</p>
+          <p style={{ margin: 0 }}>{canChange ? r.engineOff : r.engineOffReadOnly}</p>
         </div>
       )}
 
@@ -184,7 +184,7 @@ export function RulesView() {
                     <input type="checkbox" checked={rule.enabled} disabled={busy || !canChange} onChange={(e) => toggle(rule.code, e.target.checked)} />
                     <span>{pick(lang, rule.name_en, rule.name_ar)}</span>
                   </label>
-                  {rule.open_findings > 0 && (
+                  {data.engine_running && rule.open_findings > 0 && (
                     <Link className="badge" href={`/alerts?rule=${rule.code}`} title={fill(r.openLink, { n: rule.open_findings })}>
                       {fill(r.openFindings, { n: rule.open_findings })}
                     </Link>

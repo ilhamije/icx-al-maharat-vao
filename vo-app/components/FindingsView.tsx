@@ -10,6 +10,7 @@ import {
 } from "@/lib/findings";
 import { formatDateTime, formatRelative } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
+import { usePageContext } from "@/lib/pageContext";
 import { shortcutKey, stepIndex } from "@/lib/shortcuts";
 
 type Props = {
@@ -88,6 +89,17 @@ export function FindingsView({ mode }: Props) {
 
   const select = useCallback((id: string | null) => go(filters, id), [go, filters]);
 
+  // On a wide screen the detail pane sits beside the list, so open the top finding instead of showing an empty pane.
+  // Once per visit: choosing "back" or clearing the choice must not re-open it. On a phone the detail is full screen, so never.
+  const autoOpened = useRef(false);
+  useEffect(() => {
+    if (autoOpened.current || !list) return;
+    if (selected) { autoOpened.current = true; return; }
+    if (list.items.length === 0) return;
+    autoOpened.current = true;
+    if (window.matchMedia("(min-width: 801px)").matches) select(list.items[0].id);
+  }, [list, selected, select]);
+
   const changed = useCallback((d: Detail) => {
     setDetail(d);
     setList((l) => (l ? { ...l, items: l.items.map((x) => (x.id === d.id ? { ...x, ack_count: d.ack_count, acked_by_me: d.acked_by_me } : x)) } : l));
@@ -95,6 +107,9 @@ export function FindingsView({ mode }: Props) {
 
   // Keyboard: j / k move through the list, ? opens the help; Escape closes the full-screen detail on a phone.
   const items = list?.items ?? [];
+  // The open finding is the chat's page context (the chip in the floating chat); the server looks the finding up itself.
+  const openItem = selected ? items.find((x) => x.id === selected) : undefined;
+  usePageContext(openItem ? { kind: "finding", id: openItem.id, label: openItem.reference } : null);
   // The keyboard position is kept here and updated at once: the address (and so `selected`) catches up a moment later,
   // and two quick key presses must not both start from the old place.
   const cursor = useRef(-1);

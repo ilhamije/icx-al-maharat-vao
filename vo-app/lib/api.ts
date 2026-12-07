@@ -5,6 +5,12 @@ const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 let accessToken: string | null = null;
 let refreshing: Promise<string | null> | null = null;
+// True when the last refresh failed because the server could not be reached (or answered 5xx), not because the session ended.
+let lastRefreshOffline = false;
+
+export function refreshWasOffline() {
+  return lastRefreshOffline;
+}
 
 export function setAccessToken(t: string | null) {
   accessToken = t;
@@ -32,12 +38,16 @@ export function refreshAccess(): Promise<string | null> {
   if (!refreshing) {
     refreshing = fetch(`${API}/auth/refresh`, { method: "POST", credentials: "include" })
       .then(async (r) => {
+        lastRefreshOffline = r.status >= 500;
         if (!r.ok) return null;
         const body = (await r.json()) as { access_token: string };
         accessToken = body.access_token;
         return accessToken;
       })
-      .catch(() => null)
+      .catch(() => {
+        lastRefreshOffline = true;
+        return null;
+      })
       .finally(() => {
         refreshing = null;
       });

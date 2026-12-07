@@ -1,7 +1,7 @@
 import type { Forms } from "../plural";
 
 export const en = {
-  appName: "Virtual Accountant Office",
+  appName: "Virtual Office",
   appShort: "VAO",
   language: "Language",
   languageName: { ar: "العربية", en: "English" },
@@ -18,12 +18,17 @@ export const en = {
   },
 
   nav: {
+    dashboard: "Dashboard",
     office: "Office",
     overview: "Overview",
     ask: "Ask the Accountant",
     dashboards: "Live Dashboards",
     review: "My queue",
-    alerts: "All findings",
+    alerts: "Findings",
+    agents: "Agents",
+    tools: "Tools",
+    queues: "Queues",
+    jobs: "Background jobs",
     reports: "Reports",
     rules: "Knowledge and Rules",
     audit: "Audit log",
@@ -31,6 +36,74 @@ export const en = {
     admin: "Admin",
     sync: "Sync status",
     settings: "My settings",
+  },
+
+  // The shared list page (search, status filter, details drawer) and the four Automation pages built on it.
+  lists: {
+    searchLabel: "Search",
+    searchPlaceholder: "Search this list",
+    statusLabel: "Status",
+    statusAll: "All statuses",
+    showing: "Showing {shown} of {total}",
+    noMatch: "Nothing matches your search or filter.",
+    loadFailed: "This list could not be loaded. Try again in a moment.",
+    loading: "Loading…",
+    detailsClose: "Close details",
+  },
+  // The floating chat (Ask the Accountant); the conversation texts stay in `ask`.
+  chatWidget: {
+    history: "Conversations",
+    noHistory: "No conversations yet.",
+    backToChat: "Back to the chat",
+    expand: "Make the chat larger",
+    shrink: "Make the chat smaller",
+    minimize: "Minimize the chat",
+    restore: "Open the chat again",
+    close: "Close the chat",
+    context: "Context: {label}",
+    removeContext: "Remove the context",
+    dock: "Dock the chat into this page",
+    undock: "Float the chat again",
+  },
+  automation: {
+    agents: {
+      intro: "The agents and system pieces of the office, as the system reports them. Planned ones are listed too, so the plan stays visible.",
+      colName: "Name",
+      colKind: "Type",
+      colState: "Status",
+      colLast: "Last event",
+      colEvents: "Events in 24 h",
+      kindAgent: "Agent",
+      kindPiece: "System piece",
+      plannedNote: "Planned, not built yet. It does nothing today.",
+      noEvent: "No event yet",
+    },
+    tools: {
+      intro: "The tools the agents can call.",
+      emptyTitle: "No tools to list yet",
+      emptyBody: "The system does not keep a tool list yet. When it does, each tool will appear here with its status and the agents allowed to call it.",
+    },
+    queues: {
+      intro: "Work waiting for agents and system pieces. This is not your review queue: that is My queue.",
+      emptyTitle: "No queues to list yet",
+      emptyBody: "The system has no agent queues yet. Jobs that are waiting show on Background jobs.",
+    },
+    jobs: {
+      intro: "What the system is running, what is waiting, and what failed or finished in the last {hours} hours.",
+      colProcess: "Process",
+      colAgent: "Piece",
+      colState: "Status",
+      colStep: "Step",
+      colStarted: "Started",
+      colFinished: "Finished",
+      states: { queued: "Waiting", running: "Running", done: "Done", failed: "Failed" },
+      emptyTitle: "No jobs in the last {hours} hours",
+      emptyBody: "Jobs appear here when the sync worker or an agent runs one.",
+      detailTool: "Tool",
+      detailProgress: "Progress",
+      detailError: "Error",
+      detailCreated: "Created",
+    },
   },
 
   roles: {
@@ -43,7 +116,15 @@ export const en = {
   shell: {
     logout: "Sign out",
     menu: "Menu",
+    hideMenu: "Hide menu",
+    showMenu: "Show menu",
+    groupWork: "Work",
+    groupAutomation: "Automation",
+    groupAdmin: "Administration",
     loading: "Loading…",
+    offlineTitle: "Cannot reach the server",
+    offlineBody: "The server did not answer. You are still signed in. Check your connection and try again.",
+    retry: "Try again",
   },
 
 
@@ -221,6 +302,7 @@ export const en = {
   },
 
   rules: {
+    engineOffReadOnly: "The audit engine is not built yet, so no check runs and no finding is created from these rules.",
     engineOff:
       "The audit engine is not built yet. Your choices are saved, but no check runs and no finding is created from them until it is.",
     loadFailed: "Could not load the rules.",
@@ -260,6 +342,7 @@ export const en = {
     byEvent: "By kind of event",
     byDay: "By day",
     logTitle: "Log",
+    emailsMasked: "Other people's email addresses are partly hidden for your role. Your own is shown in full, and the search finds only your own events.",
     time: "Time",
     event: "Event",
     user: "User",
@@ -548,6 +631,7 @@ export const en = {
     exitFull: "Exit full screen",
     floorLabel: "Office floor: the pieces of the system. A moving dot is an event that really happened.",
     wall: "Audit wall",
+    jobsLine: "Jobs: {running} running · {queued} waiting · {failed} failed in the last {hours} hours",
     wallEmpty: "Nothing has happened yet.",
     notBuilt: "Planned",
     notBuiltTitle: "Planned: not built yet (dim, never lit)",
@@ -555,7 +639,7 @@ export const en = {
     failedLoad: "Could not load the office.",
     sampleBadge: "Sample activity",
     sampleLine: "Sample office: made up for the demo, nothing here is real.",
-    floorNeedsWidth: "The floor needs a wider screen (1024 px or more).",
+    floorNeedsWidth: "The floor needs a wider screen (1230 px or more).",
     sampleTag: "sample",
     sampleNote: "This is a demo instance. The busy office below is made up to show how the floor will work. Nothing in it is real. Switch it off to see the real pieces of the system.",
     sampleOn: "Show the sample office",
@@ -655,6 +739,21 @@ export const en = {
     mineSome: { one: "{n} finding is waiting for your decision.", other: "{n} findings are waiting for your decision." } as Forms,
     syncTitle: "Accounting data",
     syncTime: "Last checked against the source",
+    welcome: {
+      title: "Welcome back, {name}",
+      openSome: { one: "{n} finding is open.", other: "{n} findings are open." } as Forms,
+      openNone: "No findings are open.",
+    },
+    stats: {
+      waiting: "Waiting for your decision",
+      open: "Open findings",
+      high: "High risk",
+      medium: "Medium risk",
+      data: "Accounting data",
+      seeList: "See the list",
+      dataShort: { none: "No data yet", unproven: "Not checked", ok: "Matches the source", stale: "May be out of date" },
+    },
+    top: { title: "Highest-risk open findings", none: "No open findings.", all: "All findings" },
     money: {
       title: "Money at a glance",
       period: "Period",
@@ -696,8 +795,22 @@ export const en = {
 
   notFound: {
     title: "Page not found",
-    body: "This page does not exist, or your role cannot open it.",
+    body: "This address does not lead to a page. It may have been moved or typed wrongly.",
     backTo: "Back to {screen}",
+  },
+  // Error pages: 403, 404, 500, 503 and the fatal one. One look, one set of buttons.
+  errors: {
+    forbiddenTitle: "You do not have access to this page",
+    forbiddenBody: "Your role cannot open it. If you need it, ask your administrator to change your role.",
+    serverTitle: "Something went wrong",
+    serverBody: "This page hit an unexpected error. Try again. If it keeps happening, tell your administrator and give them the reference below.",
+    reference: "Reference: {ref}",
+    unavailableTitle: "The service is not available",
+    unavailableBody: "The server did not answer. You are still signed in. Check your connection and try again.",
+    fatalTitle: "The app could not start",
+    fatalBody: "Something stopped the app from loading. Reload the page. If it keeps happening, tell your administrator.",
+    goBack: "Go back",
+    reload: "Reload the page",
   },
 };
 

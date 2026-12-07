@@ -1,3 +1,4 @@
+import type { Lang } from "./i18n";
 import { formatDateTime } from "./format";
 
 export type Freshness = {
@@ -69,8 +70,8 @@ export function mismatchText(row: Record<string, unknown>): string {
     .join(", ");
 }
 
-export function formatTime(iso: string | null): string {
-  return formatDateTime(iso, "en"); // the client's time zone, shown (lib/format.ts)
+export function formatTime(iso: string | null, lang: Lang = "en"): string {
+  return formatDateTime(iso, lang); // the client's time zone, shown (lib/format.ts)
 }
 
 // What the screen says about the worker: never reported, alive (and what it is doing), or silent for a while.

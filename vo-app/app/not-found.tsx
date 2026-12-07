@@ -8,11 +8,14 @@ export default async function GlobalNotFound() {
   const t = dictionaries[isLang(stored) ? stored : DEFAULT_LANG];
   return (
     <div className="center-screen">
-      <div className="card login-card">
-        <h1>{t.notFound.title}</h1>
+      <section className="card error-page" aria-labelledby="err-title">
+        <p className="error-code num" aria-hidden="true">404</p>
+        <h1 id="err-title">{t.notFound.title}</h1>
         <p className="muted">{t.notFound.body}</p>
-        <Link className="btn" href="/">{t.notFound.backTo.replace("{screen}", t.nav.review)}</Link>
-      </div>
+        <div className="row">
+          <Link className="btn" href="/">{t.notFound.backTo.replace("{screen}", t.nav.overview)}</Link>
+        </div>
+      </section>
     </div>
   );
 }
