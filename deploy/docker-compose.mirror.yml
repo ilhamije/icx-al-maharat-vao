@@ -1,0 +1,56 @@
+# The Odoo Community MIRROR (read-only copy of the client's Odoo). Runs on its OWN droplet, not on the Virtual Office droplet.
+# Use it only through scripts/mirror.sh (it picks this file and mirror/.env). Guide: plans/week1-digitalocean-guide.md
+#
+# - Postgres is never published. Odoo is published ONLY on the droplet's private (VPC) address MIRROR_BIND_IP,
+#   so the sync worker on the Virtual Office droplet can reach it and nobody else can (the cloud firewall also limits it).
+# - No database list, no scheduled actions (--max-cron-threads=0): the mirror cannot send mail or run automations by itself.
+# - vo_core is mounted read-only from the repo; the dev helper scripts are mounted at /scripts.
+name: vao-mirror
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: odoo
+      POSTGRES_PASSWORD: ${MIRROR_DB_PASSWORD:?set MIRROR_DB_PASSWORD in mirror/.env}
+      POSTGRES_DB: postgres
+    volumes:
+      - mirror-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U odoo"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: &logging
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+  odoo:
+    image: odoo:19.0
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      HOST: db
+      USER: odoo
+      PASSWORD: ${MIRROR_DB_PASSWORD:?set MIRROR_DB_PASSWORD in mirror/.env}
+    volumes:
+      - ../vo-core/vo_core:/mnt/extra-addons/vo_core:ro
+      - ../vo-core/dev/scripts:/scripts:ro
+      - ./mirror/tools:/tools:ro
+      - odoo-data:/var/lib/odoo
+    ports:
+      - "${MIRROR_BIND_IP:?set MIRROR_BIND_IP in mirror/.env}:8069:8069"
+    command:
+      - odoo
+      - --no-database-list
+      - --db_name=${MIRROR_DB:-vao_mirror}
+      - --db-filter=^${MIRROR_DB:-vao_mirror}$$
+      - --max-cron-threads=0
+    logging: *logging
+
+volumes:
+  mirror-db:
+  odoo-data:
