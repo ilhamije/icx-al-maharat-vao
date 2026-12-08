@@ -46,7 +46,7 @@ services:
     command:
       - odoo
       - --no-database-list
-      - --db_name=${MIRROR_DB:-vao_mirror}
+      - --database=${MIRROR_DB:-vao_mirror}
       - --db-filter=^${MIRROR_DB:-vao_mirror}$$
       - --max-cron-threads=0
     logging: *logging
