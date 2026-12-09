@@ -20,8 +20,11 @@ size() { stat -c %s "$1" 2>/dev/null || stat -f %z "$1"; }
 mv "$DUMP.partial" "$DUMP"
 
 # the filestore lives in the odoo-data volume (compose project vao-mirror)
-docker run --rm -v vao-mirror_odoo-data:/data:ro -v "$DIR":/out alpine \
-  tar czf "/out/mirror-files-$STAMP.tar.gz" -C /data .
+# The container runs as root, so it hands the archive to the calling user itself; otherwise the chmod below fails
+# ("Operation not permitted") and set -e stops the script before the off-site copy.
+docker run --rm -e HUID="$(id -u)" -e HGID="$(id -g)" -e STAMP="$STAMP" \
+  -v vao-mirror_odoo-data:/data:ro -v "$DIR":/out alpine \
+  sh -c 'tar czf "/out/mirror-files-$STAMP.tar.gz" -C /data . && chown "$HUID:$HGID" "/out/mirror-files-$STAMP.tar.gz"'
 chmod 600 "$DUMP" "$FILES"
 
 find "$DIR" -name 'mirror-*' -mtime +14 -delete
