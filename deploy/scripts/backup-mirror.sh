@@ -31,6 +31,14 @@ find "$DIR" -name 'mirror-*' -mtime +14 -delete
 echo "backup written: $DUMP ($(size "$DUMP") bytes) and $FILES"
 
 if [ -n "${MIRROR_BACKUP_REMOTE:-}" ]; then
+  # With MIRROR_REQUIRE_ENCRYPTED=1 the upload only happens when the remote is an rclone "crypt" remote (the files are then
+  # encrypted before they leave the server). The local backup above is already written; this only stops a PLAINTEXT upload
+  # if the setting is ever pointed at the plain Space by mistake.
+  if [ "${MIRROR_REQUIRE_ENCRYPTED:-0}" = "1" ]; then
+    RNAME="${MIRROR_BACKUP_REMOTE%%:*}"
+    rclone config show "$RNAME" 2>/dev/null | grep -Eq '^type *= *crypt' \
+      || { echo "ERROR: MIRROR_REQUIRE_ENCRYPTED=1 but '$RNAME' is not an rclone crypt remote: nothing was uploaded" >&2; exit 1; }
+  fi
   rclone copy "$DUMP" "$MIRROR_BACKUP_REMOTE"
   rclone copy "$FILES" "$MIRROR_BACKUP_REMOTE"
   echo "copied off-site: $MIRROR_BACKUP_REMOTE"
