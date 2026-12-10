@@ -27,6 +27,8 @@ log = logging.getLogger("vo.sync")
 
 OVERLAP = timedelta(minutes=2)
 PAGE_SIZE = 500
+RETRY_CHUNK = 200  # open errors are read and written this many at a time: one call with thousands of moves failed on the mirror
+REFUSAL_LIMIT = 50  # this many refused rows in a row with no write accepted between = the mirror or the setup is wrong, not the data
 LOCK_KEY = 7_204_001  # arbitrary, one per deployment
 LIGHT_MODELS = frozenset({"res.partner", "account.move", "account.move.line", "account.payment", "account.partial.reconcile"})
 RECONCILE_MODEL = "account.partial.reconcile"
@@ -97,6 +99,7 @@ class _Ctx:
         self.extras: dict[str, list[str]] = {}
         self.stored: list[dict] = []  # values to reapply after the reconciliations of this run were imported
         self.sent_moves: set[int] = set()
+        self.refused_streak = 0  # rows refused one after another since the last accepted write
         self.forced_moves: set[int] = set()  # moves the drift pass already resent in this run
         self.src_ids: dict[str, set[int]] = {}  # ids present in the source, per model, from the drift pass
 
@@ -154,26 +157,32 @@ async def _get_cursor(sm, model: str) -> Cursor | None:
 
 
 # ---------------------------------------------------------------------------------------------- writing a batch
-async def _write(ctx: _Ctx, call, rows: list[dict], model: str) -> list[tuple[dict, dict]]:
+async def _write(ctx: _Ctx, call, rows: list[dict], model: str, guard: bool = True) -> list[tuple[dict, dict]]:
     """Writes rows; a refused batch is retried row by row so one bad record does not block the others.
     Returns [(row, result)] for the rows that went in; refused rows become errors."""
     if not rows:
         return []
     try:
         res = await asyncio.to_thread(call, rows)
+        ctx.refused_streak = 0
         return list(zip(rows, res, strict=True))
     except WriterRejected as exc:
         if len(rows) == 1:
             await _record_error(ctx, model, rows[0]["source_id"], f"mirror refused: {exc}")
+            ctx.refused_streak += 1
+            if guard and ctx.refused_streak >= REFUSAL_LIMIT:  # not in a retry: records that failed before often fail together
+                # A wrong database name once made the mirror refuse every row, and the run recorded thousands of errors and
+                # moved the cursors on. Stop instead: the errors recorded so far stay open and are retried by the next run.
+                raise WriterUnavailable(f"the mirror refused {ctx.refused_streak} rows in a row, last: {model} {exc}")
             return []
     out: list[tuple[dict, dict]] = []
     for row in rows:
-        out += await _write(ctx, call, [row], model)
+        out += await _write(ctx, call, [row], model, guard)
     return out
 
 
 async def _write_batch(ctx: _Ctx, spec: ModelSpec, recs: list[dict], *, force: bool = False,
-                       final: bool = False) -> list[dict]:
+                       final: bool = False, guard: bool = True) -> list[dict]:
     """Map, write and record one batch of source records. Returns the records still waiting for an optional reference
     (never when `final`: then an unresolved reference is an error)."""
     if not recs:
@@ -210,11 +219,11 @@ async def _write_batch(ctx: _Ctx, spec: ModelSpec, recs: list[dict], *, force: b
         rows.append(m.row)
 
     if spec.importer == "moves":
-        results = await _write(ctx, lambda r: ctx.writer.import_moves(r, ctx.run_id), rows, spec.model)
+        results = await _write(ctx, lambda r: ctx.writer.import_moves(r, ctx.run_id), rows, spec.model, guard)
     elif spec.importer == "payments":
-        results = await _write(ctx, lambda r: ctx.writer.import_payments(r, ctx.run_id), rows, spec.model)
+        results = await _write(ctx, lambda r: ctx.writer.import_payments(r, ctx.run_id), rows, spec.model, guard)
     else:
-        results = await _write(ctx, lambda r: ctx.writer.import_records(spec.model, r, ctx.run_id), rows, spec.model)
+        results = await _write(ctx, lambda r: ctx.writer.import_records(spec.model, r, ctx.run_id), rows, spec.model, guard)
 
     async with ctx.sm() as s:
         for row, res in results:
@@ -255,18 +264,21 @@ def _fields_for(ctx: _Ctx, spec: ModelSpec) -> list[str]:
 # ---------------------------------------------------------------------------------------------- one model
 async def _retry_open_errors(ctx: _Ctx, spec: ModelSpec):
     """A record that failed before (a reference was missing, the mirror refused it) is read again by id, because the
-    overlap window would not reach it. Records that are gone from the source stop being errors."""
+    overlap window would not reach it. Records that are gone from the source stop being errors.
+    Done in chunks: thousands of moves in one call to the mirror failed (one request, one transaction)."""
     if spec.parent:
         return  # a line's errors are recorded against its move
     ids = await _open_error_ids(ctx.sm, spec.model)
-    if not ids:
-        return
-    recs = await asyncio.to_thread(ctx.source.read_ids, spec.model, _fields_for(ctx, spec), ids)
-    found = {r["id"] for r in recs}
-    async with ctx.sm() as s:
-        await _resolve_errors(s, spec.model, [i for i in ids if i not in found])  # deleted in the source
-        await s.commit()
-    await _write_batch(ctx, spec, recs, force=True, final=True)
+    for i in range(0, len(ids), RETRY_CHUNK):
+        if not await _enabled(ctx.sm):
+            raise _Stopped()
+        chunk = ids[i : i + RETRY_CHUNK]
+        recs = await asyncio.to_thread(ctx.source.read_ids, spec.model, _fields_for(ctx, spec), chunk)
+        found = {r["id"] for r in recs}
+        async with ctx.sm() as s:
+            await _resolve_errors(s, spec.model, [x for x in chunk if x not in found])  # deleted in the source
+            await s.commit()
+        await _write_batch(ctx, spec, recs, force=True, final=True, guard=False)
 
 
 async def _pass_model(ctx: _Ctx, spec: ModelSpec):
@@ -419,7 +431,7 @@ async def _resend(ctx: _Ctx, spec: ModelSpec, ids: list[int], chunk: int) -> int
     done = 0
     for i in range(0, len(ids), chunk):
         recs = await asyncio.to_thread(ctx.source.read_ids, spec.model, _fields_for(ctx, spec), ids[i : i + chunk])
-        await _write_batch(ctx, spec, recs, force=True, final=True)
+        await _write_batch(ctx, spec, recs, force=True, final=True, guard=False)
         done += len(recs)
         if spec.importer == "moves" and not spec.parent:
             ctx.forced_moves.update(r["id"] for r in recs)

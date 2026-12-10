@@ -237,3 +237,48 @@ async def test_custom_fields_go_to_extra(sessionmaker):
     src, w = FakeSource(d), FakeWriter()
     await run_sync(sessionmaker, src, w, kind="full")
     assert w.records[("res.partner", 1)]["extra"] == {"x_studio_region": "West"}
+
+
+def _partners(n):
+    return {"res.partner": [{"id": i, "write_date": f"2026-11-01 10:00:{i:02d}", "name": f"P{i}"} for i in range(1, n + 1)]}
+
+
+async def test_open_errors_are_retried_in_chunks_not_in_one_call(sessionmaker, monkeypatch):
+    # 5 moves went wrong once; the retry used to send all of them in ONE call (5,500 moves failed on the real mirror)
+    monkeypatch.setattr(runner, "RETRY_CHUNK", 2)
+    src, w = FakeSource(_partners(6)), FakeWriter()
+    w.reject = {("res.partner", i) for i in range(1, 6)}
+    r = await run_sync(sessionmaker, src, w, kind="full", page_size=10)
+    assert r.status == "partial" and r.open_errors == 5
+    w.reject = set()
+    before = len(w.calls)
+    r = await run_sync(sessionmaker, src, w, kind="full", page_size=10)
+    assert r.status == "ok" and r.open_errors == 0
+    retry_calls = [c for c in w.calls[before:] if c[0] == "import_records" and c[1] == "res.partner"][:3]
+    assert [len(c[2]) for c in retry_calls] == [2, 2, 1] and [c[2] for c in retry_calls][0] == [1, 2]
+    assert all(("res.partner", i) in w.records for i in range(1, 7))
+
+
+async def test_a_mirror_that_refuses_everything_stops_the_run_instead_of_filling_the_error_list(sessionmaker, monkeypatch):
+    # a wrong database name made every write fail: the run kept going, recorded thousands of errors and moved the cursors
+    monkeypatch.setattr(runner, "REFUSAL_LIMIT", 3)
+    src, w = FakeSource(_partners(10)), FakeWriter()
+    w.reject = {("res.partner", i) for i in range(1, 11)}
+    r = await run_sync(sessionmaker, src, w, kind="full", page_size=10)
+    assert r.status == "failed"
+    _, errs = await states(sessionmaker)
+    assert len(errs) == 3  # it stopped at the limit
+    async with sessionmaker() as s:
+        assert await s.get(SyncCursor, "res.partner") is None  # nothing was skipped past
+    w.reject = set()  # the setup is fixed: the next run loads everything
+    r = await run_sync(sessionmaker, src, w, kind="full", page_size=10)
+    assert r.status == "ok" and all(("res.partner", i) in w.records for i in range(1, 11))
+
+
+async def test_refusals_with_accepted_writes_between_them_do_not_stop_the_run(sessionmaker, monkeypatch):
+    monkeypatch.setattr(runner, "REFUSAL_LIMIT", 2)
+    src, w = FakeSource(_partners(6)), FakeWriter()
+    w.reject = {("res.partner", 1), ("res.partner", 3), ("res.partner", 5)}  # never two in a row
+    r = await run_sync(sessionmaker, src, w, kind="full", page_size=10)
+    assert r.status == "partial" and r.open_errors == 3
+    assert {("res.partner", 2), ("res.partner", 4), ("res.partner", 6)} <= set(w.records)
