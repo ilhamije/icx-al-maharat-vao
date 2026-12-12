@@ -323,6 +323,34 @@ class TestImporter(TransactionCase):
         self.assertEqual(res[0]["action"], "updated")
         self.assertEqual(self.env["res.partner"].browse(res[0]["local_id"]).name, "Acme Ltd")
 
+    def test_a_foreign_currency_line_keeps_the_source_company_amounts_when_the_mirror_company_is_in_the_same_currency(self):
+        # source case 2026-12-12: a 287,211 USD payment is 1,083,359.89 SR in the books. The mirror was installed with USD as
+        # its company currency and then stored 287,211 as the credit. The mirror's company currency must be the source's.
+        Cur = self.env["res.currency"].with_context(active_test=False)
+        usd, sar = Cur.search([("name", "=", "USD")], limit=1), Cur.search([("name", "=", "SAR")], limit=1)
+        sar.active = True
+        self.env.cr.execute("UPDATE res_company SET currency_id=%s", (sar.id,))
+        self.env.invalidate_all()
+        pay = self.env["account.account"].create({"code": "T20100", "name": "Payables T", "account_type": "liability_payable"})
+        base = {"source_write_date": WD1, "values": {"partner_id": self.partner.id, "currency_id": usd.id,
+                                                      "display_type": "payment_term"}}
+        row = {
+            "source_id": 900, "source_write_date": WD1, "name": "PBNK5/2026/00031", "state": "posted",
+            "sequence_prefix": "PBNK5/2026/", "sequence_number": 31,
+            "values": {"move_type": "entry", "journal_id": self.bank_j.id, "date": "2026-12-10"},
+            "lines": [
+                {"source_id": 9001, **base, "values": dict(base["values"], name="bank", account_id=self.bank.id,
+                                                            debit=0.0, credit=1083359.89, amount_currency=-287211.0)},
+                {"source_id": 9002, **base, "values": dict(base["values"], name="payable", account_id=pay.id,
+                                                            debit=1083359.89, credit=0.0, amount_currency=287211.0)},
+            ],
+        }
+        res = self.imp.import_moves([row], batch_id=1)
+        self.env.invalidate_all()
+        lines = self.env["account.move.line"].browse([l["local_id"] for l in res[0]["lines"]])
+        self.assertEqual(sorted(lines.mapped("credit")), [0.0, 1083359.89])
+        self.assertEqual(sorted(lines.mapped("amount_currency")), [-287211.0, 287211.0])
+
     def test_an_account_may_share_its_code_with_an_archived_one_like_the_source_does(self):
         old = {"source_id": 211, "source_write_date": WD1,
                "values": {"code": "T99002", "name": "Suspense", "account_type": "asset_current", "active": False}}
