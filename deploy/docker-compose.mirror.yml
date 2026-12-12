@@ -49,6 +49,21 @@ services:
       - --database=${MIRROR_DB:-vao_mirror}
       - --db-filter=^${MIRROR_DB:-vao_mirror}$$
       - --max-cron-threads=0
+      - --proxy-mode  # Odoo sits behind the Cloudflare tunnel (section 6 of the guide): read X-Forwarded-* for https links
+    logging: *logging
+
+  # Web access for Mr. Mohamed: an OUTBOUND tunnel to Cloudflare, so no port is opened on this droplet. Off unless you start it
+  # with `./scripts/mirror.sh --profile web up -d cloudflared`. Cloudflare Access (email code) must be in front BEFORE the
+  # public hostname is added in the tunnel (guide section 6). The tunnel's service URL is http://odoo:8069.
+  cloudflared:
+    image: cloudflare/cloudflared:latest  # TODO pin a version tag once it is running (docker image ls shows the one pulled)
+    profiles: ["web"]
+    restart: unless-stopped
+    depends_on:
+      - odoo
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CF_TUNNEL_TOKEN:-}
     logging: *logging
 
 volumes:
