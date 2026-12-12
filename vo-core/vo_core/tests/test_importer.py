@@ -89,6 +89,24 @@ class TestImporter(TransactionCase):
         self.assertEqual(set(move.line_ids.mapped("parent_state")), {"posted"})
         self.assertEqual(move.x_sync_batch_id, 2)
 
+    def test_a_journal_change_on_a_posted_move_is_accepted_and_the_source_number_is_kept(self):
+        # source case 2026-12-12: a posted move was reset, moved to another journal, renumbered and posted again
+        self.imp.import_moves([self._invoice_row()], batch_id=1)
+        other_j = self.env["account.journal"].create(
+            {"name": "Sales T2", "code": "TS2", "type": "sale", "default_account_id": self.income.id}
+        )
+        row2 = self._invoice_row(wd=WD2, name="INV2/2026/00005")
+        row2["sequence_prefix"], row2["sequence_number"] = "INV2/2026/", 5
+        row2["values"]["journal_id"] = other_j.id
+        res = self.imp.import_moves([row2], batch_id=2)
+        self.assertEqual(res[0]["action"], "updated")
+        move = self.env["account.move"].browse(res[0]["local_id"])
+        self.assertEqual(move.journal_id, other_j)
+        self.assertEqual(move.name, "INV2/2026/00005")
+        self.assertEqual(move.state, "posted")
+        self.assertTrue(move.posted_before)
+        self.assertEqual(len(move.line_ids), 3)
+
     def test_a_new_line_version_makes_the_move_a_change_even_if_the_header_version_is_the_same(self):
         self.imp.import_moves([self._invoice_row()], batch_id=1)
         row = self._invoice_row()  # header version unchanged ...
@@ -304,6 +322,24 @@ class TestImporter(TransactionCase):
         res = self.imp.import_records("res.partner", [row2], 3)
         self.assertEqual(res[0]["action"], "updated")
         self.assertEqual(self.env["res.partner"].browse(res[0]["local_id"]).name, "Acme Ltd")
+
+    def test_an_account_may_share_its_code_with_an_archived_one_like_the_source_does(self):
+        old = {"source_id": 211, "source_write_date": WD1,
+               "values": {"code": "T99002", "name": "Suspense", "account_type": "asset_current", "active": False}}
+        new = {"source_id": 1833, "source_write_date": WD1,
+               "values": {"code": "T99002", "name": "Outstanding Receipts", "account_type": "asset_current"}}
+        self.imp.import_records("account.account", [old], 1)
+        res = self.imp.import_records("account.account", [new], 1)
+        self.assertEqual(res[0]["action"], "created")
+        acc = self.env["account.account"].browse(res[0]["local_id"])
+        self.assertEqual(acc.code, "T99002")
+        self.assertEqual(acc.x_source_id, 1833)
+        both = self.env["account.account"].with_context(active_test=False).search([("code", "=", "T99002")])
+        self.assertEqual(sorted(both.mapped("x_source_id")), [211, 1833])
+        # a later version of the same account keeps the shared code
+        row2 = dict(new, source_write_date=WD2, values=dict(new["values"], name="Outstanding Receipts 2"))
+        self.assertEqual(self.imp.import_records("account.account", [row2], 2)[0]["action"], "updated")
+        self.assertEqual(acc.code, "T99002")
 
     def test_standard_currency_is_adopted_not_duplicated(self):
         usd = self.env["res.currency"].with_context(active_test=False).search([("name", "=", "USD")], limit=1)

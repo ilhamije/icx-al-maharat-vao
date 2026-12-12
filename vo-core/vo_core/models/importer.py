@@ -142,12 +142,29 @@ class VoImporter(models.AbstractModel):
                 out.append({"source_id": row["source_id"], "local_id": rec.id, "action": "skipped"})
                 continue
             vals = dict(row["values"], **self._meta_values(row, batch_id))
+            real_code = None
+            if model == "account.account" and vals.get("code"):
+                clash = Model.with_context(active_test=False).search(
+                    [("code", "=", vals["code"]), ("id", "!=", rec.id if rec else 0)], limit=1
+                )
+                if clash:
+                    # The source lets an archived account keep a code that an active one now uses (101002 on
+                    # 2026-12-12); Odoo here refuses duplicates. Save under a placeholder, then set the real code by SQL.
+                    real_code = vals["code"]
+                    vals["code"] = f"SRC{row['source_id']}"
             if rec:
                 rec.with_context(**SYNC_CTX).write(vals)
                 action = "updated"
             else:
                 rec = Model.create(vals)
                 action = "created"
+            if real_code:
+                self.env.flush_all()
+                self.env.cr.execute(
+                    "UPDATE account_account SET code_store = jsonb_build_object(%s::text, %s::text) WHERE id=%s",
+                    (str(self.env.company.id), real_code, rec.id),
+                )
+                self.env.invalidate_all()
             out.append({"source_id": row["source_id"], "local_id": rec.id, "action": action})
         return out
 
@@ -248,6 +265,13 @@ class VoImporter(models.AbstractModel):
         return dict(line["values"], **self._meta_values(line, batch_id))
 
     def _update_move(self, move, row, batch_id):
+        new_journal = row["values"].get("journal_id")
+        if new_journal and new_journal != move.journal_id.id and move.posted_before:
+            # Odoo refuses a journal change on a move that was posted once, unless its name is "/". The source did
+            # exactly that (a journal edited after posting); _finalise puts the source's name and flag back by SQL.
+            self.env.flush_all()
+            self.env.cr.execute("UPDATE account_move SET name='/', posted_before=false WHERE id=%s", (move.id,))
+            move.invalidate_recordset(["name", "posted_before"])
         ctx_move = move.with_context(**SYNC_CTX)
         ctx_move.write(dict(row["values"], **self._meta_values(row, batch_id)))
         existing = {l.x_source_id: l for l in move.line_ids}
