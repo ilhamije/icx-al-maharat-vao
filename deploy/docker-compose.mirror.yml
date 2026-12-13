@@ -50,6 +50,10 @@ services:
       - --db-filter=^${MIRROR_DB:-vao_mirror}$$
       - --max-cron-threads=0
       - --proxy-mode  # Odoo sits behind the Cloudflare tunnel (section 6 of the guide): read X-Forwarded-* for https links
+      # The default is 120 s per request. A sync chunk of 500 moves with lines takes 125-180 s, so Odoo killed it and the worker saw
+      # RemoteProtocolError (runs 177, 193-207 on 2026-12-12/13). 1800 s is a ceiling, not an expected duration.
+      - --limit-time-real=1800
+      - --limit-time-cpu=1800
     logging: *logging
 
   # Web access for Mr. Mohamed: an OUTBOUND tunnel to Cloudflare, so no port is opened on this droplet. Off unless you start it
