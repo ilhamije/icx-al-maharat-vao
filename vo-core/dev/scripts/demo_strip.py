@@ -23,6 +23,10 @@ for t, c in refs:
     except Exception:
         cr.execute("ROLLBACK TO SAVEPOINT s")
         cr.execute(f'DELETE FROM "{t}"')
+# default values (partner receivable/payable, product category income/expense) point at the accounts about to go; left behind,
+# creating a partner fails with "Record does not exist (account.account(15))" (found 10 Dec 2026)
+cr.execute("""DELETE FROM ir_default WHERE field_id IN (SELECT id FROM ir_model_fields WHERE relation = 'account.account')""")
+print("STRIP ir_default rows removed", cr.rowcount)
 cr.execute("DELETE FROM account_journal")
 cr.execute("DELETE FROM account_account")
 cr.commit()
