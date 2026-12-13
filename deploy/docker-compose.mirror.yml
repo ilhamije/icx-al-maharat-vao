@@ -38,6 +38,7 @@ services:
       PASSWORD: ${MIRROR_DB_PASSWORD:?set MIRROR_DB_PASSWORD in mirror/.env}
     volumes:
       - ../vo-core/vo_core:/mnt/extra-addons/vo_core:ro
+      - ./mirror/addons/al_activity_popup:/mnt/extra-addons/al_activity_popup:ro  # sticky pop-up for assigned to-dos (install with -i, guide section 8)
       - ../vo-core/dev/scripts:/scripts:ro
       - ./mirror/tools:/tools:ro
       - odoo-data:/var/lib/odoo
