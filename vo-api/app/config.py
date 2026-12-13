@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     sync_retry_minutes: int = 10  # after a failed run
     sync_poll_seconds: int = 30
     sync_auto_bootstrap: bool = False  # false: the first load starts only when an ICX admin asks for it
+    sync_activities: bool = False  # also copy the to-dos (mail.activity) on contacts, entries and payments; needs vo_core with import_activities
 
     # Ask the Accountant (app/chat). Off until a key is set AND chat_enabled is true. It reads the mirror only (VO_SYNC_MIRROR_*),
     # through read-only methods, and sends the question and the metric results (never raw ledger lines) to the model.

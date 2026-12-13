@@ -20,6 +20,10 @@ PHASE1 = [
     "account.full.reconcile",
 ]
 
+# To-dos are copied too (mail.activity), but they are not part of the books: no proof count, and a to-do that was done in the
+# source is deleted here instead of being flagged. See VoImporter.import_activities.
+ACTIVITY_MODEL = "mail.activity"
+
 
 class VoSyncMixin(models.AbstractModel):
     _name = "vo.sync.mixin"
@@ -88,3 +92,22 @@ class AccountPartialReconcile(models.Model):
 
 class AccountFullReconcile(models.Model):
     _inherit = ["account.full.reconcile", "vo.sync.mixin"]
+
+
+class MailActivity(models.Model):
+    _inherit = ["mail.activity", "vo.sync.mixin"]
+
+
+class VoSourceRecord(models.Model):
+    """Stands in, in the mirror, for a record of the source that the mirror does not hold (the client's own cash request, a
+    shipment, an employee...), so a to-do on it can be shown with the right name. It carries nothing else: no data of the record."""
+
+    _name = "vo.source.record"
+    _description = "Reference to a source record the mirror does not copy"
+    _inherit = ["mail.thread", "mail.activity.mixin"]  # creating a to-do subscribes the assignee as a follower: needs mail.thread
+    _rec_name = "name"
+
+    name = fields.Char(required=True)
+    source_model = fields.Char(required=True, index=True)
+    source_res_id = fields.Integer(required=True, index=True)
+    # one reference per (source_model, source_res_id): kept by VoImporter.import_activities, not by a database constraint

@@ -23,6 +23,8 @@ class MailActivity(models.Model):
 
     def _al_popup(self):
         """Show a sticky pop-up to the assigned user (open sessions only)."""
+        if self.env.context.get('vo_sync_import'):
+            return  # a to-do copied from the live Odoo: the person already got the pop-up there
         for activity in self.sudo():
             user = activity.user_id
             # No pop-up for a to-do you assign to yourself.

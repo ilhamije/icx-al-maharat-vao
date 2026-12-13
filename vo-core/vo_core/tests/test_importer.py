@@ -420,3 +420,119 @@ class TestImporter(TransactionCase):
         row = {"source_id": 77, "source_write_date": WD1, "values": {"name": "d"}}
         with self.assertRaises(UserError):
             self.imp.import_records("res.partner", [row], 1)
+
+    # ------------------------------------------------------------------ to-dos (mail.activity)
+    def _todo_user(self, login="Fathi@Example.com"):
+        return self.env["res.users"].create({
+            "name": "Fathi", "login": login,
+            "group_ids": [(6, 0, [self.env.ref("base.group_user").id, self.env.ref("account.group_account_readonly").id])],
+        })
+
+    def _todo_row(self, sid=900, wd=WD1, login="fathi@example.com", summary="Approve disbursement", res_id=None, type_name="To-Do"):
+        return {"source_id": sid, "source_write_date": wd, "user_login": login, "user_name": "Fathi", "type_name": type_name,
+                "values": {"summary": summary, "note": False, "date_deadline": "2026-11-05", "res_model": "res.partner",
+                           "res_id": res_id or self.partner.id}}
+
+    def test_a_todo_is_created_for_the_user_with_that_login_and_sends_nothing(self):
+        user = self._todo_user()
+        before = (self.env["mail.mail"].search_count([]), self.env["mail.notification"].search_count([]))
+        res = self.imp.import_activities([self._todo_row()], batch_id=3)
+        self.assertEqual(res[0]["action"], "created")
+        act = self.env["mail.activity"].browse(res[0]["local_id"])
+        self.assertEqual((act.user_id, act.res_model, act.res_id, act.summary), (user, "res.partner", self.partner.id, "Approve disbursement"))
+        self.assertEqual((act.x_source_id, act.x_sync_batch_id), (900, 3))
+        self.assertEqual((self.env["mail.mail"].search_count([]), self.env["mail.notification"].search_count([])), before,
+                         "importing a to-do must not send an email or an inbox notification")
+
+    def test_the_same_todo_again_is_a_skip_and_a_newer_version_updates_it(self):
+        self._todo_user()
+        first = self.imp.import_activities([self._todo_row()], batch_id=1)[0]
+        again = self.imp.import_activities([self._todo_row()], batch_id=2)[0]
+        self.assertEqual((again["action"], again["local_id"]), ("skipped", first["local_id"]))
+        upd = self.imp.import_activities([self._todo_row(wd=WD2, summary="Changed")], batch_id=3)[0]
+        self.assertEqual(upd["action"], "updated")
+        self.assertEqual(self.env["mail.activity"].browse(first["local_id"]).summary, "Changed")
+
+    def test_a_todo_for_someone_without_a_mirror_user_is_skipped_and_creates_nothing(self):
+        count = self.env["mail.activity"].search_count([])
+        res = self.imp.import_activities([self._todo_row(login="nobody@example.com"), self._todo_row(sid=901, login="")], batch_id=1)
+        self.assertEqual([(r["action"], r["local_id"]) for r in res], [("skipped", None), ("skipped", None)])
+        self.assertEqual(self.env["mail.activity"].search_count([]), count)
+
+    def test_a_todo_whose_assignee_vanished_from_the_mirror_is_removed_not_kept(self):
+        self._todo_user()
+        local = self.imp.import_activities([self._todo_row()], batch_id=1)[0]["local_id"]
+        res = self.imp.import_activities([self._todo_row(wd=WD2, login="gone@example.com")], batch_id=2)[0]
+        self.assertEqual((res["action"], res["local_id"]), ("skipped", None))
+        self.assertFalse(self.env["mail.activity"].browse(local).exists())
+
+    def test_a_todo_on_a_missing_record_or_model_is_skipped(self):
+        self._todo_user()
+        gone = self._todo_row(res_id=987654321)
+        wrong = self._todo_row(sid=901)
+        wrong["values"]["res_model"] = "no.such.model"
+        res = self.imp.import_activities([gone, wrong], batch_id=1)
+        self.assertEqual([r["action"] for r in res], ["skipped", "skipped"])
+
+    def test_an_assignee_who_may_not_read_the_record_never_makes_the_batch_fail(self):
+        plain = self.env["res.users"].create({"name": "Plain", "login": "plain@example.com",
+                                              "group_ids": [(6, 0, [self.env.ref("base.group_user").id])]})
+        row = self._todo_row(login=plain.login)
+        row["values"]["res_model"], row["values"]["res_id"] = "account.move", self.env["account.move"].create({"move_type": "entry"}).id
+        res = self.imp.import_activities([row, self._todo_row(sid=902, login=plain.login)], batch_id=1)
+        self.assertEqual(len(res), 2)  # Odoo may refuse the first one (skipped) but the batch answers for every row
+
+    def test_an_unknown_type_name_falls_back_to_to_do(self):
+        self._todo_user()
+        res = self.imp.import_activities([self._todo_row(type_name="Some type that is not here")], batch_id=1)[0]
+        self.assertEqual(self.env["mail.activity"].browse(res["local_id"]).activity_type_id, self.env.ref("mail.mail_activity_data_todo"))
+
+    def test_mark_deleted_removes_a_done_todo_and_versions_lists_open_ones(self):
+        self._todo_user()
+        local = self.imp.import_activities([self._todo_row()], batch_id=1)[0]["local_id"]
+        listed = self.imp.versions("mail.activity", 0, 100)
+        self.assertEqual([(v["source_id"], v["deleted"]) for v in listed if v["source_id"] == 900], [(900, False)])
+        self.assertEqual(self.imp.mark_deleted("mail.activity", [900]), 1)
+        self.assertFalse(self.env["mail.activity"].browse(local).exists())
+
+    def test_todos_are_not_part_of_the_proof_counts(self):
+        with self.assertRaises(UserError):
+            self.imp.proof_snapshot("light", ["mail.activity"])
+
+    def _ref_row(self, sid=910, wd=WD1, name="CASH/2026/00030 \u2014 Fathi \u2014 649.0", rid=30, login="fathi@example.com"):
+        row = self._todo_row(sid=sid, wd=wd, login=login, summary="\u062a\u0633\u062c\u064a\u0644 \u0642\u064a\u062f")
+        row["values"].update(res_model="alma.cash.request", res_id=None)
+        row["ref"] = {"model": "alma.cash.request", "id": rid, "name": name}
+        return row
+
+    def test_a_todo_on_a_model_the_mirror_does_not_have_is_attached_to_a_reference_record(self):
+        user = self._todo_user()
+        res = self.imp.import_activities([self._ref_row()], batch_id=1)[0]
+        self.assertEqual(res["action"], "created")
+        act = self.env["mail.activity"].browse(res["local_id"])
+        self.assertEqual((act.res_model, act.user_id), ("vo.source.record", user))
+        ref = self.env["vo.source.record"].browse(act.res_id)
+        self.assertEqual((ref.name, ref.source_model, ref.source_res_id), ("CASH/2026/00030 \u2014 Fathi \u2014 649.0", "alma.cash.request", 30))
+        self.assertEqual(act.res_name, ref.name, "the Activity list must show the source record's name")
+
+    def test_two_todos_on_the_same_source_record_share_one_reference_and_a_rename_updates_it(self):
+        self._todo_user()
+        self._todo_user("tamer@example.com")
+        self.imp.import_activities([self._ref_row(sid=910), self._ref_row(sid=911, login="tamer@example.com")], batch_id=1)
+        refs = self.env["vo.source.record"].search([("source_res_id", "=", 30)])
+        self.assertEqual(len(refs), 1)
+        self.imp.import_activities([self._ref_row(sid=910, wd=WD2, name="CASH/2026/00030 renamed")], batch_id=2)
+        self.assertEqual(refs.name, "CASH/2026/00030 renamed")
+
+    def test_the_reference_record_goes_when_its_last_todo_is_done(self):
+        self._todo_user()
+        self.imp.import_activities([self._ref_row()], batch_id=1)
+        self.assertTrue(self.env["vo.source.record"].search([("source_res_id", "=", 30)]))
+        self.imp.mark_deleted("mail.activity", [910])
+        self.assertFalse(self.env["vo.source.record"].search([("source_res_id", "=", 30)]))
+
+    def test_a_reference_todo_for_someone_without_a_mirror_user_makes_no_reference_record(self):
+        res = self.imp.import_activities([self._ref_row(login="nobody@example.com")], batch_id=1)[0]
+        self.assertEqual((res["action"], res["local_id"]), ("skipped", None))
+        self.assertFalse(self.env["vo.source.record"].search([("source_res_id", "=", 30)]))
+

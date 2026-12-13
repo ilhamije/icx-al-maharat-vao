@@ -33,6 +33,13 @@ LOCK_KEY = 7_204_001  # arbitrary, one per deployment
 LIGHT_MODELS = frozenset({"res.partner", "account.move", "account.move.line", "account.payment", "account.partial.reconcile"})
 RECONCILE_MODEL = "account.partial.reconcile"
 SETTING_KEY = "sync"  # app_settings value {"enabled": false} stops the worker without a deploy
+# To-dos (mail.activity) are copied by their own pass, outside SPECS: they are an extra, so a problem with them is an error row and
+# never fails a run or touches the proof. A to-do on a record the mirror holds (contact, entry, payment) is attached to that record;
+# a to-do on any other model (the client's own cash request, shipments, employees...) is attached to a small reference record in
+# the mirror (vo.source.record) that carries the name, so it shows in the Activity list with the right "linked to".
+ACTIVITY_MODEL = "mail.activity"
+ACTIVITY_FIELDS = ("summary", "note", "date_deadline", "res_model", "res_id", "res_name", "user_id", "activity_type_id")
+ACTIVITY_PARENTS = frozenset({"res.partner", "account.move", "account.payment"})
 
 
 @dataclass(frozen=True)
@@ -102,6 +109,7 @@ class _Ctx:
         self.refused_streak = 0  # rows refused one after another since the last accepted write
         self.forced_moves: set[int] = set()  # moves the drift pass already resent in this run
         self.src_ids: dict[str, set[int]] = {}  # ids present in the source, per model, from the drift pass
+        self.logins: dict[int, str] = {}  # source user id -> login, read once per run for the to-do assignees
 
     def count(self, model: str, key: str, n: int = 1):
         c = self.counts.setdefault(model, {"created": 0, "updated": 0, "skipped": 0, "errors": 0})
@@ -281,6 +289,16 @@ async def _retry_open_errors(ctx: _Ctx, spec: ModelSpec):
         await _write_batch(ctx, spec, recs, force=True, final=True, guard=False)
 
 
+async def _save_cursor(ctx: _Ctx, model: str, last: Cursor):
+    async with ctx.sm() as s:
+        row = await s.get(SyncCursor, model)
+        if row is None:
+            s.add(SyncCursor(model=model, write_date=last.write_date, last_id=last.id, run_id=ctx.run_id))
+        elif not row.write_date or after_key(last) > after_key(Cursor(row.write_date, row.last_id)):
+            row.write_date, row.last_id, row.run_id, row.updated_at = last.write_date, last.id, ctx.run_id, utcnow()
+        await s.commit()
+
+
 async def _pass_model(ctx: _Ctx, spec: ModelSpec):
     await _retry_open_errors(ctx, spec)
     cur = await _get_cursor(ctx.sm, spec.model)
@@ -298,13 +316,7 @@ async def _pass_model(ctx: _Ctx, spec: ModelSpec):
         else:
             waiting += await _write_batch(ctx, spec, recs)
         last = Cursor(recs[-1]["write_date"], recs[-1]["id"])
-        async with ctx.sm() as s:
-            row = await s.get(SyncCursor, spec.model)
-            if row is None:
-                s.add(SyncCursor(model=spec.model, write_date=last.write_date, last_id=last.id, run_id=ctx.run_id))
-            elif not row.write_date or after_key(last) > after_key(Cursor(row.write_date, row.last_id)):
-                row.write_date, row.last_id, row.run_id, row.updated_at = last.write_date, last.id, ctx.run_id, utcnow()
-            await s.commit()
+        await _save_cursor(ctx, spec.model, last)
         after = last
         if len(recs) < ctx.page_size:
             break
@@ -337,11 +349,13 @@ async def run_sync(
     page_size: int = PAGE_SIZE,
     proof: ProofConfig | None = None,
     drift: DriftConfig | None = DriftConfig(),
+    activities: bool = False,
 ) -> RunResult:
     """kind: light (the models that change all day) | full | bootstrap (all models). One run at a time.
     proof: if given, the mirror is compared with the source after the run (see app/sync/proof.py); a failed proof makes
     the data stale. The scheduler must pass it; None is for tests that do not care.
-    drift: the deletion and drift pass that closes a full or bootstrap run; None switches it off."""
+    drift: the deletion and drift pass that closes a full or bootstrap run; None switches it off.
+    activities: also copy the to-dos (off by default: needs the mirror's vo_core with import_activities)."""
     engine = sm.kw["bind"]
     async with advisory_lock(engine) as got:
         if not got:
@@ -365,6 +379,9 @@ async def run_sync(
                 await _pass_model(ctx, spec)
                 if spec.model == RECONCILE_MODEL:
                     await _restore(ctx)
+            if activities:
+                await update_job(sm, job_id, step=ACTIVITY_MODEL, done=len(todo))
+                await _activities_step(ctx, kind, drift)
             if kind != "light" and drift is not None:
                 await update_job(sm, job_id, step="drift_check", done=len(todo))
                 await _drift_pass(ctx, drift)
@@ -397,6 +414,118 @@ async def _restore(ctx: _Ctx):
     for i in range(0, len(ctx.stored), 500):
         await asyncio.to_thread(ctx.writer.restore_stored, ctx.stored[i : i + 500])
     ctx.stored.clear()
+
+
+# ---------------------------------------------------------------------------------------------- to-dos
+def _ref_name(value: Any) -> str:
+    """The display name of a many2one as the source prints it ([id, name]); empty if there is none."""
+    if isinstance(value, (list, tuple)) and len(value) > 1 and value[1]:
+        return str(value[1])
+    return ""
+
+
+async def _logins(ctx: _Ctx, user_ids: set[int]) -> dict[int, str]:
+    need = sorted(i for i in user_ids if i not in ctx.logins)
+    for i in range(0, len(need), 200):
+        for r in await asyncio.to_thread(ctx.source.read_ids, "res.users", ["login"], need[i : i + 200]):
+            ctx.logins[r["id"]] = r.get("login") or ""
+    for i in need:
+        ctx.logins.setdefault(i, "")
+    return ctx.logins
+
+
+async def _write_activities(ctx: _Ctx, recs: list[dict], *, force: bool = False, guard: bool = True) -> None:
+    """Maps and writes a batch of source to-dos. The assignee travels as a login: the mirror matches it to its own user
+    (to-dos of people without a mirror user are skipped there). A to-do on a record the mirror holds carries its LOCAL id; any
+    other carries `ref` (model, source id, name) and the mirror attaches it to a reference record."""
+    if not recs:
+        return
+    logins = await _logins(ctx, {u for u in (ref_id(r.get("user_id")) for r in recs) if u is not None})
+    rows: list[dict] = []
+    for rec in recs:
+        model, res_id = rec.get("res_model"), rec.get("res_id")
+        if not model or not res_id:
+            ctx.count(ACTIVITY_MODEL, "skipped")  # a to-do that is not linked to any record
+            continue
+        ref = None
+        if model in ACTIVITY_PARENTS:
+            local = ctx.ids.get(model, int(res_id))
+            if local is None:
+                await _record_error(ctx, ACTIVITY_MODEL, rec["id"], f"{model} {res_id} is not in the mirror yet")
+                continue
+        else:
+            local = None
+            ref = {"model": model, "id": int(res_id), "name": rec.get("res_name") or f"{model},{res_id}"}
+        uid = ref_id(rec.get("user_id"))
+        row = {
+            "source_id": int(rec["id"]),
+            "source_write_date": rec["write_date"],
+            "values": {"summary": rec.get("summary") or False, "note": rec.get("note") or False,
+                       "date_deadline": rec.get("date_deadline") or False, "res_model": model, "res_id": local},
+            "ref": ref,
+            "user_login": logins.get(uid, "") if uid is not None else "",
+            "user_name": _ref_name(rec.get("user_id")),
+            "type_name": _ref_name(rec.get("activity_type_id")),
+        }
+        if force:
+            row["force"] = True
+        rows.append(row)
+    results = await _write(ctx, lambda r: ctx.writer.import_activities(r, ctx.run_id), rows, ACTIVITY_MODEL, guard)
+    async with ctx.sm() as s:
+        for _, res in results:
+            ctx.count(ACTIVITY_MODEL, res["action"])
+        await _resolve_errors(s, ACTIVITY_MODEL, [res["source_id"] for _, res in results])
+        await s.commit()
+
+
+async def _pass_activities(ctx: _Ctx) -> None:
+    cur = await _get_cursor(ctx.sm, ACTIVITY_MODEL)
+    after = Cursor(_shift(cur.write_date, OVERLAP), 0) if cur else None
+    fields = sorted(ACTIVITY_FIELDS)
+    while True:
+        if not await _enabled(ctx.sm):
+            raise _Stopped()
+        recs = await asyncio.to_thread(ctx.source.page, ACTIVITY_MODEL, fields, after, ctx.page_size)
+        if not recs:
+            break
+        await _write_activities(ctx, recs)
+        last = Cursor(recs[-1]["write_date"], recs[-1]["id"])
+        await _save_cursor(ctx, ACTIVITY_MODEL, last)
+        after = last
+        if len(recs) < ctx.page_size:
+            break
+
+
+async def _activities_drift(ctx: _Ctx, cfg: DriftConfig, *, resend: bool) -> None:
+    """A to-do that was done or cancelled in the source disappears there; here it is removed from the mirror, so nobody sees an
+    open to-do that is closed. Every run does this (it is cheap); a full run also sends again the ones the mirror lacks."""
+    src = await asyncio.to_thread(_collect_source, ctx.source, ACTIVITY_MODEL, cfg.page)
+    mir = await asyncio.to_thread(_collect_mirror, ctx.writer, ACTIVITY_MODEL, cfg.page)
+    live = {i for i, m in mir.items() if not m["deleted"]}
+    gone = sorted(live - src.keys())
+    if gone:
+        await _soft_delete(ctx, ACTIVITY_MODEL, gone, len(live), cfg)
+    else:
+        async with ctx.sm() as s:
+            await _resolve_errors(s, ACTIVITY_MODEL, [0])
+            await s.commit()
+    if resend:
+        again = sorted(i for i in src if i not in mir or not _same_second(src[i], mir[i]["write_date"]))
+        for i in range(0, len(again), cfg.chunk):
+            recs = await asyncio.to_thread(ctx.source.read_ids, ACTIVITY_MODEL, sorted(ACTIVITY_FIELDS), again[i : i + cfg.chunk])
+            await _write_activities(ctx, recs, force=True, guard=False)
+
+
+async def _activities_step(ctx: _Ctx, kind: str, drift: DriftConfig | None) -> None:
+    """Never lets the to-dos fail the run: a problem is one error row (source id 0) that a later good run resolves."""
+    try:
+        await _pass_activities(ctx)
+        await _activities_drift(ctx, drift or DriftConfig(), resend=kind != "light")
+    except _Stopped:
+        raise
+    except Exception as exc:  # noqa: BLE001 - the books come first; the to-dos are retried by the next run
+        log.warning("to-do sync failed: %s", exc)
+        await _record_error(ctx, ACTIVITY_MODEL, 0, f"to-dos not copied: {type(exc).__name__}: {exc}")
 
 
 # ---------------------------------------------------------------------------------------------- deletion and drift (S5)

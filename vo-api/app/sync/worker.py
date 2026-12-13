@@ -118,7 +118,7 @@ async def recover_orphans(sm: async_sessionmaker[AsyncSession]) -> int:
 
 
 async def tick(sm: async_sessionmaker[AsyncSession], source: Source | None, writer: Writer | None, cfg: ScheduleConfig,
-               heartbeat: Heartbeat, *, now: datetime | None = None) -> RunResult | str:
+               heartbeat: Heartbeat, *, now: datetime | None = None, activities: bool = False) -> RunResult | str:
     """One look at the clock. Returns the run's result, or why nothing ran: "unconfigured", "disabled", "nothing due"."""
     now = now or datetime.now(UTC)
     if source is None or writer is None:
@@ -136,7 +136,7 @@ async def tick(sm: async_sessionmaker[AsyncSession], source: Source | None, writ
     heartbeat.state = "running"
     try:
         result = await run_sync(sm, source, writer, kind=decision.kind, triggered_by=by,
-                                proof=ProofConfig(), drift=DriftConfig())
+                                proof=ProofConfig(), drift=DriftConfig(), activities=activities)
     finally:
         heartbeat.state = "idle"
     log.info("sync run %s ended %s, %s open error(s)", result.run_id, result.status, result.open_errors)
@@ -165,7 +165,7 @@ async def run_forever(settings: Settings, sm: async_sessionmaker[AsyncSession], 
     try:
         while not stop.is_set():
             try:
-                outcome = await tick(sm, source, writer, cfg, heartbeat)
+                outcome = await tick(sm, source, writer, cfg, heartbeat, activities=settings.sync_activities)
                 if isinstance(outcome, str):
                     log.debug("sync tick: %s", outcome)
             except Exception:  # noqa: BLE001 - one bad tick must not end the worker; the next one tries again
@@ -183,7 +183,8 @@ async def run_once(settings: Settings, sm: async_sessionmaker[AsyncSession], kin
     if source is None or writer is None:
         raise SystemExit("VO_SYNC_SOURCE_* and VO_SYNC_MIRROR_* are not all set")
     await recover_orphans(sm)
-    return await run_sync(sm, source, writer, kind=kind, proof=ProofConfig(), drift=DriftConfig())
+    return await run_sync(sm, source, writer, kind=kind, proof=ProofConfig(), drift=DriftConfig(),
+                          activities=settings.sync_activities)
 
 
 def main() -> None:

@@ -13,7 +13,7 @@ Nothing here is reachable by an ordinary user: the worker's technical user is th
 import logging
 
 from odoo import api, fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 
 _logger = logging.getLogger(__name__)
 
@@ -167,6 +167,98 @@ class VoImporter(models.AbstractModel):
                 self.env.invalidate_all()
             out.append({"source_id": row["source_id"], "local_id": rec.id, "action": action})
         return out
+
+    # ------------------------------------------------------------------ to-dos
+    @api.model
+    def import_activities(self, rows, batch_id):
+        """Upsert to-dos (mail.activity).
+
+        row = {source_id, source_write_date, values: {summary, note, date_deadline, res_model, res_id},
+               user_login, user_name, type_name, ref}
+        `res_id` is a LOCAL id for a record the mirror holds. For any other record `ref` = {model, id, name} names the source
+        record and the to-do is attached to a reference record (vo.source.record) made for it.
+        The assignee is matched by LOGIN to one of the mirror's own users; nobody else is ever created here. A to-do whose assignee
+        has no mirror user, whose record or model is missing, or that Odoo refuses (the assignee may not read the record) is
+        skipped, not an error: the next full run tries it again. Nothing is sent: no email, no inbox message, no pop-up."""
+        out = []
+        ctx = dict(SYNC_CTX, mail_activity_quick_update=True, vo_sync_import=True)
+        Activity = self.env["mail.activity"].sudo().with_context(**ctx)
+        for row in rows:
+            self._check_row(row)
+            vals = row["values"]
+            rec = self._find("mail.activity", row["source_id"])
+            if self._same_version(rec, row):
+                out.append({"source_id": row["source_id"], "local_id": rec.id, "action": "skipped"})
+                continue
+            user = self._mirror_user(row.get("user_login"))
+            if user and row.get("ref"):
+                target = self._source_record(row["ref"])
+                model = self.env["ir.model"].sudo().search([("model", "=", "vo.source.record")], limit=1)
+            else:
+                model = self.env["ir.model"].sudo().search([("model", "=", vals.get("res_model"))], limit=1)
+                target = self.env[vals["res_model"]].sudo().browse(vals["res_id"]).exists() if model and vals.get("res_id") else None
+            if not user or not model or not target:
+                if rec:
+                    rec.with_context(**ctx).unlink()  # the assignee or the record is no longer there: do not leave an old to-do behind
+                    self._prune_source_records()
+                out.append({"source_id": row["source_id"], "local_id": None, "action": "skipped"})
+                continue
+            write = {
+                "summary": vals.get("summary") or False,
+                "note": vals.get("note") or False,
+                "date_deadline": vals.get("date_deadline") or fields.Date.today(),
+                "user_id": user.id,
+                "activity_type_id": self._activity_type(row.get("type_name")).id,
+                **self._meta_values(row, batch_id),
+            }
+            try:
+                with self.env.cr.savepoint():
+                    if rec:
+                        rec.with_context(**ctx).write(write)
+                        action = "updated"
+                    else:
+                        rec = Activity.create(dict(write, res_model_id=model.id, res_id=target.id))
+                        action = "created"
+            except (UserError, AccessError) as exc:
+                _logger.info("to-do %s not copied: %s", row["source_id"], exc)
+                out.append({"source_id": row["source_id"], "local_id": None, "action": "skipped"})
+                continue
+            out.append({"source_id": row["source_id"], "local_id": rec.id, "action": action})
+        return out
+
+    @api.model
+    def _source_record(self, ref):
+        """The reference record for a source record the mirror does not hold; made on first use, renamed when the name changes."""
+        Ref = self.env["vo.source.record"].sudo()
+        found = Ref.search([("source_model", "=", ref["model"]), ("source_res_id", "=", int(ref["id"]))], limit=1)
+        name = (ref.get("name") or f"{ref['model']},{ref['id']}")[:250]
+        if not found:
+            return Ref.create({"name": name, "source_model": ref["model"], "source_res_id": int(ref["id"])})
+        if found.name != name:
+            found.name = name
+        return found
+
+    @api.model
+    def _prune_source_records(self):
+        """Reference records nobody has a to-do on any more."""
+        Ref = self.env["vo.source.record"].sudo()
+        Ref.search([]).filtered(lambda r: not r.activity_ids).unlink()
+
+    @api.model
+    def _mirror_user(self, login):
+        """The internal, active mirror user with this login (case does not matter), or an empty recordset."""
+        login = (login or "").strip()
+        if not login:
+            return self.env["res.users"]
+        pattern = login.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        return self.env["res.users"].sudo().search([("login", "=ilike", pattern), ("share", "=", False)], limit=1)
+
+    @api.model
+    def _activity_type(self, name):
+        """The activity type with this name, else the standard To-Do (the summary carries the meaning)."""
+        Type = self.env["mail.activity.type"].sudo().with_context(active_test=False)
+        found = Type.search([("name", "=", name)], limit=1) if name else Type
+        return found or self.env.ref("mail.mail_activity_data_todo")
 
     # ------------------------------------------------------------------ moves
     @api.model
@@ -357,6 +449,13 @@ class VoImporter(models.AbstractModel):
     @api.model
     def mark_deleted(self, model, source_ids, when=None):
         """Soft delete: the record stays (audit trail), it is only flagged. Returns how many were flagged."""
+        if model == "mail.activity":
+            # a done or cancelled to-do must vanish: flagged but still open it would stay on people's lists
+            todos = self.env[model].sudo().search([("x_source_id", "in", list(source_ids))])
+            count = len(todos)
+            todos.with_context(vo_sync_import=True).unlink()
+            self._prune_source_records()
+            return count
         when = _second(when) or fields.Datetime.now()
         recs = self.env[model].with_context(active_test=False).search(
             [("x_source_id", "in", list(source_ids)), ("x_source_deleted_at", "=", False)]
@@ -370,7 +469,7 @@ class VoImporter(models.AbstractModel):
         Ordered by source id. `parent` is the source id of the move for a line. Read-only."""
         from .sync_mixin import PHASE1
 
-        if model not in PHASE1:
+        if model not in PHASE1 and model != "mail.activity":
             raise UserError(f"versions: model {model!r} is not a synced model")
         limit = max(1, min(int(limit), 20000))
         recs = self.env[model].with_context(active_test=False).search(

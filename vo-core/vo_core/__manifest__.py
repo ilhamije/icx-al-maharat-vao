@@ -6,7 +6,7 @@
     "license": "LGPL-3",
     "category": "Accounting",
     "depends": ["account"],
-    "data": [],
+    "data": ["security/ir.model.access.csv"],
     "installable": True,
     "application": False,
 }

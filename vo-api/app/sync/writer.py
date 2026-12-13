@@ -21,6 +21,7 @@ class Writer(Protocol):
     def import_records(self, model: str, rows: list[dict], batch_id: int) -> list[dict]: ...
     def import_moves(self, rows: list[dict], batch_id: int) -> list[dict]: ...
     def import_payments(self, rows: list[dict], batch_id: int) -> list[dict]: ...
+    def import_activities(self, rows: list[dict], batch_id: int) -> list[dict]: ...
     def restore_stored(self, items: list[dict]) -> int: ...
     def proof_snapshot(self, level: str, models: list[str]) -> dict: ...
     def versions(self, model: str, after_id: int, limit: int) -> list[dict]:
@@ -55,7 +56,7 @@ class FakeWriter:
         return self.local_ids[key]
 
     def _guard(self):
-        writes = sum(1 for c in self.calls if c[0] in ("import_records", "import_moves", "import_payments"))
+        writes = sum(1 for c in self.calls if c[0] in ("import_records", "import_moves", "import_payments", "import_activities"))
         if self.fail_after is not None and writes >= self.fail_after:
             raise WriterUnavailable("mirror down")
 
@@ -113,6 +114,20 @@ class FakeWriter:
         if any(("account.payment", r["source_id"]) in self.reject for r in rows):
             raise WriterRejected("batch refused")
         return [self._one("account.payment", r) for r in rows]
+
+    def import_activities(self, rows, batch_id):
+        """Like vo_core: a to-do whose assignee has no user in the mirror is skipped (no id), the rest behave like any record."""
+        self._guard()
+        self.calls.append(("import_activities", [r["source_id"] for r in rows], batch_id))
+        if any(("mail.activity", r["source_id"]) in self.reject for r in rows):
+            raise WriterRejected("batch refused")
+        out = []
+        for r in rows:
+            if not r.get("user_login"):
+                out.append({"source_id": r["source_id"], "local_id": None, "action": "skipped"})
+            else:
+                out.append(self._one("mail.activity", r))
+        return out
 
     def restore_stored(self, items):
         self.calls.append(("restore_stored", len(items)))
@@ -201,6 +216,9 @@ class Json2Writer:
 
     def import_payments(self, rows, batch_id):
         return self._call("import_payments", {"rows": rows, "batch_id": batch_id})
+
+    def import_activities(self, rows, batch_id):
+        return self._call("import_activities", {"rows": rows, "batch_id": batch_id})
 
     def restore_stored(self, items):
         return int(self._call("restore_stored", {"items": items}))
