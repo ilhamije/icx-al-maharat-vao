@@ -212,6 +212,10 @@ html[lang="ar"] kbd { font-family: inherit; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-5); width: 100%; box-shadow: var(--shadow); }
 .card + .card { margin-block-start: var(--sp-4); }
 .banner { padding: var(--sp-3) var(--sp-4); background: var(--review-bg); color: var(--danger); border-block-end: 1px solid var(--review-border); }
+/* the stale-data banner: text, then a close button at the end of the line (hidden for the browser session) */
+.banner-dismissable { display: flex; align-items: center; gap: var(--sp-3); }
+.banner-dismissable p { flex: 1; min-width: 0; margin: 0; }
+.banner-close { flex: none; margin-inline-start: auto; color: var(--danger); border-color: var(--review-border); font-size: var(--fs-lg); line-height: 1; }
 /* a notice, not an alert: quiet text with a bar at its start */
 .banner-info { padding: var(--sp-1) var(--sp-3); color: var(--muted); border-inline-start: 3px solid var(--brand); margin-block-end: var(--sp-4); max-inline-size: var(--measure); }
 .empty { padding: var(--sp-4); border: 1px dashed var(--border); border-radius: var(--radius); color: var(--muted); }

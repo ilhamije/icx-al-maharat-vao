@@ -480,6 +480,7 @@ export const en = {
     bannerTitle: "The accounting data may be out of date.",
     bannerSince: "The last successful check was on {time}. Agent writes are paused until the next check passes.",
     bannerNever: "No successful check is on record. Agent writes are paused until one passes.",
+    bannerHide: "Hide this warning until the browser is closed",
     title: "Copy of the client's books",
     state: "State",
     states: {

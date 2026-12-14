@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bannerVisible, canRequest, hasFullLoad, mismatchText, orderedChecks, workerView, type Freshness, type Proof, type SyncStatus } from "./sync";
+import { bannerHidden, bannerKey, bannerVisible, canRequest, hasFullLoad, mismatchText, orderedChecks, workerView, type Freshness, type Proof, type SyncStatus } from "./sync";
 
 const f = (state: Freshness["state"]): Freshness => ({ state, data_time: null, stale_since: null, last_run_at: null, last_run_status: null });
 
@@ -8,6 +8,15 @@ describe("banner", () => {
     expect(bannerVisible(f("stale"))).toBe(true);
     for (const s of ["no_data", "unproven", "ok"] as const) expect(bannerVisible(f(s))).toBe(false);
     expect(bannerVisible(null)).toBe(false);
+  });
+  it("stays hidden only for the warning that was hidden: a newer last successful check shows it again", () => {
+    const stale = { ...f("stale"), data_time: "2026-12-14T04:05:00Z" };
+    expect(bannerHidden(stale, null)).toBe(false); // nothing hidden yet
+    expect(bannerHidden(stale, bannerKey(stale))).toBe(true);
+    expect(bannerHidden({ ...stale, data_time: "2026-12-15T04:05:00Z" }, bannerKey(stale))).toBe(false); // passed again, then stale again
+    const never = f("stale");
+    expect(bannerKey(never)).toBe("never");
+    expect(bannerHidden(never, bannerKey(stale))).toBe(false);
   });
 });
 

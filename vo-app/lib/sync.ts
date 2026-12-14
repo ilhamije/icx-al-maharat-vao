@@ -53,6 +53,19 @@ export function bannerVisible(f: Freshness | null): boolean {
   return f?.state === "stale";
 }
 
+// The banner can be hidden for the rest of the browser session (Ilham asked, 2026-12-14). Hiding is tied to the last successful check it
+// names, so it is one warning, not all of them: when a later check passes and the copy goes stale again, the banner names a newer check and
+// shows again. A new browser session shows it again too (sessionStorage), and Sync status always shows the state.
+export const BANNER_HIDDEN_KEY = "vo_stale_banner_hidden";
+
+export function bannerKey(f: Freshness): string {
+  return f.data_time ?? "never";
+}
+
+export function bannerHidden(f: Freshness, hidden: string | null): boolean {
+  return hidden !== null && hidden === bannerKey(f);
+}
+
 // Order the checks are shown in; unknown names follow.
 const CHECK_ORDER = ["errors", "counts", "trial_balance", "residual", "payments"];
 
