@@ -53,6 +53,23 @@ async def freshness(session: AsyncSession) -> Freshness:
     return out
 
 
+async def last_passed_proof(session: AsyncSession) -> dict:
+    """The newest proof that passed: when, at which level, which checks passed, and its totals (app/sync/proof.py). Empty when none passed.
+    Shown under a figure as "reconciled to Odoo" (the insight board, the daily briefing)."""
+    runs = (await session.execute(
+        select(SyncRun).where(SyncRun.proof.is_not(None)).order_by(SyncRun.id.desc()).limit(_LOOKBACK))).scalars().all()
+    for r in runs:
+        p = r.proof if isinstance(r.proof, dict) else {}
+        if p.get("ok") is True:
+            totals = p.get("totals") or {}
+            checked = p.get("checked_at")
+            return {"checked_at": dt.datetime.fromisoformat(checked) if isinstance(checked, str) else as_utc(r.finished_at or r.started_at),
+                    "level": p.get("level"),
+                    "checks": sorted(k for k, v in (p.get("checks") or {}).items() if isinstance(v, dict) and v.get("ok")),
+                    "models": totals.get("models"), "tb_cells": totals.get("tb_cells")}
+    return {}
+
+
 async def is_stale(session: AsyncSession) -> bool:
     return (await freshness(session)).state == "stale"
 

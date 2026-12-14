@@ -6,6 +6,7 @@ const PATHS: Record<ScreenKey, string[]> = {
   office: ["M3 3h7v7H3z", "M14 3h7v7h-7z", "M14 14h7v7h-7z", "M3 14h7v7H3z"],
   overview: ["M3 3h7v7H3z", "M14 3h7v7h-7z", "M14 14h7v7h-7z", "M3 14h7v7H3z"],
   control: ["M3.34 19a10 10 0 1 1 17.32 0", "M12 14l4-4", "M12 14h.01"],
+  boards: ["M3 3v18h18", "M7 15l4-4 3 3 5-6"],
   ask: ["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"],
   dashboards: ["M18 20V10", "M12 20V4", "M6 20v-6"],
   review: ["M22 12h-6l-2 3h-4l-2-3H2", "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"],

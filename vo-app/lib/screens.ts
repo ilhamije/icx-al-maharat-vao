@@ -34,6 +34,7 @@ export type Screen = {
 export const SCREENS: Screen[] = [
   { key: "dashboard", path: "/dashboard", anyOf: ["view_dashboards"], built: true }, // the animated office (floor, list, sample office): always the first item
   { key: "overview", path: "/overview", anyOf: ["view_findings"], built: true },
+  { key: "boards", path: "/boards", anyOf: ["view_dashboards"], built: true }, // the insight board (SOW S13), 2026-12-14
   { key: "control", path: "/control", anyOf: ["view_control"], built: true },
   { key: "dashboards", path: "/dashboards", anyOf: ["view_dashboards"], built: false },
   { key: "review", path: "/review", anyOf: ["decide_findings"], built: true },
@@ -54,7 +55,7 @@ export const SCREENS: Screen[] = [
 // The menu groups: what you do every day, the automation an operator watches, what an administrator keeps.
 export type MenuGroup = "work" | "automation" | "admin";
 const GROUP_OF: Record<ScreenKey, MenuGroup> = {
-  dashboard: "work", control: "work", dashboards: "work", review: "work", alerts: "work", reports: "work", office: "work", overview: "work", ask: "work",
+  dashboard: "work", boards: "work", control: "work", dashboards: "work", review: "work", alerts: "work", reports: "work", office: "work", overview: "work", ask: "work",
   agents: "automation", tools: "automation", queues: "automation", jobs: "automation", activity: "automation",
   rules: "admin", audit: "admin", admin: "admin", sync: "admin", settings: "admin",
 };
@@ -85,9 +86,9 @@ export function landingFor(capabilities: readonly string[]): string {
 }
 
 // The first real screen of a role that has no Overview, and where a missing page sends people back to. The Overview, the Dashboard and the
-// control tower are in the menu but are never this fallback, so adding them did not change where anyone falls back to.
+// control tower and the insight board are in the menu but are never this fallback, so adding them did not change where anyone falls back to.
 export function homeFor(capabilities: readonly string[]): string {
-  const list = screensFor(capabilities).filter((s) => !["settings", "dashboard", "overview", "control"].includes(s.key));
+  const list = screensFor(capabilities).filter((s) => !["settings", "dashboard", "overview", "control", "boards"].includes(s.key));
   return (list[0] ?? SCREENS[SCREENS.length - 1]).path;
 }
 

@@ -19,17 +19,17 @@ describe("menu by role", () => {
       expect(homeFor(caps)).not.toMatch(/dashboards|reports/);
     }
   });
-  it("management: dashboard, overview, the control tower, findings and the audit summary (Live Dashboards and Reports are not built, so not listed)", () => {
-    expect(keys(ROLES.management)).toEqual(["dashboard", "overview", "control", "alerts", "audit", "settings"]);
+  it("management: dashboard, overview, the insight board, the control tower, findings and the audit summary (Live Dashboards and Reports are not built, so not listed)", () => {
+    expect(keys(ROLES.management)).toEqual(["dashboard", "overview", "boards", "control", "alerts", "audit", "settings"]);
   });
-  it("reviewer: dashboard, overview, My queue, findings and rules; no Automation group, no admin, no control tower", () => {
-    expect(keys(ROLES.reviewer)).toEqual(["dashboard", "overview", "review", "alerts", "rules", "audit", "settings"]);
+  it("reviewer: dashboard, overview, the insight board, My queue, findings and rules; no Automation group, no admin, no control tower", () => {
+    expect(keys(ROLES.reviewer)).toEqual(["dashboard", "overview", "boards", "review", "alerts", "rules", "audit", "settings"]);
   });
   it("auditor: read-only screens", () => {
-    expect(keys(ROLES.auditor)).toEqual(["dashboard", "overview", "alerts", "rules", "audit", "settings"]);
+    expect(keys(ROLES.auditor)).toEqual(["dashboard", "overview", "boards", "alerts", "rules", "audit", "settings"]);
   });
-  it("icx admin: the Dashboard, the control tower, the Automation group, rules, audit, admin, sync status and settings (no Overview: that needs findings)", () => {
-    expect(keys(ROLES.icx_admin)).toEqual(["dashboard", "control", "agents", "tools", "queues", "jobs", "activity", "rules", "audit", "admin", "sync", "settings"]);
+  it("icx admin: the Dashboard, the insight board (it has view_dashboards, decided 2026-12-06), the control tower, the Automation group, rules, audit, admin, sync status and settings (no Overview: that needs findings)", () => {
+    expect(keys(ROLES.icx_admin)).toEqual(["dashboard", "boards", "control", "agents", "tools", "queues", "jobs", "activity", "rules", "audit", "admin", "sync", "settings"]);
   });
   it("the Dashboard is always the first item of the menu, for every role that has it", () => {
     for (const caps of Object.values(ROLES)) expect(keys(caps)[0]).toBe("dashboard");
