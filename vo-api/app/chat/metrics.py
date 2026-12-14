@@ -43,6 +43,8 @@ _PERIOD = {
 }
 _GROUP = {"type": "string", "enum": list(GROUPS),
           "description": "none = one total, month = per month, partner = per customer or supplier (largest first)."}
+_PARTNER = {"type": "string", "maxLength": 100,
+            "description": "Only this customer or supplier: part of its name, any case (for example \"noor\"). Optional."}
 _LIMIT = {"type": "integer", "minimum": 1, "maximum": MAX_ROWS, "description": f"Rows to return when grouped (default 10, max {MAX_ROWS})."}
 
 
@@ -85,6 +87,15 @@ def _limit(params: dict) -> int:
     return n
 
 
+def _partner(params: dict) -> list:
+    v = params.get("partner")
+    if v in (None, ""):
+        return []
+    if not isinstance(v, str) or len(v.strip()) < 2 or len(v) > 100:
+        raise MetricError("partner must be 2 to 100 characters of the name")
+    return [["partner_id.name", "ilike", v.strip()]]
+
+
 def _label(value: Any) -> str:
     if isinstance(value, (list, tuple)):
         return str(value[1]) if len(value) > 1 else str(value[0])
@@ -110,7 +121,7 @@ def _result(metric: str, model: str, domain: list, groupby: list[str], aggregate
 def _invoiced(metric: str, move_types: list[str], sign: int, note: str):
     def run(mirror: Mirror, params: dict) -> dict[str, Any]:
         group, limit = _group(params), _limit(params)
-        domain = [POSTED_MOVE, ["move_type", "in", move_types], *_period(params, "date")]
+        domain = [POSTED_MOVE, ["move_type", "in", move_types], *_period(params, "date"), *_partner(params)]
         by = {"none": [], "month": ["date:month"], "partner": ["partner_id"]}[group]
         aggs = ["amount_untaxed_signed:sum", "amount_total_signed:sum", "__count"]
         raw = mirror.group("account.move", domain, by, aggs, limit=limit + 1 if group == "partner" else None,
@@ -140,7 +151,7 @@ def _open_balance(metric: str, account_type: str, sign: int, note: str):
         if group == "month":
             raise MetricError("open balances cannot be grouped by month, use none or partner")
         domain = [POSTED_LINE, ["account_id.account_type", "=", account_type], ["reconciled", "=", False],
-                  *_period(params, "date")]
+                  *_period(params, "date"), *_partner(params)]
         by = [] if group == "none" else ["partner_id"]
         aggs = ["amount_residual:sum", "__count"]
         raw = mirror.group("account.move.line", domain, by, aggs, limit=limit + 1 if by else None,
@@ -155,6 +166,105 @@ def _open_balance(metric: str, account_type: str, sign: int, note: str):
     return run
 
 
+# Aging by due date. Decided 2026-12-14 where the plan is silent (plans/dashboards-design.md D2 says only "aging buckets (due dates)"):
+# the usual buckets not yet due / 1-30 / 31-60 / 61-90 / over 90 days past due, plus "no due date"; days are counted to `as_of` (default today).
+# It works on whole invoices and bills (account.move, invoice_date_due and amount_residual_signed), so a payment not yet matched to an invoice
+# (money on account) is NOT in it: its total can differ from the receivables / payables metric, which reads ledger lines. The note says so.
+AGING_BUCKETS: tuple[tuple[str, int | None, int | None], ...] = (
+    ("not_due", None, 0), ("1_30", 1, 30), ("31_60", 31, 60), ("61_90", 61, 90), ("over_90", 91, None))
+
+
+def _as_of(params: dict) -> dt.date:
+    v = _date(params, "as_of")
+    return dt.date.fromisoformat(v) if v else dt.date.today()
+
+
+def _due_between(as_of: dt.date, lo: int | None, hi: int | None) -> list:
+    """Due dates for `lo` to `hi` days past due on `as_of` (None = open-ended). Not yet due = due on or after as_of."""
+    if lo is None:
+        return [["invoice_date_due", ">=", as_of.isoformat()]]
+    out: list = [["invoice_date_due", "<=", (as_of - dt.timedelta(days=lo)).isoformat()]]
+    if hi is not None:
+        out.append(["invoice_date_due", ">=", (as_of - dt.timedelta(days=hi)).isoformat()])
+    return out
+
+
+def _aging(metric: str, move_types: list[str], sign: int, note: str):
+    def run(mirror: Mirror, params: dict) -> dict[str, Any]:
+        as_of, limit = _as_of(params), _limit(params)
+        group = params.get("group_by", "bucket")
+        if group not in ("bucket", "partner"):
+            raise MetricError("group_by must be bucket or partner")
+        base = [POSTED_MOVE, ["move_type", "in", move_types], ["amount_residual", "!=", 0], *_partner(params)]
+        aggs = ["amount_residual_signed:sum", "__count"]
+        full_note = f"{note} Days past due are counted to {as_of.isoformat()}."
+        if group == "partner":
+            domain = [*base, ["invoice_date_due", "<", as_of.isoformat()]]  # overdue only, largest first
+            raw = mirror.group("account.move", domain, ["partner_id"], aggs, limit=limit + 1,
+                               order="amount_residual_signed:sum desc" if sign > 0 else "amount_residual_signed:sum asc")
+            rows = [{"group": _label(r.get("partner_id")) or "(no partner)",
+                     "overdue_amount": _num(sign * float(r.get("amount_residual_signed:sum") or 0)),
+                     "documents": int(r.get("__count") or 0)} for r in raw]
+            rows.sort(key=lambda x: x["overdue_amount"], reverse=True)
+            return _result(metric, "account.move", domain, ["partner_id"], aggs, rows[:limit], full_note, len(rows) > limit)
+        rows, parts = [], {}
+        for key, lo, hi in AGING_BUCKETS:
+            extra = _due_between(as_of, lo, hi)
+            parts[key] = extra
+            raw = mirror.group("account.move", [*base, *extra], [], aggs)
+            r = raw[0] if raw else {}
+            rows.append({"group": key, "open_amount": _num(sign * float(r.get("amount_residual_signed:sum") or 0)),
+                         "documents": int(r.get("__count") or 0)})
+        parts["no_due_date"] = [["invoice_date_due", "=", False]]
+        raw = mirror.group("account.move", [*base, *parts["no_due_date"]], [], aggs)
+        r = raw[0] if raw else {}
+        if int(r.get("__count") or 0):
+            rows.append({"group": "no_due_date", "open_amount": _num(sign * float(r.get("amount_residual_signed:sum") or 0)),
+                         "documents": int(r.get("__count") or 0)})
+        out = _result(metric, "account.move", base, [], aggs, rows, full_note)
+        out["source"]["buckets"] = parts  # each bucket is the base filter plus its own due-date filter
+        return out
+
+    return run
+
+
+_AGING_P = {
+    "as_of": {"type": "string", "description": "Count days past due to this day, YYYY-MM-DD. Optional, default today."},
+    "group_by": {"type": "string", "enum": ["bucket", "partner"],
+                 "description": "bucket = totals per age bucket (default); partner = overdue total per customer or supplier, largest first."},
+    "partner": _PARTNER,
+    "limit": _LIMIT,
+}
+
+
+# Money in. Added 2026-12-14 for the scope of work's "Collected · month to date" figure (Al-Maharat-Virtual-Office-Scope-of-Work_december.html,
+# S01). Read from account.payment, which the mirror carries since sync step S1b: customer payments that are posted (in_process or paid, the
+# same states the sync proof counts), by payment date, company currency. Money paid back to a customer is NOT subtracted; a receipt entered
+# as a plain journal entry without a payment record is not in it. The note says both.
+PAID = ["state", "in", ["in_process", "paid"]]
+
+
+def _collections(mirror: Mirror, params: dict) -> dict[str, Any]:
+    group, limit = _group(params), _limit(params)
+    domain = [PAID, ["payment_type", "=", "inbound"], ["partner_type", "=", "customer"], *_period(params, "date"), *_partner(params)]
+    by = {"none": [], "month": ["date:month"], "partner": ["partner_id"]}[group]
+    aggs = ["amount_company_currency_signed:sum", "__count"]
+    raw = mirror.group("account.payment", domain, by, aggs, limit=limit + 1 if group == "partner" else None,
+                       order="amount_company_currency_signed:sum desc" if group == "partner" else None)
+    rows = []
+    for r in raw:
+        key = "all" if group == "none" else (_month(r.get("date:month")) if group == "month" else (_label(r.get("partner_id")) or "(no partner)"))
+        rows.append({"group": key, "collected": _num(r.get("amount_company_currency_signed:sum")), "payments": int(r.get("__count") or 0)})
+    note = ("Customer payments received and posted, company currency, by payment date. Money paid back to customers is not subtracted, "
+            "and a receipt entered as a plain journal entry (without a payment record) is not included.")
+    if group == "month":
+        rows.sort(key=lambda x: x["group"])
+        return _result("collections", "account.payment", domain, by, aggs, rows[-MAX_MONTHS:], note, len(rows) > MAX_MONTHS)
+    if group == "partner":
+        rows.sort(key=lambda x: x["collected"], reverse=True)
+    return _result("collections", "account.payment", domain, by, aggs, rows[:limit], note, group == "partner" and len(rows) > limit)
+
+
 def _cash(mirror: Mirror, params: dict) -> dict[str, Any]:
     domain = [POSTED_LINE, ["account_id.account_type", "=", "asset_cash"], *_period(params, "date")]
     by, aggs = ["account_id"], ["debit:sum", "credit:sum"]
@@ -166,7 +276,7 @@ def _cash(mirror: Mirror, params: dict) -> dict[str, Any]:
                    len(rows) > MAX_ROWS)
 
 
-_P = {**_PERIOD, "group_by": _GROUP, "limit": _LIMIT}
+_P = {**_PERIOD, "group_by": _GROUP, "partner": _PARTNER, "limit": _LIMIT}
 
 METRICS: dict[str, Metric] = {m.id: m for m in [
     Metric("sales", "Sales (customer invoices less credit notes)",
@@ -177,18 +287,32 @@ METRICS: dict[str, Metric] = {m.id: m for m in [
            _P, _invoiced("purchases", ["in_invoice", "in_refund"], -1, "Posted vendor bills less refunds, company currency, by bill date.")),
     Metric("receivables", "Money customers owe us (open receivables)",
            "Open receivable balance now (unreconciled posted lines), optionally per customer (largest first). The period filters by line date.",
-           {**_PERIOD, "group_by": {**_GROUP, "enum": ["none", "partner"]}, "limit": _LIMIT},
+           {**_PERIOD, "group_by": {**_GROUP, "enum": ["none", "partner"]}, "partner": _PARTNER, "limit": _LIMIT},
            _open_balance("receivables", "asset_receivable", 1, "Open receivable lines, unreconciled and posted, company currency. Not an aging report.")),
     Metric("payables", "Money we owe suppliers (open payables)",
            "Open payable balance now (unreconciled posted lines), optionally per supplier (largest first). The period filters by line date.",
-           {**_PERIOD, "group_by": {**_GROUP, "enum": ["none", "partner"]}, "limit": _LIMIT},
+           {**_PERIOD, "group_by": {**_GROUP, "enum": ["none", "partner"]}, "partner": _PARTNER, "limit": _LIMIT},
            _open_balance("payables", "liability_payable", -1, "Open payable lines, unreconciled and posted, company currency. Not an aging report.")),
+    Metric("receivables_aging", "Customer invoices by age (overdue receivables)",
+           "Open customer invoices and credit notes by days past their due date: not yet due, 1-30, 31-60, 61-90, over 90 days. "
+           "Use group_by=partner for who is overdue and by how much. Whole invoices only: money received but not yet matched to an invoice is not in it.",
+           _AGING_P, _aging("receivables_aging", ["out_invoice", "out_refund"], 1,
+                            "Open posted customer invoices less open credit notes, by due date, company currency. Money on account (a payment not yet matched to an invoice) is not included, so the total can differ from open receivables.")),
+    Metric("payables_aging", "Supplier bills by age (overdue payables)",
+           "Open vendor bills and refunds by days past their due date: not yet due, 1-30, 31-60, 61-90, over 90 days. "
+           "Use group_by=partner for which suppliers are overdue and by how much. Whole bills only.",
+           _AGING_P, _aging("payables_aging", ["in_invoice", "in_refund"], -1,
+                            "Open posted vendor bills less open refunds, by due date, company currency. A payment not yet matched to a bill is not included, so the total can differ from open payables.")),
+    Metric("collections", "Money collected from customers (payments received)",
+           "Customer payments received and posted, by payment date, in the company currency. Use group_by=partner for who paid most, "
+           "month for the trend. Answers 'how much did we collect'.",
+           _P, _collections),
     Metric("cash_and_bank", "Cash and bank balances",
            "Debit, credit and balance per cash or bank account.", dict(_PERIOD), _cash),
 ]}
 
 # What the mirror cannot answer yet. The model is told so it says it instead of improvising.
-NOT_AVAILABLE = ("inventory and stock levels", "VAT and Zakat returns", "aging buckets", "budgets", "branch or salesperson splits")
+NOT_AVAILABLE = ("inventory and stock levels", "VAT and Zakat returns", "a list of single invoices or entries (only totals)", "budgets", "branch or salesperson splits")
 
 
 def run_metric(mirror: Mirror, metric_id: str, params: dict[str, Any]) -> dict[str, Any]:

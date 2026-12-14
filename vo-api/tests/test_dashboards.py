@@ -65,6 +65,9 @@ class ByDate(FakeMirror):
             return [{"amount_residual:sum": -632.5, "__count": 3}]
         if model == "account.move.line":  # cash by account
             return []
+        if model == "account.payment":  # customer payments received: more in November than in October
+            start = next(c[2] for c in domain if isinstance(c, list) and c[0] == "date" and c[1] == ">=")
+            return [{"amount_company_currency_signed:sum": 900 if start >= "2026-11-01" else 600, "__count": 4}]
         raise AssertionError((model, domain, groupby))
 
 
@@ -79,7 +82,10 @@ def test_cards_carry_values_comparison_and_their_evidence():
     assert c["receivables"]["value"] == 1610 and c["receivables"]["previous"] is None and c["receivables"]["change_pct"] is None
     assert c["payables"]["value"] == 632.5  # shown positive: the amount we owe
     assert len(c["sales"]["evidence"]) == 2 and c["sales"]["evidence"][0]["source"]["model"] == "account.move"
-    assert list(c) == ["sales", "purchases", "receivables", "payables", "cash_and_bank"]
+    assert c["collected"]["value"] == 900 and c["collected"]["previous"] == 600 and c["collected"]["change_pct"] == 50.0
+    assert c["collected"]["evidence"][0]["source"]["domain"][:3] == [
+        ["state", "in", ["in_process", "paid"]], ["payment_type", "=", "inbound"], ["partner_type", "=", "customer"]]
+    assert list(c) == ["sales", "purchases", "receivables", "payables", "cash_and_bank", "collected"]
 
 
 def test_empty_cash_is_zero_with_its_caveat_not_a_claim_of_no_money():
@@ -179,6 +185,8 @@ class Breakdowns(FakeMirror):
 
     def group(self, model, domain, groupby, aggregates, *, limit=None, order=None):
         self.calls.append((model, domain, tuple(groupby), limit))
+        if model == "account.payment":  # money collected: only October has payments
+            return [{"date:month": ["2026-10-01", "Oct"], "amount_company_currency_signed:sum": 640, "__count": 3}]
         if groupby == ["date:month"]:
             return [{"date:month": ["2026-11-01", "Nov"], "amount_untaxed_signed:sum": 900, "amount_total_signed:sum": 1035, "__count": 4},
                     {"date:month": ["2026-03-01", "Mar"], "amount_untaxed_signed:sum": 300, "amount_total_signed:sum": 345, "__count": 2}]
@@ -213,14 +221,18 @@ def test_breakdown_zero_fills_the_months_and_ranks_the_partners():
     assert [r["name"] for r in b["top_customers"]][0] == "P5"  # largest first
     assert len(b["top_customers"]) == 5 and b["customers_truncated"] is True
     assert b["top_suppliers"][0]["value"] > 0  # vendor bills come out positive
-    assert len(b["evidence"]) == 3 and b["evidence"][0]["params"]["group_by"] == "month"
+    assert len(b["evidence"]) == 4 and b["evidence"][0]["params"]["group_by"] == "month"
+    collected = {m["month"]: m["value"] for m in b["collected_months"]}
+    assert len(collected) == 12 and collected["2026-10"] == 640 and collected["2026-11"] == 0.0  # zero-filled like the sales bars
+    assert b["evidence"][3]["metric"] == "collections"
 
 
 def test_breakdown_asks_for_the_period_of_the_top_lists_and_12_months_of_bars():
     m = Breakdowns()
     logic.breakdown(m, "last_month", D(2026, 11, 29))
-    bars, top_c, top_s = m.calls
+    bars, top_c, top_s, paid = m.calls
     assert ["date", ">=", "2025-12-01"] in bars[1] and ["date", "<=", "2026-11-29"] in bars[1]
+    assert paid[0] == "account.payment" and ["date", ">=", "2025-12-01"] in paid[1] and ["date", "<=", "2026-11-29"] in paid[1]
     assert ["date", ">=", "2026-10-01"] in top_c[1] and ["date", "<=", "2026-10-31"] in top_c[1]
     assert top_c[3] == logic.TOP_N + 1 and top_s[3] == logic.TOP_N + 1  # one extra row, to know it was cut
 
@@ -235,7 +247,7 @@ async def test_breakdown_endpoint(client, make_user, login, synced):
     r = await client.get("/dashboards/overview/breakdown?period=this_month", headers=await headers(make_user, login))
     assert r.status_code == 200, r.text
     b = r.json()
-    assert len(b["months"]) == 12 and b["top_customers"][0]["name"] == "P5" and len(b["evidence"]) == 3
+    assert len(b["months"]) == 12 and b["top_customers"][0]["name"] == "P5" and len(b["evidence"]) == 4
     assert b["date_from"] == "2026-11-01"
 
 

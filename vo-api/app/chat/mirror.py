@@ -2,7 +2,7 @@
 Odoo method except the four read methods, and this module only ever asks for grouped sums (`formatted_read_group`), so no
 ledger line is returned to the chat at all."""
 
-from typing import Any, Protocol
+from typing import Any, Callable, Protocol
 
 from app.sync.source import Json2Source, SourceError
 
@@ -37,10 +37,16 @@ class Json2Mirror:
 class FakeMirror:
     """Tests: answers each (model, groupby) with rows set up by the test, and records the calls."""
 
-    def __init__(self, rows: dict[tuple[str, tuple[str, ...]], list[dict[str, Any]]] | None = None):
+    def __init__(self, rows: dict[tuple[str, tuple[str, ...]], list[dict[str, Any]]] | None = None,
+                 answer: Callable[[str, list, tuple[str, ...]], list[dict[str, Any]] | None] | None = None):
         self.rows = rows or {}
+        self.answer = answer  # optional: rows chosen by the whole query (a test that needs the domain, such as the aging buckets)
         self.calls: list[tuple] = []
 
     def group(self, model, domain, groupby, aggregates, *, limit=None, order=None):
         self.calls.append((model, domain, tuple(groupby), tuple(aggregates), limit, order))
+        if self.answer is not None:
+            got = self.answer(model, domain, tuple(groupby))
+            if got is not None:
+                return list(got)
         return list(self.rows.get((model, tuple(groupby)), []))

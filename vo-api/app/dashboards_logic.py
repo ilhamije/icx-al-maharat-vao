@@ -64,7 +64,7 @@ def _span(start: dt.date, end: dt.date) -> dict[str, str]:
 
 
 def overview(mirror: Mirror, period: str, today: dt.date) -> dict[str, Any]:
-    """Seven metric calls. Sales and purchases are for the period and the previous one; receivables, payables and cash are as of now."""
+    """Nine metric calls. Sales, purchases and money collected are for the period and the previous one; receivables, payables and cash are as of now."""
     start, end, p_start, p_end = period_range(period, today)
     sales = _run(mirror, "sales", _span(start, end))
     sales_prev = _run(mirror, "sales", _span(p_start, p_end))
@@ -73,6 +73,8 @@ def overview(mirror: Mirror, period: str, today: dt.date) -> dict[str, Any]:
     receivables = _run(mirror, "receivables", {})
     payables = _run(mirror, "payables", {})
     cash = _run(mirror, "cash_and_bank", {})
+    collected = _run(mirror, "collections", _span(start, end))
+    collected_prev = _run(mirror, "collections", _span(p_start, p_end))
 
     def card(card_id: str, value: float, previous: float | None, evidence: list[dict], **extra) -> dict[str, Any]:
         return {"id": card_id, "value": round(value, 2), "previous": None if previous is None else round(previous, 2),
@@ -91,6 +93,7 @@ def overview(mirror: Mirror, period: str, today: dt.date) -> dict[str, Any]:
             card("payables", _first(payables, "open_amount"), None, [payables]),
             # cash is only as good as the bank reconciliation (a posted payment is not in the bank account until it is matched): the card says so
             card("cash_and_bank", cash_balance, None, [cash], caveat="unreconciled_payments_missing"),
+            card("collected", _first(collected, "collected"), _first(collected_prev, "collected"), [collected, collected_prev]),
         ],
     }
 
@@ -107,18 +110,22 @@ def month_keys(today: dt.date, n: int = MONTHS) -> list[str]:
 
 def breakdown(mirror: Mirror, period: str, today: dt.date) -> dict[str, Any]:
     """Sales for each of the last 12 months (a month with no sales is 0, never missing, so the bars keep their places), and the top 5 customers
-    and top 5 suppliers of the chosen period. Three metric calls, the same metrics as the cards and the chat."""
+    and top 5 suppliers of the chosen period, and money collected for each of the 12 months. Four metric calls, the same metrics as the cards and the chat."""
     keys = month_keys(today)
     start, end, _, _ = period_range(period, today)
     months = _run(mirror, "sales", {"group_by": "month", "date_from": f"{keys[0]}-01", "date_to": today.isoformat()})
     customers = _run(mirror, "sales", {**_span(start, end), "group_by": "partner", "limit": TOP_N})
     suppliers = _run(mirror, "purchases", {**_span(start, end), "group_by": "partner", "limit": TOP_N})
+    # money collected per month (2026-12-14): the Office's "Collected" card draws its 12-month line from this, as Sales does from `months`
+    collected = _run(mirror, "collections", {"group_by": "month", "date_from": f"{keys[0]}-01", "date_to": today.isoformat()})
     by_month = {r["group"]: float(r["before_tax"]) for r in months["rows"]}
+    collected_by_month = {r["group"]: float(r["collected"]) for r in collected["rows"]}
     return {
         "period": period, "from": start, "to": end,
         "months": [{"month": k, "value": round(by_month.get(k, 0.0), 2)} for k in keys],
+        "collected_months": [{"month": k, "value": round(collected_by_month.get(k, 0.0), 2)} for k in keys],
         "top_customers": [{"name": r["group"], "value": r["before_tax"], "documents": r["documents"]} for r in customers["rows"]],
         "top_suppliers": [{"name": r["group"], "value": r["before_tax"], "documents": r["documents"]} for r in suppliers["rows"]],
         "customers_truncated": customers["truncated"], "suppliers_truncated": suppliers["truncated"],
-        "evidence": [months, customers, suppliers],
+        "evidence": [months, customers, suppliers, collected],
     }
