@@ -13,7 +13,10 @@ export type DataTime = { state: "no_data" | "unproven" | "ok" | "stale"; data_ti
 // What the screen shows for one answer. The server also stores it with the message, so an old conversation shows its figures again.
 // `stopped`: why an incomplete answer stopped early, the step cap or the spend cap (absent on answers stored before 2026-12-14).
 export type Stopped = "steps" | "spend";
-export type Reply = { answer: string; complete: boolean; stopped?: Stopped | null; evidence: Evidence[]; data: DataTime };
+// One tool call of an answer (the scope's S02 "tool rows"), failed ones too. `evidence` points at its result; none when it failed.
+export type ToolCall = { tool: string; ok: boolean; ms: number; rows: number | null; evidence: number | null };
+// `department`: the room that answered (the routing line). `calls`: absent on answers stored before 2026-12-14.
+export type Reply = { answer: string; complete: boolean; stopped?: Stopped | null; department?: string; calls?: ToolCall[]; evidence: Evidence[]; data: DataTime };
 export type ChatReply = Reply & { session_id: string; title: string };
 export type Turn = { role: "user" | "assistant"; content: string; reply?: Reply; error?: string };
 
@@ -23,7 +26,7 @@ export type SessionSummary = { id: string; title: string; created_at: string; up
 export type StoredMessage = {
   role: "user" | "assistant";
   content: string;
-  reply: { evidence: Evidence[]; complete: boolean; stopped?: Stopped | null; data: DataTime } | null;
+  reply: { evidence: Evidence[]; complete: boolean; stopped?: Stopped | null; department?: string; calls?: ToolCall[]; data: DataTime } | null;
   at: string;
 };
 export type SessionDetail = SessionSummary & { messages: StoredMessage[] };
@@ -39,6 +42,8 @@ export function turnsFrom(messages: StoredMessage[]): Turn[] {
             answer: m.content,
             complete: m.reply.complete,
             ...(m.reply.stopped ? { stopped: m.reply.stopped } : {}),
+            ...(m.reply.department ? { department: m.reply.department } : {}),
+            ...(m.reply.calls ? { calls: m.reply.calls } : {}),
             evidence: m.reply.evidence,
             data: m.reply.data,
           },
@@ -113,4 +118,19 @@ export function spendRefusal(body: unknown): SpendState | null {
 export function spendMessageKey(s: SpendState): "spendMonthly" | "spendDaily" | null {
   if (!s.blocked) return null;
   return s.cap === "office_daily" ? "spendDaily" : "spendMonthly";
+}
+
+// How long a tool call took, as the scope writes it: "0.4 s", "12 s"; under a tenth of a second is "< 0.1 s".
+export function formatSeconds(ms: number): string {
+  if (ms < 100) return "< 0.1 s";
+  const s = ms / 1000;
+  return `${s < 10 ? s.toFixed(1) : Math.round(s)} s`;
+}
+
+// What a tool row says it read: the Odoo model and the period (or the as-of date). Plain words for the row; the full query stays in the evidence.
+export function toolTarget(e: Evidence | undefined): { model: string; from: string | null; to: string | null; asOf: string | null } | null {
+  if (!e) return null;
+  const p = periodOf(e.params);
+  const asOf = typeof e.params.as_of === "string" && /^\d{4}-\d{2}-\d{2}$/.test(e.params.as_of) ? e.params.as_of : null;
+  return { model: e.source.model, from: p?.from ?? null, to: p?.to ?? null, asOf };
 }

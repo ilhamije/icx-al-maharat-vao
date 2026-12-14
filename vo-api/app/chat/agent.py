@@ -3,6 +3,7 @@ shows each result's source query. It has no write tool and no free query tool.""
 
 import asyncio
 import json
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -36,6 +37,13 @@ class ChatTurn:
     usage: dict[str, int] = field(default_factory=lambda: dict.fromkeys(USAGE_KEYS, 0))
     complete: bool = True  # false = stopped before a final answer
     stopped: str | None = None  # why it stopped early: "steps" (the step cap) or "spend" (the spend cap); none when it answered
+    # Every tool call in order, failed ones too (SOW S02 "tool rows"): {"tool", "ok", "ms", "rows", "evidence"}. `evidence` is the index of its
+    # result in `evidence` (none when it failed). Holds no figure and no error text: the screen shows the figures from `evidence`.
+    calls: list[dict[str, Any]] = field(default_factory=list)
+
+
+def _ms(started: float) -> int:
+    return max(0, round((time.monotonic() - started) * 1000))
 
 
 def tool_definitions() -> list[dict[str, Any]]:
@@ -89,13 +97,17 @@ async def ask(llm: LLM, mirror: Mirror, question: str, history: list[dict[str, s
         results = []
         for u in uses:
             name, args = u.get("name", ""), u.get("input") or {}
+            started = time.monotonic()
             try:
                 # the mirror reader is a blocking HTTP client: run it in a thread so the API keeps serving while it waits
                 result = await asyncio.to_thread(run_metric, mirror, name, args)
                 turn.tools.append(name)
                 turn.evidence.append({**result, "params": args, "title": METRICS[name].title})
+                turn.calls.append({"tool": name, "ok": True, "ms": _ms(started), "rows": len(result.get("rows") or []),
+                                   "evidence": len(turn.evidence) - 1})
                 body, is_error = json.dumps(result, ensure_ascii=False), False
             except MetricError as exc:
+                turn.calls.append({"tool": name if name in METRICS else "unknown", "ok": False, "ms": _ms(started), "rows": None, "evidence": None})
                 body, is_error = str(exc), True
             results.append({"type": "tool_result", "tool_use_id": u.get("id"), "content": body, "is_error": is_error})
         messages.append({"role": "user", "content": results})

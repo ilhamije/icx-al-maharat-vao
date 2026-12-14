@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { columnsOf, dataNote, groupKind, OPEN_SPEND, periodOf, sessionLabel, sourceText, spendMessageKey, spendRefusal, turnsFrom, type Turn } from "./chat";
+import { columnsOf, dataNote, formatSeconds, groupKind, OPEN_SPEND, periodOf, sessionLabel, sourceText, spendMessageKey, spendRefusal, toolTarget, turnsFrom, type Evidence, type Turn } from "./chat";
 
 describe("a stored conversation", () => {
   const data = { state: "ok" as const, data_time: null };
@@ -113,5 +113,31 @@ describe("the spend caps", () => {
     const data = { state: "ok" as const, data_time: null };
     const [turn] = turnsFrom([{ role: "assistant", content: "", reply: { evidence: [], complete: false, stopped: "spend", data }, at: "" }]);
     expect(turn.reply?.stopped).toBe("spend");
+  });
+});
+
+describe("tool rows", () => {
+  it("write the time as the scope does", () => {
+    expect(formatSeconds(40)).toBe("< 0.1 s");
+    expect(formatSeconds(420)).toBe("0.4 s");
+    expect(formatSeconds(2750)).toBe("2.8 s");
+    expect(formatSeconds(12400)).toBe("12 s");
+  });
+  it("say which Odoo model and which period a call read", () => {
+    const e: Evidence = {
+      metric: "sales", title: "Sales", params: { date_from: "2026-11-01", date_to: "2026-11-30", as_of: "nonsense" }, note: "", truncated: false, rows: [],
+      source: { model: "account.move", domain: [], groupby: [], aggregates: [] },
+    };
+    expect(toolTarget(e)).toEqual({ model: "account.move", from: "2026-11-01", to: "2026-11-30", asOf: null });
+    expect(toolTarget(undefined)).toBeNull();
+  });
+  it("come back with a stored answer, and an old answer without them stays as it was", () => {
+    const data = { state: "ok" as const, data_time: null };
+    const calls = [{ tool: "sales", ok: true, ms: 420, rows: 3, evidence: 0 }];
+    const [t] = turnsFrom([{ role: "assistant", content: "x", reply: { evidence: [], complete: true, department: "bi", calls, data }, at: "" }]);
+    expect(t.reply?.calls).toEqual(calls);
+    expect(t.reply?.department).toBe("bi");
+    const [old] = turnsFrom([{ role: "assistant", content: "x", reply: { evidence: [], complete: true, data }, at: "" }]);
+    expect(old.reply).toEqual({ answer: "x", complete: true, evidence: [], data });
   });
 });

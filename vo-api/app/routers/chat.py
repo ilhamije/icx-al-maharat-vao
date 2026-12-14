@@ -82,6 +82,16 @@ class EvidenceOut(BaseModel):
     source: dict
 
 
+class ToolCallOut(BaseModel):
+    """One tool call of an answer (SOW S02 "tool rows"): which metric, whether it worked, how long it took, how many rows came back."""
+
+    tool: str
+    ok: bool
+    ms: int
+    rows: int | None = None
+    evidence: int | None = None  # index into `evidence`; none when the call failed
+
+
 class DataTimeOut(BaseModel):
     state: str
     data_time: dt.datetime | None = None
@@ -91,6 +101,8 @@ class ChatOut(BaseModel):
     answer: str
     complete: bool
     stopped: Literal["steps", "spend"] | None = None  # why an incomplete answer stopped: the step cap or the spend cap
+    department: str = CHAT_DEPARTMENT  # who handled it (the routing line); one department today, the Chief of Staff's routing is not built
+    calls: list[ToolCallOut] = []
     evidence: list[EvidenceOut]
     data: DataTimeOut
     session_id: uuid.UUID
@@ -317,8 +329,8 @@ async def chat(
     if not conv.title:
         conv.title = title_from(body.message)
     conv.updated_at = now
-    reply = jsonable_encoder({"evidence": turn.evidence, "complete": turn.complete, "stopped": turn.stopped,
-                              "data": {"state": fresh.state, "data_time": fresh.data_time}})
+    reply = jsonable_encoder({"evidence": turn.evidence, "complete": turn.complete, "stopped": turn.stopped, "department": CHAT_DEPARTMENT,
+                              "calls": turn.calls, "data": {"state": fresh.state, "data_time": fresh.data_time}})
     session.add(ChatMessage(session_id=conv.id, role="user", content=body.message.strip(), created_at=now))
     session.add(ChatMessage(session_id=conv.id, role="assistant", content=turn.answer, reply=reply, created_at=now))
     spend.record(session, user_id=user.id, department=CHAT_DEPARTMENT, purpose="chat", model=model, usage=turn.usage, calls=turn.steps,
@@ -327,5 +339,6 @@ async def chat(
           detail={"chars": len(body.message), "steps": turn.steps, "tools": turn.tools, "complete": turn.complete, "stopped": turn.stopped,
                   "session": str(conv.id), **turn.usage})
     await session.commit()
-    return ChatOut(answer=turn.answer, complete=turn.complete, stopped=turn.stopped, evidence=[EvidenceOut(**e) for e in turn.evidence],
+    return ChatOut(answer=turn.answer, complete=turn.complete, stopped=turn.stopped, department=CHAT_DEPARTMENT,
+                   calls=[ToolCallOut(**c) for c in turn.calls], evidence=[EvidenceOut(**e) for e in turn.evidence],
                    data=DataTimeOut(state=fresh.state, data_time=fresh.data_time), session_id=conv.id, title=conv.title)

@@ -135,6 +135,19 @@ async def test_agent_error_goes_back_to_the_model_which_can_retry():
     assert t.answer == "ok" and t.tools == ["sales"]
 
 
+async def test_every_tool_call_is_kept_in_order_failed_ones_too_without_their_text():
+    llm = FakeLLM([[tool("sales", {"limit": 0}), tool("made_up_tool", {}, "t9")], [tool("sales", {}, "t2")], [text("ok")]])
+    m = FakeMirror({("account.move", ()): [{"amount_untaxed_signed:sum": 1, "amount_total_signed:sum": 1, "__count": 1}]})
+    t = await agent.ask(llm, m, "q", [], today="2026-11-29", max_steps=5)
+    assert [(c["tool"], c["ok"], c["rows"], c["evidence"]) for c in t.calls] == [
+        ("sales", False, None, None),  # a refused parameter
+        ("unknown", False, None, None),  # a tool name the model made up is not stored
+        ("sales", True, 1, 0),  # its result is evidence[0]
+    ]
+    assert all(isinstance(c["ms"], int) and c["ms"] >= 0 for c in t.calls)
+    assert "limit" not in str(t.calls) and "made_up" not in str(t.calls)
+
+
 async def test_agent_stops_at_the_step_cap():
     llm = FakeLLM([[tool("sales", {}, f"t{i}")] for i in range(5)])
     t = await agent.ask(llm, FakeMirror(), "q", [], today="2026-11-29", max_steps=3)
@@ -168,6 +181,17 @@ async def test_chat_answers_for_the_roles_that_may(client, make_user, login, syn
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["answer"] == "Total 100." and body["evidence"][0]["metric"] == "sales" and body["data"]["state"] == "unproven"
+
+
+async def test_the_answer_carries_its_department_and_tool_rows_and_keeps_them(client, make_user, login, synced):
+    use([[tool("sales", {})], [text("Total 100.")]],
+        FakeMirror({("account.move", ()): [{"amount_untaxed_signed:sum": 100, "amount_total_signed:sum": 115, "__count": 1}]}))
+    h = await headers(make_user, login)
+    body = (await client.post("/chat", json={"message": "sales?"}, headers=h)).json()
+    assert body["department"] == "bi"
+    assert [(c["tool"], c["ok"], c["rows"], c["evidence"]) for c in body["calls"]] == [("sales", True, 1, 0)]
+    stored = (await client.get(f"/chat/sessions/{body['session_id']}", headers=h)).json()["messages"][1]["reply"]
+    assert stored["department"] == "bi" and stored["calls"][0]["tool"] == "sales"
 
 
 async def test_chat_is_503_when_not_switched_on(client, make_user, login, synced):

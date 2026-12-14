@@ -358,6 +358,17 @@ html[lang="en"] .nav-group-label { font-family: var(--font-mono); font-weight: 5
 .chat-user { align-self: flex-end; background: var(--grad); color: var(--brand-contrast); border: 0; }
 .chat-assistant { align-self: flex-start; }
 .chat-assistant table { font-size: var(--fs-sm); }
+/* the scope's S02: the routing line and one row per tool call, above the answer */
+.chat-route { display: flex; align-items: center; gap: var(--sp-1); margin: 0 0 var(--sp-2); color: var(--muted); font-size: var(--fs-xs); line-height: var(--lh-snug); }
+.chat-route b { color: var(--text); font-weight: 600; }
+[dir="rtl"] .chat-route svg { transform: scaleX(-1); }
+.chat-calls { list-style: none; margin: 0 0 var(--sp-3); padding: 0; display: grid; gap: var(--sp-1); }
+.chat-call { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--sp-2); padding: var(--sp-1) var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius-xs); background: var(--bg); color: var(--muted); font-size: var(--fs-xs); line-height: var(--lh-snug); }
+.chat-call i { flex: none; inline-size: 7px; block-size: 7px; border-radius: 50%; background: var(--ok); }
+.chat-call-bad i { background: var(--danger); }
+.chat-call code { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--brand); background: none; padding: 0; }
+.chat-call-what { min-width: 0; overflow-wrap: anywhere; }
+.chat-call em { margin-inline-start: auto; font-style: normal; white-space: nowrap; }
 .chat-sessions { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1); }
 .chat-session { width: 100%; text-align: start; background: transparent; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); }
 .chat-session[aria-current="true"] { background: var(--accent-bg); border-color: var(--brand); }
