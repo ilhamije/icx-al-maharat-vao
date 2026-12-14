@@ -108,6 +108,24 @@ class VoImporter(models.AbstractModel):
         theirs = {l["source_id"]: _second(l["source_write_date"]) for l in row.get("lines", [])}
         return mine == theirs
 
+    def _typed_values(self, model, values):
+        """The row's values with date and datetime strings turned into real dates. Why: the source prints dates as text,
+        and Odoo's "will this field change?" test compares the stored date OBJECT with the value written, so the same
+        date as text always counts as a change. On a reconciled move line Odoo then breaks the reconciliation
+        (account_move_line.write, protected 'reconciliation' fields): every light run that resent a reconciled line
+        dropped its reconciliations (2026-12-14, mirror 19135 against 19257 in the source)."""
+        Model = self.env[model]
+        out = dict(values)
+        for key, value in values.items():
+            field = Model._fields.get(key)
+            if field is None or not isinstance(value, str) or not value:
+                continue
+            if field.type == "date":
+                out[key] = fields.Date.to_date(value.strip()[:10])
+            elif field.type == "datetime":
+                out[key] = _second(value)
+        return out
+
     def _meta_values(self, row, batch_id):
         return {
             "x_source_id": row["source_id"],
@@ -349,12 +367,12 @@ class VoImporter(models.AbstractModel):
         return out
 
     def _create_move(self, row, batch_id):
-        vals = dict(row["values"], **self._meta_values(row, batch_id))
+        vals = dict(self._typed_values("account.move", row["values"]), **self._meta_values(row, batch_id))
         vals["line_ids"] = [(0, 0, self._line_vals(l, batch_id)) for l in row.get("lines", [])]
         return self.env["account.move"].with_context(**SYNC_CTX).create(vals)
 
     def _line_vals(self, line, batch_id):
-        return dict(line["values"], **self._meta_values(line, batch_id))
+        return dict(self._typed_values("account.move.line", line["values"]), **self._meta_values(line, batch_id))
 
     def _update_move(self, move, row, batch_id):
         new_journal = row["values"].get("journal_id")
@@ -365,7 +383,7 @@ class VoImporter(models.AbstractModel):
             self.env.cr.execute("UPDATE account_move SET name='/', posted_before=false WHERE id=%s", (move.id,))
             move.invalidate_recordset(["name", "posted_before"])
         ctx_move = move.with_context(**SYNC_CTX)
-        ctx_move.write(dict(row["values"], **self._meta_values(row, batch_id)))
+        ctx_move.write(dict(self._typed_values("account.move", row["values"]), **self._meta_values(row, batch_id)))
         existing = {l.x_source_id: l for l in move.line_ids}
         wanted = {l["source_id"]: l for l in row.get("lines", [])}
         commands = []
