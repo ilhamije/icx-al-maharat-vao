@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
-from app.routers import activity, audit_log, auth, boards, chat, control, dashboards, findings, jobs, review, rules, spend, sync, users
+from app.routers import activity, audit_log, auth, boards, briefing, chat, control, dashboards, findings, jobs, review, rules, spend, sync, users
 
 log = logging.getLogger("vo.alerts")
 
@@ -50,6 +50,7 @@ app.include_router(activity.router)
 app.include_router(chat.router)
 app.include_router(dashboards.router)
 app.include_router(boards.router)
+app.include_router(briefing.router)
 app.include_router(jobs.router)
 app.include_router(spend.router)
 app.include_router(control.router)

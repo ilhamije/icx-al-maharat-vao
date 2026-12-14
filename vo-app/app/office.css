@@ -252,3 +252,62 @@ html[lang="en"] .ct-table th { text-transform: uppercase; letter-spacing: .06em;
 
 @media (max-width: 1180px) { .ib-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .ib-grid > .card:first-child { grid-column: 1 / -1; } }
 @media (max-width: 760px) { .ib-grid { grid-template-columns: minmax(0, 1fr); } .ib-hb li { grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) 3.2rem 4.2rem; } }
+
+/* The daily executive briefing (SOW S17): the document on the left, where it arrives on the right, as the SOW draws it. It prints alone. */
+.br { display: grid; gap: var(--sp-4); }
+.br-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.br-h1 { margin: 0; font-size: var(--fs-2xl); line-height: var(--lh-tight); }
+.br-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.br-wrap { display: grid; grid-template-columns: minmax(0, 720px) minmax(0, 1fr); gap: var(--sp-5); align-items: start; }
+.br .card { margin: 0; }
+.br-paper { padding: var(--sp-5) var(--sp-6); line-height: var(--lh-snug); }
+.br-no { margin: 0 0 var(--sp-2); text-align: center; color: var(--muted); font-size: var(--fs-xs); }
+.br-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3); padding-block-end: var(--sp-3); border-block-end: 2px solid var(--text); }
+.br-logo { display: grid; font-weight: 800; font-size: var(--fs-lg); line-height: var(--lh-tight); }
+.br-logo small { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
+html[lang="en"] .br-logo small { letter-spacing: .2em; text-transform: uppercase; }
+.br-titles h2 { margin: 0; font-size: var(--fs-xl); line-height: var(--lh-tight); }
+.br-titles p { margin: 2px 0 0; color: var(--muted); font-size: var(--fs-sm); }
+.br-date { font-size: var(--fs-base); white-space: nowrap; }
+.br-prep { margin: var(--sp-2) 0 0; color: var(--muted); font-size: var(--fs-xs); text-align: end; }
+.br-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2); margin-block: var(--sp-4) var(--sp-2); }
+.br-kpis > div { display: grid; gap: 2px; align-content: start; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-sm); min-width: 0; }
+.br-kpis small { color: var(--muted); font-size: var(--fs-xs); }
+.br-kpis b { font-size: var(--fs-xl); line-height: var(--lh-tight); }
+.br-kpis > div > span { font-size: var(--fs-xs); }
+.br-up { color: var(--ok); }
+.br-down { color: var(--danger); }
+.br-unit { margin: 0; color: var(--muted); font-size: var(--fs-xs); }
+.br-paper h3 { margin: var(--sp-4) 0 var(--sp-2); color: var(--muted); font-size: var(--fs-xs); font-weight: 700; }
+html[lang="en"] .br-paper h3 { letter-spacing: .14em; text-transform: uppercase; }
+.br-hl { margin: 0; padding-inline-start: 1.2rem; display: grid; gap: var(--sp-2); font-size: var(--fs-sm); }
+.br-table { inline-size: 100%; font-size: var(--fs-sm); }
+.br-table th { text-align: start; padding: var(--sp-1) var(--sp-2); background: var(--surface-subtle); color: var(--muted); font-size: var(--fs-xs); }
+.br-table td { padding: var(--sp-2); border-block-end: 1px solid var(--border); vertical-align: top; }
+.br-note { margin: var(--sp-2) 0 0; color: var(--muted); font-size: var(--fs-xs); }
+.br-foot { margin-block-start: var(--sp-4); padding-block-start: var(--sp-2); border-block-start: 1px solid var(--border); color: var(--muted); font-size: var(--fs-xs); }
+.br-side h2 { margin: 0 0 var(--sp-2); font-size: var(--fs-lg); }
+.br-side ul { list-style: none; margin: 0; padding: 0; }
+.br-side li { display: flex; gap: var(--sp-3); padding-block: var(--sp-3); border-block-start: 1px solid var(--border); }
+.br-side li svg { flex: none; margin-block-start: 2px; color: var(--ok); }
+.br-side li.br-off svg { color: var(--muted); }
+.br-side li b { display: block; font-size: var(--fs-base); }
+.br-side li small { color: var(--muted); font-size: var(--fs-sm); }
+.br-side li.br-off b { color: var(--muted); }
+.br-evidence { margin-block-start: var(--sp-3); }
+.br-evidence summary { cursor: pointer; color: var(--brand); font-size: var(--fs-sm); }
+
+@media (max-width: 1100px) { .br-wrap { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) { .br-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .br-paper { padding: var(--sp-4); } }
+
+/* Printing the briefing: only the document, on white, whatever the look on screen. */
+@media print {
+  .sidebar, .topbar, .chat-toggle, .chat-panel, .br-bar, .br-side, .banner { display: none !important; }
+  .shell, .main, .content { display: block !important; margin: 0 !important; padding: 0 !important; background: none !important; }
+  .br-wrap { display: block; }
+  /* the light look's colours on paper, also when the screen is dark (light grey text would print faint) */
+  .br-paper { --text: #12162e; --muted: #555c85; --border: #dadef0; --surface-subtle: #f5f6fc; --brand: #5b49d6; --danger: #c42a4a; --ok: #0a7553;
+    border: 0; box-shadow: none; background: #fff; color: var(--text); padding: 0; }
+  .br-paper a { color: inherit; text-decoration: none; }
+  .br-head { border-block-end-color: #000; }
+}
