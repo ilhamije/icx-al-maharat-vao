@@ -11,7 +11,9 @@ export type Evidence = {
 };
 export type DataTime = { state: "no_data" | "unproven" | "ok" | "stale"; data_time: string | null };
 // What the screen shows for one answer. The server also stores it with the message, so an old conversation shows its figures again.
-export type Reply = { answer: string; complete: boolean; evidence: Evidence[]; data: DataTime };
+// `stopped`: why an incomplete answer stopped early, the step cap or the spend cap (absent on answers stored before 2026-12-14).
+export type Stopped = "steps" | "spend";
+export type Reply = { answer: string; complete: boolean; stopped?: Stopped | null; evidence: Evidence[]; data: DataTime };
 export type ChatReply = Reply & { session_id: string; title: string };
 export type Turn = { role: "user" | "assistant"; content: string; reply?: Reply; error?: string };
 
@@ -21,7 +23,7 @@ export type SessionSummary = { id: string; title: string; created_at: string; up
 export type StoredMessage = {
   role: "user" | "assistant";
   content: string;
-  reply: { evidence: Evidence[]; complete: boolean; data: DataTime } | null;
+  reply: { evidence: Evidence[]; complete: boolean; stopped?: Stopped | null; data: DataTime } | null;
   at: string;
 };
 export type SessionDetail = SessionSummary & { messages: StoredMessage[] };
@@ -30,7 +32,17 @@ export type SessionDetail = SessionSummary & { messages: StoredMessage[] };
 export function turnsFrom(messages: StoredMessage[]): Turn[] {
   return messages.map((m) =>
     m.role === "assistant" && m.reply
-      ? { role: "assistant", content: m.content, reply: { answer: m.content, complete: m.reply.complete, evidence: m.reply.evidence, data: m.reply.data } }
+      ? {
+          role: "assistant",
+          content: m.content,
+          reply: {
+            answer: m.content,
+            complete: m.reply.complete,
+            ...(m.reply.stopped ? { stopped: m.reply.stopped } : {}),
+            evidence: m.reply.evidence,
+            data: m.reply.data,
+          },
+        }
       : { role: m.role, content: m.content },
   );
 }
@@ -81,4 +93,24 @@ export function dataNote(d: DataTime): "stale" | "unproven" | "asOf" | null {
   if (d.state === "stale") return "stale";
   if (d.state === "unproven") return "unproven";
   return d.state === "ok" && d.data_time ? "asOf" : null;
+}
+
+// The spend caps (vo-api app/spend.py): a monthly cap per department and an office-wide daily cap. GET /chat/status says whether one stops new
+// questions now (no amounts: those are for management, on GET /spend); POST /chat answers 429 with the same facts when a cap is reached.
+export type SpendCap = "department_monthly" | "office_daily";
+export type SpendState = { blocked: boolean; cap: SpendCap | null; resets_at: string | null };
+export const OPEN_SPEND: SpendState = { blocked: false, cap: null, resets_at: null };
+
+// The state from a 429 body, or null when the body is not a spend refusal.
+export function spendRefusal(body: unknown): SpendState | null {
+  const d = (body as { detail?: { code?: unknown; cap?: unknown; resets_at?: unknown } } | null)?.detail;
+  if (!d || d.code !== "spend_cap") return null;
+  const cap = d.cap === "department_monthly" || d.cap === "office_daily" ? d.cap : null;
+  return { blocked: true, cap, resets_at: typeof d.resets_at === "string" ? d.resets_at : null };
+}
+
+// Which sentence explains a reached cap: this month's limit, or today's.
+export function spendMessageKey(s: SpendState): "spendMonthly" | "spendDaily" | null {
+  if (!s.blocked) return null;
+  return s.cap === "office_daily" ? "spendDaily" : "spendMonthly";
 }

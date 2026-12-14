@@ -6,7 +6,8 @@ Conversations are stored per user (chat_sessions, chat_messages) and are private
   * the vendor role has no access to the content, only to counts (GET /chat/metadata);
   * the audit log keeps counts and the session id, never the question or the answer;
   * a conversation idle for VO_CHAT_RETENTION_DAYS is deleted, and its owner may delete it at any time.
-Streaming is not built yet.
+Every question writes one cost_ledger row (counts and money, no content) and is refused before any paid call once a spend cap is reached
+(app/spend.py). Streaming is not built yet.
 """
 
 import datetime as dt
@@ -20,10 +21,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import control, spend
 from app.chat import agent
 from app.chat.llm import LLM, AnthropicLLM, LLMError
 from app.chat.metrics import METRICS
 from app.chat.mirror import Json2Mirror, Mirror, MirrorUnavailable
+from app.chat.prices import cost_micros
 from app.config import get_settings
 from app.db import get_session
 from app.deps import audit, require
@@ -34,6 +37,9 @@ from app.sync.status import freshness
 log = logging.getLogger("vo.chat")
 router = APIRouter(prefix="/chat", tags=["chat"])
 
+# The chat is the "analyst" piece of the Office, which serves the Strategy & BI room (vo-app/lib/officeRooms.ts): its spend counts against that
+# department's cap.
+CHAT_DEPARTMENT = "bi"
 MAX_MESSAGES = 100  # per conversation (50 questions); a longer one asks the user to start a new conversation
 MAX_SESSIONS_LISTED = 200
 TITLE_CHARS = 60
@@ -84,16 +90,27 @@ class DataTimeOut(BaseModel):
 class ChatOut(BaseModel):
     answer: str
     complete: bool
+    stopped: Literal["steps", "spend"] | None = None  # why an incomplete answer stopped: the step cap or the spend cap
     evidence: list[EvidenceOut]
     data: DataTimeOut
     session_id: uuid.UUID
     title: str
 
 
+class SpendStateOut(BaseModel):
+    """Whether a spend cap stops new questions now. No amounts: anyone who may ask sees this; the money is behind VIEW_CONTROL (GET /spend)."""
+
+    blocked: bool
+    cap: Literal["department_monthly", "office_daily"] | None = None
+    resets_at: dt.datetime | None = None
+
+
 class ChatStatusOut(BaseModel):
     available: bool
     metrics: list[str]
     retention_days: int  # idle conversations are deleted after this many days; the screen says so
+    spend: SpendStateOut
+    paused: bool = False  # the control tower's switch is on: no question is sent to the model until it is resumed
 
 
 class SessionOut(BaseModel):
@@ -163,10 +180,19 @@ async def purge_expired(session: AsyncSession, now: dt.datetime, days: int) -> i
     return len(ids)
 
 
+def spend_refusal(block: spend.Block) -> HTTPException:
+    return HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, {
+        "code": "spend_cap", "cap": block.cap, "department": block.department, "resets_at": block.resets_at.isoformat(),
+        "message": "The spending limit for questions has been reached. Asking works again when it resets."})
+
+
 @router.get("/status", response_model=ChatStatusOut)
-async def chat_status(_: User = Depends(require(Capability.VIEW_DASHBOARDS)), llm: LLM | None = Depends(get_llm)) -> ChatStatusOut:
+async def chat_status(_: User = Depends(require(Capability.VIEW_DASHBOARDS)), llm: LLM | None = Depends(get_llm),
+                      session: AsyncSession = Depends(get_session)) -> ChatStatusOut:
+    _, block = await spend.headroom(session, get_settings(), CHAT_DEPARTMENT, utcnow())
+    state = SpendStateOut(blocked=False) if block is None else SpendStateOut(blocked=True, cap=block.cap, resets_at=block.resets_at)
     return ChatStatusOut(available=llm is not None, metrics=[m.title for m in METRICS.values()],
-                         retention_days=get_settings().chat_retention_days)
+                         retention_days=get_settings().chat_retention_days, spend=state, paused=await control.is_paused(session))
 
 
 @router.get("/metadata", response_model=list[MetadataRow])
@@ -258,14 +284,28 @@ async def chat(
             raise HTTPException(409, {"code": "conversation_full", "message": "This conversation is long. Start a new conversation."})
         prior = [{"role": m.role, "content": m.content} for m in rows]
 
+    if await control.is_paused(session):  # the control tower's switch: no paid call starts
+        raise HTTPException(503, {"code": "paused", "message": "Paused from the control tower. Asking works again when it is resumed."})
+    settings = get_settings()
+    room, block = await spend.headroom(session, settings, CHAT_DEPARTMENT, utcnow())
+    if block is not None:  # refused before any paid call
+        audit(session, "spend_cap_hit", user=user, request=request, detail={"cap": block.cap, "department": block.department})
+        await session.commit()
+        raise spend_refusal(block)
+
+    model = getattr(llm, "model", settings.chat_model)
+    turn = agent.ChatTurn(answer="")  # ours, so the tokens of a question that fails half-way are still counted
     try:
-        turn = await agent.ask(llm, mirror, body.message.strip(), prior,
-                               today=dt.date.today().isoformat(), max_steps=get_settings().chat_max_steps,
-                               context_note=await context_note(session, user, body.context))
+        await agent.ask(llm, mirror, body.message.strip(), prior,
+                        today=dt.date.today().isoformat(), max_steps=settings.chat_max_steps,
+                        context_note=await context_note(session, user, body.context),
+                        turn=turn, over_budget=lambda usage: cost_micros(model, usage) >= room)
     except (LLMError, MirrorUnavailable) as exc:
         log.warning("chat failed: %s", exc)
+        spend.record(session, user_id=user.id, department=CHAT_DEPARTMENT, purpose="chat", model=model, usage=turn.usage, calls=turn.steps,
+                     ok=False, ref=f"chat_session:{conv.id}" if conv else None)
         audit(session, "question_failed", user=user, request=request,
-              detail={"reason": type(exc).__name__, "session": str(conv.id) if conv else None})
+              detail={"reason": type(exc).__name__, "session": str(conv.id) if conv else None, "steps": turn.steps, **turn.usage})
         await session.commit()
         raise HTTPException(502, "The assistant could not answer right now. Try again in a moment.") from None
 
@@ -277,13 +317,15 @@ async def chat(
     if not conv.title:
         conv.title = title_from(body.message)
     conv.updated_at = now
-    reply = jsonable_encoder({"evidence": turn.evidence, "complete": turn.complete,
+    reply = jsonable_encoder({"evidence": turn.evidence, "complete": turn.complete, "stopped": turn.stopped,
                               "data": {"state": fresh.state, "data_time": fresh.data_time}})
     session.add(ChatMessage(session_id=conv.id, role="user", content=body.message.strip(), created_at=now))
     session.add(ChatMessage(session_id=conv.id, role="assistant", content=turn.answer, reply=reply, created_at=now))
+    spend.record(session, user_id=user.id, department=CHAT_DEPARTMENT, purpose="chat", model=model, usage=turn.usage, calls=turn.steps,
+                 ok=turn.complete, ref=f"chat_session:{conv.id}")
     audit(session, "question_asked", user=user, request=request,
-          detail={"chars": len(body.message), "steps": turn.steps, "tools": turn.tools, "complete": turn.complete,
+          detail={"chars": len(body.message), "steps": turn.steps, "tools": turn.tools, "complete": turn.complete, "stopped": turn.stopped,
                   "session": str(conv.id), **turn.usage})
     await session.commit()
-    return ChatOut(answer=turn.answer, complete=turn.complete, evidence=[EvidenceOut(**e) for e in turn.evidence],
+    return ChatOut(answer=turn.answer, complete=turn.complete, stopped=turn.stopped, evidence=[EvidenceOut(**e) for e in turn.evidence],
                    data=DataTimeOut(state=fresh.state, data_time=fresh.data_time), session_id=conv.id, title=conv.title)

@@ -274,3 +274,25 @@ class AlertNotice(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class CostEntry(Base):
+    """One question (or one job) that called a paid model, and what it cost (the SOW's cost ledger). Written after every question, answered or
+    not, so a failed question that still used tokens is counted. Holds counts and money only: never the question, the answer or a figure."""
+
+    __tablename__ = "cost_ledger"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("users.id"), nullable=True, index=True)  # none = a scheduled job
+    department: Mapped[str] = mapped_column(String(16), index=True)  # a room id of the Office (vo-app/lib/officeRooms.ts), e.g. "bi"
+    purpose: Mapped[str] = mapped_column(String(24))  # what paid for it, e.g. "chat"
+    model: Mapped[str] = mapped_column(String(64))
+    calls: Mapped[int] = mapped_column(Integer, default=0)  # model calls made for this one question
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cache_write_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cache_read_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cost_micros: Mapped[int] = mapped_column(Integer, default=0)  # millionths of a US dollar (app/chat/prices.py)
+    ok: Mapped[bool] = mapped_column(Boolean, default=True)  # false = the question failed or was stopped
+    ref: Mapped[str | None] = mapped_column(String(64), nullable=True)  # e.g. "chat_session:<id>"; never content

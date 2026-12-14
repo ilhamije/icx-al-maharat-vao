@@ -3,12 +3,14 @@ shows each result's source query. It has no write tool and no free query tool.""
 
 import asyncio
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
 from app.chat.llm import LLM, LLMError
 from app.chat.metrics import METRICS, NOT_AVAILABLE, MetricError, run_metric
 from app.chat.mirror import Mirror
+from app.chat.prices import USAGE_KEYS
 
 MAX_QUESTION_CHARS = 2000
 MAX_HISTORY_TURNS = 10
@@ -31,8 +33,9 @@ class ChatTurn:
     evidence: list[dict[str, Any]] = field(default_factory=list)
     steps: int = 0
     tools: list[str] = field(default_factory=list)
-    usage: dict[str, int] = field(default_factory=lambda: {"input_tokens": 0, "output_tokens": 0})
-    complete: bool = True  # false = stopped by the step cap
+    usage: dict[str, int] = field(default_factory=lambda: dict.fromkeys(USAGE_KEYS, 0))
+    complete: bool = True  # false = stopped before a final answer
+    stopped: str | None = None  # why it stopped early: "steps" (the step cap) or "spend" (the spend cap); none when it answered
 
 
 def tool_definitions() -> list[dict[str, Any]]:
@@ -58,13 +61,17 @@ def clean_history(history: list[dict[str, str]]) -> list[dict[str, Any]]:
 
 
 async def ask(llm: LLM, mirror: Mirror, question: str, history: list[dict[str, str]], *, today: str, max_steps: int,
-              context_note: str | None = None) -> ChatTurn:
+              context_note: str | None = None, turn: ChatTurn | None = None,
+              over_budget: Callable[[dict[str, int]], bool] | None = None) -> ChatTurn:
+    """`turn`: pass your own to keep the token counts when the model or the mirror fails half-way (the cost ledger counts them).
+    `over_budget(usage)`: asked after each model reply that wants a tool; true stops before the next (paid) call, with complete=False."""
     # The page context goes to the model only, appended to this one question. It is built by the server (never taken from the browser) and is not stored.
     sent = question if not context_note else f"{question}\n\n{context_note}"
     messages = [*clean_history(history), {"role": "user", "content": sent}]
     system = SYSTEM.format(today=today)
     tools = tool_definitions()
-    turn = ChatTurn(answer="")
+    turn = turn if turn is not None else ChatTurn(answer="")
+    text = ""
     for _ in range(max_steps):
         reply = await llm.complete(system, messages, tools)
         turn.steps += 1
@@ -74,6 +81,9 @@ async def ask(llm: LLM, mirror: Mirror, question: str, history: list[dict[str, s
         uses = [b for b in reply.content if b.get("type") == "tool_use"]
         if not uses:
             turn.answer = text
+            return turn
+        if over_budget is not None and over_budget(turn.usage):
+            turn.complete, turn.stopped, turn.answer = False, "spend", text
             return turn
         messages.append({"role": "assistant", "content": reply.content})
         results = []
@@ -89,6 +99,5 @@ async def ask(llm: LLM, mirror: Mirror, question: str, history: list[dict[str, s
                 body, is_error = str(exc), True
             results.append({"type": "tool_result", "tool_use_id": u.get("id"), "content": body, "is_error": is_error})
         messages.append({"role": "user", "content": results})
-    turn.complete = False
-    turn.answer = text
+    turn.complete, turn.stopped, turn.answer = False, "steps", text
     return turn

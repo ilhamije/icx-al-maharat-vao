@@ -14,7 +14,7 @@ export function ChatAnswer({ reply }: { reply: Reply }) {
   return (
     <>
       <p dir="auto" style={{ whiteSpace: "pre-wrap", marginBlock: 0 }}>{reply.answer}</p>
-      {!reply.complete && <p className="error" role="status">{t.ask.incomplete}</p>}
+      {!reply.complete && <p className="error" role="status">{reply.stopped === "spend" ? t.ask.stoppedSpend : t.ask.incomplete}</p>}
       {reply.evidence.length > 0 && (
         <>
           <p className="muted" style={{ marginBlock: ".6rem 0" }}>{fill(t.ask.evidence, { n: reply.evidence.length })}</p>

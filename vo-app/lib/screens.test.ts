@@ -3,10 +3,10 @@ import { backTarget, canOpen, groupOf, homeFor, landingFor, MENU_GROUPS, screens
 
 // Capability lists as vo-api returns them for each role (app/permissions.py).
 const ROLES = {
-  management: ["view_dashboards", "view_findings", "draft_entries", "read_audit_summary"],
+  management: ["view_dashboards", "view_findings", "draft_entries", "read_audit_summary", "view_control", "pause_office"],
   reviewer: ["view_dashboards", "view_findings", "decide_findings", "draft_entries", "approve_proposals", "view_rules", "read_audit_log"],
   auditor: ["view_dashboards", "view_findings", "view_rules", "read_audit_log", "read_audit_emails"],
-  icx_admin: ["view_dashboards", "view_rules", "change_rules", "read_audit_log", "read_audit_emails", "manage_users", "view_automation"],
+  icx_admin: ["view_dashboards", "view_rules", "change_rules", "read_audit_log", "read_audit_emails", "manage_users", "view_automation", "view_control", "pause_office"],
 };
 const AUTOMATION = ["agents", "tools", "queues", "jobs", "activity"];
 
@@ -19,17 +19,17 @@ describe("menu by role", () => {
       expect(homeFor(caps)).not.toMatch(/dashboards|reports/);
     }
   });
-  it("management: dashboard, overview, findings and the audit summary (Live Dashboards and Reports are not built, so not listed)", () => {
-    expect(keys(ROLES.management)).toEqual(["dashboard", "overview", "alerts", "audit", "settings"]);
+  it("management: dashboard, overview, the control tower, findings and the audit summary (Live Dashboards and Reports are not built, so not listed)", () => {
+    expect(keys(ROLES.management)).toEqual(["dashboard", "overview", "control", "alerts", "audit", "settings"]);
   });
-  it("reviewer: dashboard, overview, My queue, findings and rules; no Automation group, no admin", () => {
+  it("reviewer: dashboard, overview, My queue, findings and rules; no Automation group, no admin, no control tower", () => {
     expect(keys(ROLES.reviewer)).toEqual(["dashboard", "overview", "review", "alerts", "rules", "audit", "settings"]);
   });
   it("auditor: read-only screens", () => {
     expect(keys(ROLES.auditor)).toEqual(["dashboard", "overview", "alerts", "rules", "audit", "settings"]);
   });
-  it("icx admin: the Dashboard, the Automation group, rules, audit, admin, sync status and settings (no Overview: that needs findings)", () => {
-    expect(keys(ROLES.icx_admin)).toEqual(["dashboard", "agents", "tools", "queues", "jobs", "activity", "rules", "audit", "admin", "sync", "settings"]);
+  it("icx admin: the Dashboard, the control tower, the Automation group, rules, audit, admin, sync status and settings (no Overview: that needs findings)", () => {
+    expect(keys(ROLES.icx_admin)).toEqual(["dashboard", "control", "agents", "tools", "queues", "jobs", "activity", "rules", "audit", "admin", "sync", "settings"]);
   });
   it("the Dashboard is always the first item of the menu, for every role that has it", () => {
     for (const caps of Object.values(ROLES)) expect(keys(caps)[0]).toBe("dashboard");

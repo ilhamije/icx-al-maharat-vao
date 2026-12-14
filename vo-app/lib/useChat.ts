@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
-import { turnsFrom, type ChatReply, type SessionDetail, type SessionSummary, type Turn } from "@/lib/chat";
+import { OPEN_SPEND, spendRefusal, turnsFrom, type ChatReply, type SessionDetail, type SessionSummary, type SpendState, type Turn } from "@/lib/chat";
 import { useI18n } from "@/lib/i18n/provider";
 import type { PageContext } from "@/lib/pageContext";
 
@@ -17,6 +17,8 @@ export function useChat() {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [active, setActive] = useState<string | null>(null); // null = a new conversation that has not been answered yet
   const [note, setNote] = useState<string | null>(null);
+  const [spend, setSpend] = useState<SpendState>(OPEN_SPEND); // a reached spend cap stops new questions until it resets
+  const [paused, setPaused] = useState(false); // the control tower's switch: no question goes to the model until it is resumed
 
   const loadList = useCallback(async () => {
     try {
@@ -31,9 +33,11 @@ export function useChat() {
     apiFetch("/chat/status")
       .then(async (r) => {
         if (!r.ok) return setAvailable(false);
-        const s = (await r.json()) as { available: boolean; retention_days?: number };
+        const s = (await r.json()) as { available: boolean; retention_days?: number; spend?: SpendState; paused?: boolean };
         setAvailable(s.available);
         if (s.retention_days) setRetention(s.retention_days);
+        if (s.spend) setSpend(s.spend);
+        setPaused(s.paused === true);
       })
       .catch(() => setAvailable(false));
     void loadList();
@@ -87,9 +91,20 @@ export function useChat() {
           void loadList();
         } else {
           let error: string = t.ask.failed;
-          if (res.status === 503) error = t.ask.notOn;
-          else if (res.status === 404) error = t.ask.gone;
-          else if (res.status === 409) {
+          if (res.status === 503) {
+            const b = (await res.json().catch(() => null)) as { detail?: { code?: string } } | null;
+            if (b?.detail?.code === "paused") {
+              setPaused(true);
+              error = t.ask.notAskedPaused;
+            } else error = t.ask.notOn;
+          } else if (res.status === 404) error = t.ask.gone;
+          else if (res.status === 429) {
+            const refused = spendRefusal(await res.json().catch(() => null));
+            if (refused) {
+              setSpend(refused); // the notice by the question box says which limit and when it resets
+              error = t.ask.notAsked;
+            }
+          } else if (res.status === 409) {
             const b = (await res.json().catch(() => null)) as { detail?: { code?: string } } | null;
             error = b?.detail?.code === "conversation_full" ? t.ask.tooLong : t.ask.noData;
           }
@@ -120,5 +135,5 @@ export function useChat() {
     }
   }, [active, busy, loadList, t]);
 
-  return { turns, busy, available, retention, sessions, active, note, open, send, remove };
+  return { turns, busy, available, retention, sessions, active, note, spend, paused, open, send, remove };
 }

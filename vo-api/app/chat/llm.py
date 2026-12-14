@@ -6,6 +6,8 @@ from typing import Any, Protocol
 
 import httpx
 
+from app.chat.prices import USAGE_KEYS
+
 API_URL = "https://api.anthropic.com/v1/messages"
 API_VERSION = "2023-06-01"
 
@@ -42,15 +44,15 @@ class AnthropicLLM:
             raise LLMError(f"model returned HTTP {resp.status_code}")
         data = resp.json()
         usage = data.get("usage") or {}
-        return LLMReply(data.get("content") or [], data.get("stop_reason") or "",
-                        {k: int(usage.get(k) or 0) for k in ("input_tokens", "output_tokens")})
+        # all four counts: the cost ledger prices cache writes and reads too (app/chat/prices.py)
+        return LLMReply(data.get("content") or [], data.get("stop_reason") or "", {k: int(usage.get(k) or 0) for k in USAGE_KEYS})
 
 
 class FakeLLM:
     """Replies from a script: each item is a list of content blocks (or an LLMReply). Records what it was sent."""
 
-    def __init__(self, script: list[Any]):
-        self.script, self.calls = list(script), []
+    def __init__(self, script: list[Any], *, model: str = "claude-sonnet-5-5"):
+        self.script, self.calls, self.model = list(script), [], model  # `model` only names the price the ledger uses; nothing is called
 
     async def complete(self, system, messages, tools):
         self.calls.append({"system": system, "messages": [dict(m) for m in messages], "tools": tools})

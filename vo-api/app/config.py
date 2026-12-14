@@ -47,6 +47,15 @@ class Settings(BaseSettings):
     demo_mode: bool = False  # a DEMO instance: the Office floor may animate clearly labelled sample activity. Never set on an instance with real data.
     chat_retention_days: int = 90  # a conversation idle this long is deleted (content and all); the audit log keeps only that it happened
 
+    # The spend caps (app/spend.py), in Saudi riyals of model usage (Anthropic bills in dollars; app/chat/prices.py converts at the fixed 3.75).
+    # The SOW (S15, "Spend this month, cap per department") asks for a monthly cap per department; the office-wide daily cap is a guard against a
+    # runaway loop burning a month in an hour (decided 2026-12-14). Days and months follow sync_tz. A department not listed gets
+    # spend_default_monthly_sar. A cap of 0 stops every paid call it covers. Env example: VO_SPEND_DEPARTMENT_MONTHLY_SAR='{"bi": 225}'.
+    # The amounts are first defaults (2026-12-14: the earlier 60 / 20 / 10 US dollars in riyals), to be confirmed with the client.
+    spend_department_monthly_sar: dict[str, float] = {"bi": 225.0}
+    spend_default_monthly_sar: float = 75.0
+    spend_office_daily_sar: float = 37.5
+
     # The alert path (app/alerts). Off until VO_ALERTS_ENABLED is true AND an SMTP host and a from address are set; nothing is queued while it is off,
     # so switching it on never sends old news. Email only for now (push is not built).
     alerts_enabled: bool = False

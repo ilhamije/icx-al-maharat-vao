@@ -3,10 +3,11 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChatAnswer } from "@/components/ChatAnswer";
-import { sessionLabel } from "@/lib/chat";
+import { sessionLabel, spendMessageKey } from "@/lib/chat";
 import { useChatDockSlot, useChatPane, usePendingQuestion } from "@/lib/chatDock";
 import { escape, INITIAL, reduce } from "@/lib/chatWidget";
 import { fill } from "@/lib/findings";
+import { formatDateTime } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
 import { useCurrentPageContext } from "@/lib/pageContext";
 import { useChat } from "@/lib/useChat";
@@ -14,12 +15,13 @@ import { useChat } from "@/lib/useChat";
 // "Ask the Accountant": the chat pane beside the sidebar. Mounted once in the Shell, so the conversation is kept while people move between pages
 // and while the pane is closed. The pane is opened by the button in the header (see ChatToggle); this component only draws the panel into it.
 export function ChatWidget() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const w = t.chatWidget;
   const chat = useChat();
   const pageContext = useCurrentPageContext();
   const available = chat.available === true;
-  const canAsk = available;
+  const limit = spendMessageKey(chat.spend); // a reached spend cap: no new question until it resets
+  const canAsk = available && !limit && !chat.paused;
   const { open, setOpen } = useChatPane();
   const slot = useChatDockSlot();
   const [s, dispatch] = useReducer(reduce, INITIAL);
@@ -142,6 +144,12 @@ export function ChatWidget() {
           </div>
 
           <form className="chat-form" onSubmit={(e) => { e.preventDefault(); submit(text); }}>
+            {chat.paused && <p className="error" role="status" style={{ margin: 0 }}>{t.ask.paused}</p>}
+            {limit && !chat.paused && (
+              <p className="error" role="status" style={{ margin: 0 }}>
+                {fill(t.ask[limit], { time: chat.spend.resets_at ? formatDateTime(chat.spend.resets_at, lang) : "-" })}
+              </p>
+            )}
             {context && (
               <span className="chat-context">
                 <span>{fill(w.context, { label: context.label })}</span>
@@ -156,6 +164,7 @@ export function ChatWidget() {
               rows={2}
               maxLength={2000}
               dir="auto"
+              disabled={!!limit || chat.paused}
               placeholder={t.ask.placeholder}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { columnsOf, dataNote, groupKind, periodOf, sessionLabel, sourceText, turnsFrom, type Turn } from "./chat";
+import { columnsOf, dataNote, groupKind, OPEN_SPEND, periodOf, sessionLabel, sourceText, spendMessageKey, spendRefusal, turnsFrom, type Turn } from "./chat";
 
 describe("a stored conversation", () => {
   const data = { state: "ok" as const, data_time: null };
@@ -89,5 +89,29 @@ describe("aging results", () => {
 
   it("prints a plain query unchanged", () => {
     expect(sourceText({ model: "m", domain: [], groupby: [], aggregates: ["x:sum"] })).toBe("m\nfilter: []\ngroup by: -\nsum: x:sum");
+  });
+});
+
+describe("the spend caps", () => {
+  it("reads a 429 spend refusal and ignores any other body", () => {
+    expect(spendRefusal({ detail: { code: "spend_cap", cap: "office_daily", resets_at: "2026-12-14T21:00:00+00:00" } })).toEqual({
+      blocked: true,
+      cap: "office_daily",
+      resets_at: "2026-12-14T21:00:00+00:00",
+    });
+    expect(spendRefusal({ detail: { code: "spend_cap", cap: "something_new" } })).toEqual({ blocked: true, cap: null, resets_at: null });
+    expect(spendRefusal({ detail: "Too many requests" })).toBeNull();
+    expect(spendRefusal(null)).toBeNull();
+  });
+  it("words today's limit or this month's, and says nothing while there is room", () => {
+    expect(spendMessageKey(OPEN_SPEND)).toBeNull();
+    expect(spendMessageKey({ blocked: true, cap: "office_daily", resets_at: null })).toBe("spendDaily");
+    expect(spendMessageKey({ blocked: true, cap: "department_monthly", resets_at: null })).toBe("spendMonthly");
+    expect(spendMessageKey({ blocked: true, cap: null, resets_at: null })).toBe("spendMonthly"); // unknown: the longer wait is the safer word
+  });
+  it("keeps why a stored answer stopped", () => {
+    const data = { state: "ok" as const, data_time: null };
+    const [turn] = turnsFrom([{ role: "assistant", content: "", reply: { evidence: [], complete: false, stopped: "spend", data }, at: "" }]);
+    expect(turn.reply?.stopped).toBe("spend");
   });
 });

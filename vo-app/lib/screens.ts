@@ -13,7 +13,9 @@ export type Capability =
   | "read_audit_emails"
   | "read_audit_summary"
   | "manage_users"
-  | "view_automation";
+  | "view_automation"
+  | "view_control" // the control tower (SOW S15): management and the ICX admin
+  | "pause_office"; // its one switch
 
 export type ScreenKey = keyof Messages["nav"];
 
@@ -32,6 +34,7 @@ export type Screen = {
 export const SCREENS: Screen[] = [
   { key: "dashboard", path: "/dashboard", anyOf: ["view_dashboards"], built: true }, // the animated office (floor, list, sample office): always the first item
   { key: "overview", path: "/overview", anyOf: ["view_findings"], built: true },
+  { key: "control", path: "/control", anyOf: ["view_control"], built: true },
   { key: "dashboards", path: "/dashboards", anyOf: ["view_dashboards"], built: false },
   { key: "review", path: "/review", anyOf: ["decide_findings"], built: true },
   { key: "alerts", path: "/alerts", anyOf: ["view_findings"], built: true },
@@ -51,7 +54,7 @@ export const SCREENS: Screen[] = [
 // The menu groups: what you do every day, the automation an operator watches, what an administrator keeps.
 export type MenuGroup = "work" | "automation" | "admin";
 const GROUP_OF: Record<ScreenKey, MenuGroup> = {
-  dashboard: "work", dashboards: "work", review: "work", alerts: "work", reports: "work", office: "work", overview: "work", ask: "work",
+  dashboard: "work", control: "work", dashboards: "work", review: "work", alerts: "work", reports: "work", office: "work", overview: "work", ask: "work",
   agents: "automation", tools: "automation", queues: "automation", jobs: "automation", activity: "automation",
   rules: "admin", audit: "admin", admin: "admin", sync: "admin", settings: "admin",
 };
@@ -81,10 +84,10 @@ export function landingFor(capabilities: readonly string[]): string {
   return capabilities.includes("view_dashboards") ? "/dashboard" : homeFor(capabilities);
 }
 
-// The first real screen of a role that has no Overview, and where a missing page sends people back to. The Overview and the Dashboard are in the
-// menu but are never this fallback, so adding them did not change where anyone falls back to.
+// The first real screen of a role that has no Overview, and where a missing page sends people back to. The Overview, the Dashboard and the
+// control tower are in the menu but are never this fallback, so adding them did not change where anyone falls back to.
 export function homeFor(capabilities: readonly string[]): string {
-  const list = screensFor(capabilities).filter((s) => !["settings", "dashboard", "overview"].includes(s.key));
+  const list = screensFor(capabilities).filter((s) => !["settings", "dashboard", "overview", "control"].includes(s.key));
   return (list[0] ?? SCREENS[SCREENS.length - 1]).path;
 }
 

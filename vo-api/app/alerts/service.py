@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.alerts.logic import AUDIENCE, Condition, conditions, render
 from app.alerts.mail import Mailer
 from app.config import Settings
+from app.control import is_paused
 from app.findings_logic import load_thresholds
 from app.models import AlertNotice, AppSetting, AuditEvent, Finding, User, as_utc, utcnow
 from app.sync.status import freshness
@@ -63,8 +64,12 @@ async def queue(sm: async_sessionmaker[AsyncSession], settings: Settings, *, now
 
 
 async def deliver(sm: async_sessionmaker[AsyncSession], settings: Settings, mailer: Mailer, *, now: dt.datetime | None = None) -> int:
-    """Sends what is due, ONE email per person per call (their notices grouped). Returns the number of emails sent."""
+    """Sends what is due, ONE email per person per call (their notices grouped). Returns the number of emails sent. Nothing is sent while the
+    control tower's switch is on: the notices wait, and expire as usual."""
     now = now or utcnow()
+    async with sm() as s:
+        if await is_paused(s):
+            return 0
     expire = now - dt.timedelta(hours=settings.alerts_expire_hours)
     retry = now - dt.timedelta(minutes=settings.alerts_retry_minutes)
     async with sm() as s:

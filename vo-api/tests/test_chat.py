@@ -214,11 +214,13 @@ async def test_anthropic_client_shape_and_error_hides_body():
     def handler(req: httpx.Request):
         seen["h"], seen["b"] = req.headers, req.content
         return httpx.Response(200, json={"content": [{"type": "text", "text": "hi"}], "stop_reason": "end_turn",
-                                         "usage": {"input_tokens": 3, "output_tokens": 2}})
+                                         "usage": {"input_tokens": 3, "output_tokens": 2, "cache_read_input_tokens": 7}})
 
     llm = AnthropicLLM("k-123", "claude-sonnet-5-5", client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
     r = await llm.complete("sys", [{"role": "user", "content": "q"}], [])
-    assert r.content[0]["text"] == "hi" and r.usage == {"input_tokens": 3, "output_tokens": 2}
+    assert r.content[0]["text"] == "hi"
+    # all four counts are read (the cost ledger prices cache writes and reads); a count the API left out is zero
+    assert r.usage == {"input_tokens": 3, "output_tokens": 2, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 7}
     assert seen["h"]["x-api-key"] == "k-123" and seen["h"]["anthropic-version"] == "2023-06-01"
 
     bad = AnthropicLLM("k-123", "m", client=httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(500, text="BODY k-123"))))

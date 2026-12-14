@@ -52,6 +52,14 @@ C = Capability
         (Role.ICX_ADMIN, C.VIEW_DASHBOARDS, True),  # decided 2026-12-06: Dashboard and Ask the Accountant (plan: "limited", support-access grant not built)
         (Role.ICX_ADMIN, C.VIEW_FINDINGS, False),
         (Role.ICX_ADMIN, C.APPROVE_PROPOSALS, False),
+        (Role.MANAGEMENT, C.VIEW_CONTROL, True),  # the control tower (SOW S15), decided 2026-12-14
+        (Role.ICX_ADMIN, C.VIEW_CONTROL, True),
+        (Role.REVIEWER, C.VIEW_CONTROL, False),
+        (Role.AUDITOR, C.VIEW_CONTROL, False),
+        (Role.MANAGEMENT, C.PAUSE_OFFICE, True),  # the one switch (SOW S15: "anything can be paused from one switch")
+        (Role.ICX_ADMIN, C.PAUSE_OFFICE, True),
+        (Role.REVIEWER, C.PAUSE_OFFICE, False),
+        (Role.AUDITOR, C.PAUSE_OFFICE, False),
     ],
 )
 def test_role_matrix(role, cap, allowed):
