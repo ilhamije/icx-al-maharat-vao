@@ -4,7 +4,7 @@ export const PERIODS = ["this_month", "last_month", "this_quarter", "this_year"]
 export type Period = (typeof PERIODS)[number];
 
 export type Card = {
-  id: "sales" | "purchases" | "receivables" | "payables" | "cash_and_bank";
+  id: "sales" | "purchases" | "receivables" | "payables" | "cash_and_bank" | "collected";
   value: number;
   previous: number | null;
   change_pct: number | null;
@@ -53,6 +53,7 @@ export type Breakdown = {
   date_from: string;
   date_to: string;
   months: { month: string; value: number }[];
+  collected_months?: { month: string; value: number }[]; // money collected per month, the same 12 months (added 2026-12-14)
   top_customers: Ranked[];
   top_suppliers: Ranked[];
   customers_truncated: boolean;
@@ -84,4 +85,13 @@ export function barsOf(months: { month: string; value: number }[]): Bar[] {
 export function sharePercent(value: number, max: number): number {
   if (max <= 0 || value <= 0) return 0;
   return Math.min(100, Math.max(3, Math.round((value / max) * 100)));
+}
+
+// The points of a sparkline: 12 monthly values scaled into a w x h box (y down), the lowest value at the bottom. Empty or all-zero: no line
+// (a flat line at zero would look like a real "nothing happened" when the data simply is not there).
+export function sparkPoints(values: readonly number[], w: number, h: number): string | null {
+  if (values.length < 2 || values.every((v) => v === 0)) return null;
+  const lo = Math.min(...values), hi = Math.max(...values);
+  const span = hi - lo || 1;
+  return values.map((v, i) => `${((i / (values.length - 1)) * w).toFixed(1)},${(h - ((v - lo) / span) * h).toFixed(1)}`).join(" ");
 }

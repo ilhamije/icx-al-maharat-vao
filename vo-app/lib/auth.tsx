@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import * as api from "./api";
 import { LANG_COOKIE } from "./i18n";
 import { clearSessionHint, setSessionHint } from "./sessionHint";
-import { applySkin, currentSkin } from "./theme";
 import { useI18n } from "./i18n/provider";
 
 type Status = "loading" | "authed" | "anon" | "offline";
@@ -46,8 +45,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setStatus(user ? "authed" : "anon");
     if (user) setSessionHint();
     else clearSessionHint();
-    // The look saved on the account wins over whatever this browser had (another person may have used it before).
-    if (user && user.theme !== currentSkin()) applySkin(user.theme);
     // On a new device (no language cookie yet) adopt the language saved on the account.
     if (user && !hasLangCookie() && user.language !== lang) {
       setLangCookie(user.language);

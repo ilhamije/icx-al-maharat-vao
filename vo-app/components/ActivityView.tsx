@@ -8,12 +8,13 @@ import {
   BOX, CHIP, CLUSTER, EDGES, EXAMPLE_ROUTE, MAP, SPECIALISTS, center, chipPos, edgePoints, formatClock, isPlanned, liveEdges, mirrorLeft, mirrorX,
   newEvents, pathFor, routeFor, showExampleOffer, stateRank, toneOf, type Activity, type ActivityEvent, type Fx, type NodeState,
 } from "@/lib/activity";
+import { eventText as eventTextOf } from "@/lib/activityText";
 import { fill } from "@/lib/findings";
 import { Nums } from "@/components/Nums";
 import { countText, type Forms } from "@/lib/plural";
 import { formatDateTime } from "@/lib/format";
 import { dirFor } from "@/lib/i18n";
-import { ROSTER, conceptsFor, isBuilt } from "@/lib/roster";
+import { ROSTER, isBuilt } from "@/lib/roster";
 import { useI18n } from "@/lib/i18n/provider";
 
 const POLL_MS = 5000;
@@ -30,7 +31,7 @@ export function ActivityView({ embedded = false }: { embedded?: boolean }) {
   const [exampleOn, setExampleOn] = useState(false); // an example event is playing (only ever started by the viewer)
   const seen = useRef<Set<string>>(new Set());
   useEffect(() => {
-    // a link from the sample office ("see it on Agent activity") opens the panel of that piece; only a piece that exists is accepted
+    // a link with ?piece=<key> opens the panel of that piece; only a piece that exists is accepted
     const piece = new URLSearchParams(window.location.search).get("piece");
     if (piece && (ROSTER as readonly string[]).includes(piece)) setSel(piece);
   }, []);
@@ -94,25 +95,7 @@ export function ActivityView({ embedded = false }: { embedded?: boolean }) {
     setTimeout(() => setExampleOn(false), FX_MS + 1500);
   }
 
-  function eventText(e: ActivityEvent): string {
-    const types = a.types as Record<string, string>;
-    if (e.type === "sync_run") {
-      const d = e.detail as Record<string, number | string> | null;
-      const kind = (t.sync.kinds as Record<string, string>)[String(d?.run_kind ?? "")] ?? String(d?.run_kind ?? "");
-      const head = fill(types.sync_run, { kind });
-      return d ? `${head}: ${fill(types.sync_run_detail, { created: d.created, updated: d.updated, deleted: d.deleted, repaired: d.repaired, errors: d.errors })}` : head;
-    }
-    if (e.type === "sync_proof") return `${types.sync_proof}: ${e.result === "ok" ? types.sync_proof_ok : types.sync_proof_failed}`;
-    if (e.type === "question_asked") {
-      // the steps are what the event record holds: how many model steps and which metrics were read (management gets no detail)
-      const d = e.detail as { steps?: number; tools?: string[] } | null;
-      if (!d) return types.question_asked;
-      const tools = d.tools?.length ? d.tools.join(", ") : types.question_no_tools;
-      return `${types.question_asked}: ${fill(types.question_detail, { steps: d.steps ?? "?", tools })}`;
-    }
-    const base = types[e.type] ?? e.type; // an event this screen has no words for is shown as it is
-    return e.type === "finding_created" && e.detail?.demo ? `${base} (${a.demo})` : base;
-  }
+  const eventText = (e: ActivityEvent): string => eventTextOf(e, t);
 
   const rows = [...data.nodes].filter((n) => n.built).sort((x, y) => stateRank(x.state) - stateRank(y.state));
 
@@ -214,9 +197,6 @@ export function ActivityView({ embedded = false }: { embedded?: boolean }) {
                   <button type="button" className="btn btn-quiet" onClick={() => setSel(null)}>{a.panelClose}</button>
                 </div>
                 <p><span className={`apill st-${st}`}>{stateLabel(st)}</span></p>
-                {conceptsFor(sel).length > 0 && (
-                  <p className="muted small">{fill(a.panelConcept, { names: conceptsFor(sel).map((id) => t.office.sim.agents[id]).join(", ") })}</p>
-                )}
                 {isPlanned(st) ? (
                   <p className="muted">{a.panelPlanned}</p>
                 ) : (

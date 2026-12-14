@@ -25,26 +25,35 @@ const ratio = (a: string, b: string): number => {
 };
 
 const globals = css("globals.css");
-const skins = css("skins.css");
+// One look since 2026-12-14 (the scope of work's Midnight), in two appearances.
 const LOOKS: Record<string, Record<string, string>> = {
-  "Calm, light": tokens(blockAfter(globals, ":root {")),
-  "Calm, dark": tokens(blockAfter(globals, "@media (prefers-color-scheme: dark) {\n  :root {")),
-  Cyberpunk: tokens(blockAfter(skins, '[data-office-skin="cyber"] {')),
-  Pixel: tokens(blockAfter(skins, '[data-office-skin="pixel"] {')),
+  "Midnight, dark": tokens(blockAfter(globals, ':root, html[data-appearance="dark"] {')),
+  "Midnight, light": tokens(blockAfter(globals, 'html[data-appearance="light"] {')),
 };
 const TEXT = ["text", "muted", "brand", "danger", "ok", "warn"];
-const SURFACES = ["bg", "surface", "accent-bg"];
+const SURFACES = ["bg", "surface", "surface-subtle", "accent-bg"];
 
 describe.each(Object.entries(LOOKS))("contrast in %s", (_name, t) => {
   it("defines every colour that is checked", () => {
-    for (const k of [...TEXT, ...SURFACES]) expect(t[k], `--${k}`).toMatch(/^#[0-9a-f]{6}$/i);
+    for (const k of [...TEXT, ...SURFACES, "brand-contrast", "sb-bg", "sb-text", "sb-muted", "sb-strong"]) expect(t[k], `--${k}`).toMatch(/^#[0-9a-f]{6}$/i);
   });
   it("gives every text colour 4.5:1 on every surface", () => {
     const failures: string[] = [];
     for (const s of SURFACES) for (const f of TEXT) if (ratio(t[f], t[s]) < 4.5) failures.push(`${f} on ${s} = ${ratio(t[f], t[s]).toFixed(2)}`);
     expect(failures).toEqual([]);
   });
-  it("gives the state colours 3:1 against the surface where they are drawn as shapes and outlines", () => {
-    for (const f of ["danger", "ok", "warn", "brand"]) expect(ratio(t[f], t.surface), f).toBeGreaterThanOrEqual(3);
+  it("gives the menu text 4.5:1 on the menu", () => {
+    for (const f of ["sb-text", "sb-muted", "sb-strong"]) expect(ratio(t[f], t["sb-bg"]), f).toBeGreaterThanOrEqual(4.5);
+  });
+  it("gives the text on a filled button 4.5:1 (the button colour stands for its gradient)", () => {
+    expect(ratio(t["brand-contrast"], t.brand)).toBeGreaterThanOrEqual(4.5);
+  });
+  it("gives the white count on a menu badge 4.5:1 (the scope's own blue and red were 3.2:1 and 3.0:1)", () => {
+    for (const b of ["badge", "badge-red"]) expect(ratio("#ffffff", t[b]), b).toBeGreaterThanOrEqual(4.5);
+  });
+  it("gives the state colours on their own tints 4.5:1 (the pills)", () => {
+    expect(ratio(t.ok, t["ok-bg"])).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(t.danger, t["review-bg"])).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(t["sev-med-text"], t["sev-med-bg"])).toBeGreaterThanOrEqual(4.5);
   });
 });

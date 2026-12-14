@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatAmount, formatDate, formatDateTime, formatMoney, formatMonth, formatRelative, odooRecordUrl } from "./format";
+import { formatAmount, formatCompact, formatDate, formatDateTime, formatMoney, formatMonth, formatRelative, odooRecordUrl } from "./format";
 
 describe("money", () => {
   it("always shows the currency and two decimals, in both languages", () => {
@@ -92,5 +92,17 @@ describe("month labels", () => {
   it("shows anything that is not a month key as it is, never a made-up date", () => {
     expect(formatMonth("none", "en")).toBe("none");
     expect(formatMonth("2026-13", "en")).not.toBe("");
+  });
+});
+
+describe("compact figures", () => {
+  it("writes the scope's short figures with one decimal at most, in Latin digits (the same in both languages)", () => {
+    expect(formatCompact(15_412_000)).toBe("15.4M");
+    expect(formatCompact(742_300.5)).toBe("742.3K");
+    expect(formatCompact(980)).toBe("980");
+    expect(formatCompact(-1_250_000)).toBe("-1.3M");
+    expect(formatCompact(412_980.75)).toBe("413K");
+    expect(formatCompact(2_400_000_000)).toBe("2.4B");
+    expect(formatCompact(999.4)).toBe("999.4");
   });
 });

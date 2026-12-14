@@ -66,3 +66,28 @@ describe("data note", () => {
     expect(dataNote({ state: "no_data", data_time: null })).toBeNull();
   });
 });
+
+describe("aging results", () => {
+  it("knows the age buckets only when grouped by bucket", () => {
+    expect(groupKind("31_60", "bucket")).toBe("bucket");
+    expect(groupKind("no_due_date", "bucket")).toBe("bucket");
+    expect(groupKind("31_60", "customer")).toBe("text"); // a customer happening to be called that stays a name
+    expect(groupKind("something", "bucket")).toBe("text");
+  });
+
+  it("prints each bucket's own due-date filter under the base query", () => {
+    const text = sourceText({
+      model: "account.move",
+      domain: [["state", "=", "posted"]],
+      groupby: [],
+      aggregates: ["amount_residual_signed:sum"],
+      buckets: { not_due: [["invoice_date_due", ">=", "2026-12-14"]] },
+    });
+    expect(text).toContain('filter: [["state","=","posted"]]');
+    expect(text).toContain('one query per bucket:\n  not_due: filter + [["invoice_date_due",">=","2026-12-14"]]');
+  });
+
+  it("prints a plain query unchanged", () => {
+    expect(sourceText({ model: "m", domain: [], groupby: [], aggregates: ["x:sum"] })).toBe("m\nfilter: []\ngroup by: -\nsum: x:sum");
+  });
+});

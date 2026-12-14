@@ -1,77 +1,82 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-// Type rules that must not drift (2026-11-30). Read from the real stylesheets, like contrast.test.ts.
-const css = (f: string) => readFileSync(new URL(`../app/${f}`, import.meta.url), "utf8");
-const globals = css("globals.css");
-const skins = css("skins.css");
-const layout = readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8");
+// Type rules that must not drift (rewritten 2026-12-14 with the one look of the scope of work). Read from the real stylesheets and components.
+// The complaint they answer: lines next to each other in slightly different sizes (about 30 sizes were in use) are tiring to read.
+const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+const globals = read("app/globals.css");
+const office = read("app/office.css");
+const SHEETS = [["globals.css", globals], ["office.css", office]] as const;
+const SCALE: Record<string, number> = { "--fs-xs": 12, "--fs-sm": 13, "--fs-base": 14, "--fs-md": 15, "--fs-lg": 17, "--fs-xl": 20, "--fs-2xl": 24, "--fs-3xl": 28, "--fs-display": 56 };
+const rootBlock = globals.slice(globals.indexOf(":root {"), globals.indexOf("}", globals.indexOf(":root {")));
 
-describe("type sizes", () => {
-  it("no font-size under 12px anywhere in the stylesheets (13px for dense data rows is set by hand)", () => {
-    const small: string[] = [];
-    for (const [file, text] of [["globals.css", globals], ["skins.css", skins]] as const) {
+describe("one type scale", () => {
+  it("defines the scale once, in the root tokens", () => {
+    for (const [k, px] of Object.entries(SCALE)) expect(rootBlock, k).toMatch(new RegExp(`${k}:\\s*${px}px`));
+    for (const k of ["--lh-tight", "--lh-snug", "--lh-body"]) expect(rootBlock, k).toContain(k + ":");
+  });
+  it("every font-size in the stylesheets is a token of the scale (the only literal: 16px in a phone's fields, against iOS zoom)", () => {
+    const loose: string[] = [];
+    for (const [file, text] of SHEETS) {
       text.split("\n").forEach((line, i) => {
-        for (const m of line.matchAll(/font-size:\s*([\d.]+)(px|rem|em)/g)) {
-          const px = m[2] === "px" ? Number(m[1]) : Number(m[1]) * 16;
-          if (px < 12) small.push(`${file}:${i + 1} ${m[0]} = ${px}px`);
+        if (/^\s*(--fs-|html\[lang="ar"\] \{)/.test(line) || /^\s*:root/.test(line)) return; // the token definitions themselves
+        for (const m of line.matchAll(/font-size:\s*([^;}]+)/g)) {
+          const v = m[1].trim();
+          if (/^var\(--fs-[a-z0-9]+\)$/.test(v)) continue;
+          if (v === "16px" && /field|textarea|of-command input/.test(line)) continue;
+          loose.push(`${file}:${i + 1} font-size: ${v}`);
         }
       });
     }
-    expect(small).toEqual([]);
+    expect(loose).toEqual([]);
+  });
+  it("no component sets a font size inline", () => {
+    for (const f of ["components/EvidenceTable.tsx", "app/global-error.tsx", "components/OfficeMoney.tsx", "components/OfficeRooms.tsx"]) {
+      expect(read(f), f).not.toMatch(/fontSize/);
+    }
+  });
+  it("nothing is smaller than 12px, and Arabic is set one step larger with more line height", () => {
+    expect(Math.min(...Object.values(SCALE))).toBe(12);
+    const ar = globals.slice(globals.indexOf('html[lang="ar"] {'), globals.indexOf("}", globals.indexOf('html[lang="ar"] {')));
+    expect(ar).toMatch(/--fs-base:\s*15px/);
+    expect(ar).toMatch(/--fs-xs:\s*13px/);
+    expect(ar).toMatch(/--lh-body:\s*1\.[7-9]/);
+  });
+  it("the body reads at the base size with the body line height", () => {
+    const body = globals.match(/\nbody \{[^}]*\}/)?.[0] ?? "";
+    expect(body).toContain("font-size: var(--fs-base)");
+    expect(body).toContain("line-height: var(--lh-body)");
+  });
+  it("small text is one size, wherever it comes from (<small> and .small)", () => {
+    expect(globals).toMatch(/small, \.small \{ font-size: var\(--fs-sm\)/);
   });
 });
 
-describe("type tokens", () => {
-  it("Calm defines every token: body, display, numbers, the audit wall font, tiny labels", () => {
-    const root = globals.slice(globals.indexOf(":root {"), globals.indexOf("}", globals.indexOf(":root {")));
-    for (const t of ["--font-body", "--font-display", "--font-num", "--num-features", "--font-wall", "--wall-size", "--font-tiny"]) expect(root, t).toContain(t + ":");
-    expect(root).toContain("IBM Plex Mono"); // the audit wall
-    expect(root).toMatch(/--wall-size:\s*13px/);
+describe("one look", () => {
+  it("the old looks are gone: no Calm, Cyberpunk or Pixel, no skin attribute, no Changa or Handjet", () => {
+    const layout = read("app/layout.tsx");
+    for (const text of [globals, office, layout]) {
+      expect(text).not.toMatch(/data-skin|data-office-skin|Orbitron|Pixelify|Silkscreen|Changa|Handjet/);
+    }
   });
-  it("Cyberpunk: Orbitron for titles only, JetBrains Mono numbers with a slashed zero, no forced upper case, light letter-spacing", () => {
-    const b = skins.slice(skins.indexOf('[data-office-skin="cyber"] {'), skins.indexOf("}", skins.indexOf('[data-office-skin="cyber"] {')));
-    expect(b).toMatch(/--font-display:\s*"Orbitron"/);
-    expect(b).toMatch(/--font-num:\s*"JetBrains Mono"/);
-    expect(b).toMatch(/--num-features:\s*"zero"/);
-    expect(skins).not.toMatch(/data-office-skin="cyber"\][^{]*\{[^}]*text-transform:\s*uppercase/);
-    expect(skins).not.toMatch(/data-office-skin="cyber"[^{]*(\.btn|\.nav-link)[^{]*\{[^}]*letter-spacing:\s*\.0[3-9]/);
-    expect(skins).toMatch(/h1, h2\) \{[^}]*letter-spacing: \.04em/);
-    expect(skins).toMatch(/\.btn, \.office-seg button, \.chip\) \{[^}]*letter-spacing: \.02em/);
+  it("upper case and letter-spaced mono labels are for English only (they break the joins of Arabic)", () => {
+    for (const [file, text] of SHEETS) {
+      text.split("\n").forEach((line, i) => {
+        if (/text-transform:\s*uppercase/.test(line)) expect(line, `${file}:${i + 1}`).toMatch(/html\[lang="en"\]/);
+      });
+    }
   });
-  it("Pixel: Pixelify Sans for text, JetBrains Mono with a slashed zero for numbers, sizes 16 and 24, never Handjet", () => {
-    const b = skins.slice(skins.indexOf('[data-office-skin="pixel"] {'), skins.indexOf("}", skins.indexOf('[data-office-skin="pixel"] {')));
-    expect(b).toMatch(/--font-body:\s*"Pixelify Sans"/);
-    expect(b).toMatch(/--font-num:\s*"JetBrains Mono"/);
-    expect(b).toMatch(/--num-features:\s*"zero"/);
-    expect(b).toMatch(/--font-tiny:\s*"Silkscreen"/);
-    expect(skins).toMatch(/data-office-skin="pixel"\] \{ font-size: 16px/);
-    expect(skins).toMatch(/data-office-skin="pixel"\] h1 \{ font-size: 24px/);
-  });
-  it("Changa and Handjet are gone, from the styles and from the layout", () => {
-    for (const text of [globals, skins, layout]) expect(text).not.toMatch(/Changa|Handjet/i);
-  });
-  it("the number class reads left to right, in the number font, with the look's font features", () => {
+});
+
+describe("numbers", () => {
+  it("the number class reads left to right, in the number font, with tabular digits from the token", () => {
     const rule = globals.match(/\.num \{[^}]*\}/)?.[0] ?? "";
     expect(rule).toContain("font-family: var(--font-num)");
     expect(rule).toContain("direction: ltr");
     expect(rule).toContain("unicode-bidi: isolate");
     expect(rule).toContain("font-feature-settings: var(--num-features)");
-    expect(rule).not.toContain("font-variant-numeric"); // it would be merged into font-feature-settings and could replace the slashed zero
-  });
-  it("no other rule on .num sets font features: the older one did, and replaced the slashed zero with plain tabular digits (found 2026-11-30)", () => {
-    const rules = [...globals.matchAll(/(^|\n)\.num \{[^}]*\}/g)].map((m) => m[0]);
-    expect(rules).toHaveLength(1);
-    expect(globals).not.toMatch(/\.num\s*\{[^}]*font-variant-numeric/);
-    expect(globals).toContain('--num-features: "tnum"'); // Calm: tabular digits
-    expect(skins.match(/--num-features: "zero", "tnum"/g)).toHaveLength(2); // Cyberpunk and Pixel: slashed zero and tabular digits
-  });
-  it("amounts and ids are not drawn in the system monospace any more", () => {
-    expect(globals).not.toMatch(/ui-monospace, monospace;\s*\}/);
-    expect(globals.match(/\.scene \.sc-(row|dtx|wt)[^}]*ui-monospace/)).toBeNull();
-  });
-  it("letter-spacing and upper case on labels are English only (spacing breaks Arabic joins)", () => {
-    expect(globals).toMatch(/html\[lang="en"\] \.scene \.sc-zt \{ letter-spacing/);
-    expect(globals).toMatch(/html\[lang="en"\] \.sample-tag \{ text-transform: uppercase/);
+    expect(rule).not.toContain("font-variant-numeric");
+    expect(globals).toContain('--num-features: "tnum"');
+    expect([...globals.matchAll(/(^|\n)\.num \{[^}]*\}/g)]).toHaveLength(1);
   });
 });

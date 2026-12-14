@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barsOf, changeText, comparable, isPeriod, sharePercent, trendOf, type Card } from "./dashboards";
+import { barsOf, changeText, comparable, isPeriod, sharePercent, trendOf, type Card, sparkPoints } from "./dashboards";
 
 describe("change", () => {
   it("has a direction only when there is something to compare with", () => {
@@ -64,5 +64,19 @@ describe("share of the largest row", () => {
     expect(sharePercent(0, 100)).toBe(0);
     expect(sharePercent(10, 0)).toBe(0);
     expect(sharePercent(-5, 100)).toBe(0);
+  });
+});
+
+describe("sparkline points", () => {
+  it("scales the values into the box, lowest at the bottom, highest at the top", () => {
+    expect(sparkPoints([0, 5, 10], 100, 20)).toBe("0.0,20.0 50.0,10.0 100.0,0.0");
+  });
+  it("draws no line when there is nothing to draw", () => {
+    expect(sparkPoints([], 100, 20)).toBeNull();
+    expect(sparkPoints([7], 100, 20)).toBeNull();
+    expect(sparkPoints([0, 0, 0], 100, 20)).toBeNull();
+  });
+  it("a flat non-zero series sits on the bottom line instead of dividing by zero", () => {
+    expect(sparkPoints([4, 4], 10, 10)).toBe("0.0,10.0 10.0,10.0");
   });
 });

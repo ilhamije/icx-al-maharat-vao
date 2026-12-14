@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { Attention } from "@/lib/activity";
 import { usePolling } from "@/lib/polling";
 import { apiFetch } from "@/lib/api";
@@ -10,13 +10,15 @@ import { useAuth } from "@/lib/auth";
 import { fill, pick, type Finding, type FindingList } from "@/lib/findings";
 import { countText, type Forms } from "@/lib/plural";
 import { useI18n } from "@/lib/i18n/provider";
-import { canOpen } from "@/lib/screens";
+import { needsYou } from "@/lib/officeRooms";
 
-const SHOWN = 5;
+const SHOWN = 4;
 const REFRESH_MS = 15000;
 
-// Right column of the Office: what needs a person. The attention list comes from Agent activity; the findings are the open ones with the
-// highest score. Reviewers open them in their queue, everyone else in the findings list. Nothing can be decided from here.
+// "Needs you" (scope of work, S01): one list of cards, each with its kind (a pill), a title, one line under it and an Open button. The open
+// findings with the highest score come first (each opens itself in the queue or the findings list), then what the system itself needs (the copy of
+// Odoo is late, and so on). The scope's approvals and decisions arrive with the mission engine; nothing here pretends to them. Nothing can be
+// decided from here: Open goes to the page where it is decided.
 export function OfficeQueue({ attention }: { attention: Attention[] }) {
   const { t, lang } = useI18n();
   const { me } = useAuth();
@@ -25,10 +27,10 @@ export function OfficeQueue({ attention }: { attention: Attention[] }) {
   const [failed, setFailed] = useState(false);
   const caps = me?.capabilities ?? [];
   const canDecide = caps.includes("decide_findings");
-  const canSeeFindings = caps.includes("view_findings"); // the ICX admin has the Dashboard but not the findings: no findings card, no call to /findings
+  const canSeeFindings = caps.includes("view_findings"); // the ICX admin has the Dashboard but not the findings: no findings, no call to /findings
   const openPath = canDecide ? "/review" : "/alerts";
-  // Only what this role can open: a sync problem for the ICX admin, a waiting finding for a role that sees findings (decide -> My queue, else Findings).
-  const items = attention.map((x) => (x.key === "review_open" ? { ...x, path: openPath } : x)).filter((x) => canOpen(caps, x.path));
+  // the findings are listed one by one below, so their summary line from the activity feed is left out once the list is in
+  const system = needsYou(attention, caps).filter((x) => !(x.key === "review_open" && list));
 
   usePolling(async () => {
     if (!canSeeFindings) return true;
@@ -45,49 +47,48 @@ export function OfficeQueue({ attention }: { attention: Attention[] }) {
   }, REFRESH_MS);
 
   const open = list ? list.open_counts.high + list.open_counts.medium + list.open_counts.low : 0;
-  return (
-    <aside className="office-queue" aria-label={o.queueTitle}>
-      <section className="card">
-        <h2>{o.queueTitle}</h2>
-        {items.length === 0 ? (
-          <p className="muted">{o.queueEmpty}</p>
-        ) : (
-          <ul className="plain">
-            {items.map((x) => (
-              <li key={x.key}>
-                <Nums text={countText((t.activity.attention as Record<string, string | Forms>)[x.key] ?? x.key, x.count ?? 0, lang)} />{" "}
-                <Link className="link" href={x.path}>{o.open}</Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+  const total = open + system.reduce((s, x) => s + (x.count ?? 1), 0);
+  const empty = system.length === 0 && (!list || list.items.length === 0);
 
-      {canSeeFindings && <section className="card">
-        <h2>{o.findingsTitle}{list ? <> (<span className="num">{open}</span>)</> : ""}</h2>
-        {list && open > 0 && (
-          <p className="muted small" style={{ marginBlockStart: 0 }}>
-            <Nums text={countText(o.findingsNeed, list.open_counts.high + list.open_counts.medium, lang)} />
-            {list.open_counts.low > 0 && <> <Nums text={fill(o.findingsLow, { n: list.open_counts.low })} /></>}
-          </p>
-        )}
-        {failed && !list && <p className="error" role="alert">{o.findingsFailed}</p>}
-        {list && list.items.length === 0 && <p className="muted">{o.findingsEmpty}</p>}
-        {list && list.has_demo && <p className="muted small">{o.demoData}</p>}
-        <ul className="plain office-findings">
+  return (
+    <section className="card of-needs" aria-labelledby="of-needs-title">
+      <div className="of-panel-head">
+        <h2 id="of-needs-title">{o.queueTitle}</h2>
+        {total > 0 && <span className="of-count num">{total}</span>}
+      </div>
+      {failed && !list && <p className="error" role="alert">{o.findingsFailed}</p>}
+      {list && list.has_demo && <p className="muted small">{o.demoData}</p>}
+      {empty ? (
+        <p className="muted">{o.queueEmpty}</p>
+      ) : (
+        <ul className="of-needs-list">
           {list?.items.map((f: Finding) => (
-            <li key={f.id}>
-              <span className={`pill sev-${f.severity}`}>{t.findings.severity[f.severity]}</span>{" "}
+            <li key={f.id} className="of-need">
+              <div className="of-need-top">
+                <span className="pill sev-low">{o.kind.review}</span>
+                <span className={`pill sev-${f.severity}`}>{t.findings.severity[f.severity]}</span>
+              </div>
               <strong dir="auto">{pick(lang, f.title_en, f.title_ar)}</strong>
-              <small className="muted"> <bdi dir="ltr" className="num">{f.reference}</bdi></small>
+              <span className="of-need-sub"><bdi dir="ltr" className="num">{f.reference}</bdi> · <Nums text={fill(o.findingScore, { score: f.score })} /></span>
+              <Link className="btn btn-quiet of-need-open" href={`${openPath}?f=${encodeURIComponent(f.id)}`}>{o.open}</Link>
+            </li>
+          ))}
+          {system.map((x) => (
+            <li key={x.key} className="of-need">
+              <div className="of-need-top"><span className="pill sev-medium">{o.kind.system}</span></div>
+              <strong><Nums text={countText((t.activity.attention as Record<string, string | Forms>)[x.key] ?? x.key, x.count ?? 0, lang)} /></strong>
+              <Link className="btn btn-quiet of-need-open" href={x.path}>{o.open}</Link>
             </li>
           ))}
         </ul>
-        <div className="row">
-          <Link className="btn btn-quiet" href={openPath}>{canDecide ? t.nav.review : o.allFindings}</Link>
-          {canDecide && <Link className="btn btn-quiet" href="/alerts">{o.allFindings}</Link>}
-        </div>
-      </section>}
-    </aside>
+      )}
+      {list && open > 0 && (
+        <p className="of-need-foot">
+          <Nums text={countText(o.findingsNeed, list.open_counts.high + list.open_counts.medium, lang)} />
+          {list.open_counts.low > 0 && <> <Nums text={fill(o.findingsLow, { n: list.open_counts.low })} /></>}
+          {" "}<Link className="link" href="/alerts">{o.allFindings}</Link>
+        </p>
+      )}
+    </section>
   );
 }

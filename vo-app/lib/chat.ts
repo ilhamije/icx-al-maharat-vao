@@ -1,4 +1,5 @@
-export type Source = { model: string; domain: unknown[]; groupby: string[]; aggregates: string[] };
+// `buckets`: the aging metrics run one query per age bucket; each bucket is the base filter (`domain`) plus its own due-date filter.
+export type Source = { model: string; domain: unknown[]; groupby: string[]; aggregates: string[]; buckets?: Record<string, unknown[]> };
 export type Evidence = {
   metric: string;
   title: string;
@@ -57,17 +58,22 @@ export function periodOf(params: Record<string, unknown>): { from: string | null
 
 // What a value in the "group" column is, so the screen can word it in the language of the page: the API sends "all" for an ungrouped total and
 // "(no partner)" for lines without a customer or supplier, both in English; a month arrives as YYYY-MM.
-export type GroupKind = "all" | "nopartner" | "month" | "text";
+// An aging result is grouped by age bucket (its group_by is "bucket" or left out): the bucket ids are words for the screen to translate.
+export type GroupKind = "all" | "nopartner" | "month" | "bucket" | "text";
+export const BUCKETS = ["not_due", "1_30", "31_60", "61_90", "over_90", "no_due_date"] as const;
 export function groupKind(value: string | number, by: string | undefined): GroupKind {
   if (value === "all") return "all";
   if (value === "(no partner)") return "nopartner";
   if (by === "month" && typeof value === "string" && /^\d{4}-\d{2}$/.test(value)) return "month";
+  if (by === "bucket" && typeof value === "string" && (BUCKETS as readonly string[]).includes(value)) return "bucket";
   return "text"; // a customer, a supplier, anything else: shown exactly as it came
 }
 
 // The query as the plain text a person can read and copy.
 export function sourceText(s: Source): string {
-  return `${s.model}\nfilter: ${JSON.stringify(s.domain)}\ngroup by: ${s.groupby.join(", ") || "-"}\nsum: ${s.aggregates.join(", ")}`;
+  const base = `${s.model}\nfilter: ${JSON.stringify(s.domain)}\ngroup by: ${s.groupby.join(", ") || "-"}\nsum: ${s.aggregates.join(", ")}`;
+  const parts = Object.entries(s.buckets ?? {}).map(([k, d]) => `  ${k}: filter + ${JSON.stringify(d)}`);
+  return parts.length ? `${base}\none query per bucket:\n${parts.join("\n")}` : base;
 }
 
 // Which note to show above an answer: a stale copy is a warning, an unchecked one is a hint, a proven one shows its time.

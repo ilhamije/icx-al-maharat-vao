@@ -28,6 +28,19 @@ export function formatMoney(amount: number | string, currency: string | null | u
   }).format(n);
 }
 
+// A big figure at a glance, as the scope of work's cards write it: "15.4M", "742.3K", "980". One decimal at most, Latin digits, no currency
+// (the card prints the currency beside it, smaller). The exact amount is always given too (as the card's title and to screen readers).
+// The same in both languages: the Arabic compact words ("ألف", "مليون") inside a left-to-right figure scramble its order.
+export function formatCompact(amount: number): string {
+  if (!Number.isFinite(amount)) return String(amount);
+  // written by hand: Intl's compact notation is "413K" in one engine and "413k" in another
+  const abs = Math.abs(amount);
+  const [div, unit] = abs >= 1e9 ? [1e9, "B"] : abs >= 1e6 ? [1e6, "M"] : abs >= 1e3 ? [1e3, "K"] : [1, ""];
+  const v = (Math.sign(amount) * Math.round((abs / div) * 10)) / 10; // half away from zero, the same for a credit and a debit
+  const text = Number.isInteger(v) ? String(v) : v.toFixed(1);
+  return `${text}${unit}`;
+}
+
 // Amounts of a journal line are shown as a plain number (the currency is in the table header or the totals row).
 export function formatAmount(amount: number | string, lang: Lang): string {
   const n = typeof amount === "string" ? Number(amount.replace(/,/g, "")) : amount;

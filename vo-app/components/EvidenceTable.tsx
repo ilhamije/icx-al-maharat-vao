@@ -2,6 +2,7 @@
 
 import { columnsOf, groupKind, periodOf, sourceText, type Evidence } from "@/lib/chat";
 import { formatAmount, formatDate, formatMonth } from "@/lib/format";
+import { fill } from "@/lib/findings";
 import { useI18n } from "@/lib/i18n/provider";
 
 // The figures behind an answer or a card: the rows and the exact query. Shared by Ask the Accountant and the finance summary,
@@ -12,16 +13,20 @@ export function EvidenceTable({ e }: { e: Evidence }) {
   const p = periodOf(e.params);
   const day = (d: string | null) => (d ? formatDate(`${d}T12:00:00Z`, lang) : "…");
   const words = (t.ask.metrics as Record<string, { title: string; note: string }>)[e.metric]; // the API names are English: translate by metric id
-  // "by month", "by customer" (sales, receivables), "by supplier" (purchases, payables)
-  const by = e.params.group_by === "partner" ? (e.metric === "purchases" || e.metric === "payables" ? "supplier" : "customer") : e.params.group_by;
+  // "by month", "by customer" (sales, receivables, collections), "by supplier" (purchases, payables); aging is "by age" unless grouped by partner
+  const aging = e.metric.endsWith("_aging");
+  const supplierSide = e.metric === "purchases" || e.metric === "payables" || e.metric === "payables_aging";
+  const by = e.params.group_by === "partner" ? (supplierSide ? "supplier" : "customer") : aging ? "bucket" : e.params.group_by;
+  const asOf = typeof e.params.as_of === "string" && /^\d{4}-\d{2}-\d{2}$/.test(e.params.as_of) ? e.params.as_of : null;
   const grouped = typeof by === "string" ? (t.ask.groupBy as Record<string, string>)[by] : undefined;
   // the first column is named for what it groups by: Month, Customer, Supplier (else the generic "Group")
   const groupName = typeof by === "string" ? (t.ask.groupColumn as Record<string, string>)[by] : undefined;
   const label = (c: string) => (c === "group" && groupName) || (t.ask.columns as Record<string, string>)[c] || c;
   const cell = (c: string, v: string | number) => {
-    if (typeof v === "number") return c === "documents" || c === "lines" ? v : formatAmount(v, lang);
+    if (typeof v === "number") return c === "documents" || c === "lines" || c === "payments" ? v : formatAmount(v, lang);
     if (c !== "group") return v;
     const kind = groupKind(v, typeof by === "string" ? by : undefined);
+    if (kind === "bucket") return (t.ask.buckets as Record<string, string>)[v] ?? v;
     return kind === "all" ? t.ask.all : kind === "nopartner" ? t.ask.noPartner : kind === "month" ? formatMonth(v, lang) : v;
   };
   return (
@@ -30,6 +35,7 @@ export function EvidenceTable({ e }: { e: Evidence }) {
         {words?.title ?? e.title}
         {grouped && <span className="muted"> · {grouped}</span>}
         {p && <span className="muted"> · <span dir="ltr">{day(p.from)} – {day(p.to)}</span></span>}
+        {asOf && <span className="muted"> · {fill(t.ask.asOf, { date: day(asOf) })}</span>}
       </summary>
       <p className="muted" dir="auto">{words?.note ?? e.note}</p>
       {e.rows.length === 0 ? (
@@ -57,7 +63,7 @@ export function EvidenceTable({ e }: { e: Evidence }) {
       )}
       {e.truncated && <p className="muted">{t.ask.truncated}</p>}
       <p className="muted" style={{ marginBlockEnd: ".2rem" }}>{t.ask.source}</p>
-      <pre dir="ltr" style={{ margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: ".85rem" }}>{sourceText(e.source)}</pre>
+      <pre dir="ltr" className="source-text">{sourceText(e.source)}</pre>
     </details>
   );
 }

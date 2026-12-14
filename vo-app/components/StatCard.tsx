@@ -22,7 +22,8 @@ export function StatCard({ label, value, hint, icon, tone, href }: {
           </svg>
         </span>
       </span>
-      <strong className="stat-value num">{value}</strong>
+      {/* a figure is set big and left to right; a word (such as "Matches the source") reads at title size in the page's own direction */}
+      <strong className={typeof value === "number" || /^[\d.,\s…%+-]+$/.test(String(value)) ? "stat-value num" : "stat-value stat-value-text"}>{value}</strong>
       {hint && <span className="stat-hint">{hint}</span>}
     </>
   );
