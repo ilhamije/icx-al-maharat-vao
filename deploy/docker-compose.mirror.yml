@@ -66,7 +66,7 @@ services:
   # with `./scripts/mirror.sh --profile web up -d cloudflared`. Cloudflare Access (email code) must be in front BEFORE the
   # public hostname is added in the tunnel (guide section 6). The tunnel's service URL is http://odoo:8069.
   cloudflared:
-    image: cloudflare/cloudflared:latest  # TODO pin a version tag once it is running (docker image ls shows the one pulled)
+    image: cloudflare/cloudflared:2026.12.0  # pinned 2026-12-15; to upgrade, change the tag, then pull and recreate this service
     profiles: ["web"]
     restart: unless-stopped
     depends_on:
