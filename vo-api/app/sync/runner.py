@@ -44,7 +44,8 @@ ACTIVITY_PARENTS = frozenset({"res.partner", "account.move", "account.payment"})
 
 @dataclass(frozen=True)
 class DriftConfig:
-    """The nightly deletion and drift pass (design section 6). It runs at the end of a full or bootstrap run."""
+    """The nightly deletion and drift pass (design section 6). It runs at the end of a full or bootstrap run. A light run only
+    looks for deletions, and only in a model the mirror holds more of than the source (`_light_deletions`)."""
 
     max_delete_fraction: float = 0.2  # more soft-deletes than this share of a model is refused (a source that answers
     min_guard: int = 100  # with a partial list must not wipe the mirror); up to this many are always allowed
@@ -354,7 +355,7 @@ async def run_sync(
     """kind: light (the models that change all day) | full | bootstrap (all models). One run at a time.
     proof: if given, the mirror is compared with the source after the run (see app/sync/proof.py); a failed proof makes
     the data stale. The scheduler must pass it; None is for tests that do not care.
-    drift: the deletion and drift pass that closes a full or bootstrap run; None switches it off.
+    drift: the deletion and drift pass that closes a full or bootstrap run (a light run: deletions only); None switches it off.
     activities: also copy the to-dos (off by default: needs the mirror's vo_core with import_activities)."""
     engine = sm.kw["bind"]
     async with advisory_lock(engine) as got:
@@ -382,7 +383,9 @@ async def run_sync(
             if activities:
                 await update_job(sm, job_id, step=ACTIVITY_MODEL, done=len(todo))
                 await _activities_step(ctx, kind, drift)
-            if kind != "light" and drift is not None:
+            if kind == "light" and drift is not None:
+                await _light_deletions(ctx, drift)
+            elif drift is not None:
                 await update_job(sm, job_id, step="drift_check", done=len(todo))
                 await _drift_pass(ctx, drift)
                 await _restore(ctx)  # moves the pass resent
@@ -567,10 +570,13 @@ async def _resend(ctx: _Ctx, spec: ModelSpec, ids: list[int], chunk: int) -> int
     return done
 
 
+def _too_many(gone: int, live: int, cfg: DriftConfig) -> bool:
+    return gone > max(cfg.min_guard, cfg.max_delete_fraction * live)
+
+
 async def _soft_delete(ctx: _Ctx, model: str, gone: list[int], live: int, cfg: DriftConfig) -> None:
     """Flags records that are no longer in the source. Refuses a suspiciously large batch: that is an error row, not a purge."""
-    limit = max(cfg.min_guard, cfg.max_delete_fraction * live)
-    if len(gone) > limit:
+    if _too_many(len(gone), live, cfg):
         await _record_error(ctx, model, 0, f"drift pass refused to soft-delete {len(gone)} of {live} records "
                             "(the source may have answered with a partial list); nothing was deleted")
         return
@@ -622,6 +628,39 @@ async def _drift_model(ctx: _Ctx, spec: ModelSpec, cfg: DriftConfig) -> None:
     n = await _resend(ctx, spec, todo, cfg.chunk)
     if n:
         ctx.count(spec.model, "repaired", n)
+
+
+async def _light_deletions(ctx: _Ctx, cfg: DriftConfig) -> None:
+    """Deletions between two nightly passes. A deleted record never shows up in a page (there is nothing left to read), so without
+    this one deleted payment kept the proof red, and its money in the mirror, until the next full run (seen 14 and 15 Dec 2026).
+    The ids are compared only for a model the mirror holds MORE of than the source; with equal counts this costs one count per
+    model. Missing records and missed versions stay the nightly pass's work."""
+    specs = [s for s in ORDERED if s.model in LIGHT_MODELS and not s.parent]
+    held = (await asyncio.to_thread(ctx.writer.proof_snapshot, "light", [s.model for s in specs]))["counts"]
+    for spec in specs:
+        if not await _enabled(ctx.sm):
+            raise _Stopped()
+        if held.get(spec.model, 0) <= await asyncio.to_thread(ctx.source.count, spec.model):
+            async with ctx.sm() as s:  # a refused deletion (id 0) is over once the source answers in full again
+                await _resolve_errors(s, spec.model, [0])
+                await s.commit()
+            continue
+        src = await asyncio.to_thread(_collect_source, ctx.source, spec.model, cfg.page)
+        mir = await asyncio.to_thread(_collect_mirror, ctx.writer, spec.model, cfg.page)
+        live = {i for i, m in mir.items() if not m["deleted"]}
+        gone = sorted(live - src.keys())
+        if not gone:
+            continue
+        line_spec = next((s for s in SPECS.values() if s.parent == spec.model), None)
+        if line_spec and not _too_many(len(gone), len(live), cfg):
+            # the lines go first: if the run breaks in between, the move still counts as extra and the next run does both again
+            lines = await asyncio.to_thread(_collect_mirror, ctx.writer, line_spec.model, cfg.page)
+            live_lines = {i for i, m in lines.items() if not m["deleted"]}
+            gone_moves = set(gone)
+            orphans = sorted(i for i in live_lines if lines[i].get("parent") in gone_moves)
+            if orphans:
+                await _soft_delete(ctx, line_spec.model, orphans, len(live_lines), cfg)
+        await _soft_delete(ctx, spec.model, gone, len(live), cfg)
 
 
 async def _drift_pass(ctx: _Ctx, cfg: DriftConfig) -> None:

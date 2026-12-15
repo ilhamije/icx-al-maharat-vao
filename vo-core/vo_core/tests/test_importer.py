@@ -139,6 +139,23 @@ class TestImporter(TransactionCase):
         self.assertEqual(snap["counts"], {"account.move": 0})
         self.assertEqual(snap["tb"], {})
 
+    def test_the_figures_filter_leaves_out_soft_deleted_entries_and_their_lines(self):
+        """The domains the Virtual Office adds to every figure (vo-api app/chat/mirror.py), through the call it uses."""
+        move = self.env["account.move"].browse(self.imp.import_moves([self._invoice_row()], batch_id=1)[0]["local_id"])
+        self.imp.import_payments([self._payment_row(move)], batch_id=1)
+        cases = [("account.move", "x_source_deleted_at", ["x_source_id", "=", 1]),
+                 ("account.payment", "x_source_deleted_at", ["x_source_id", "=", 90]),
+                 ("account.move.line", "move_id.x_source_deleted_at", ["move_id.x_source_id", "=", 1])]
+
+        def count(model, field, only):
+            return self.env[model].formatted_read_group([only, [field, "=", False]], [], ["__count"])[0]["__count"]
+
+        before = [count(*c) for c in cases]
+        self.assertTrue(all(n > 0 for n in before), before)
+        self.imp.mark_deleted("account.move", [1])
+        self.imp.mark_deleted("account.payment", [90])
+        self.assertEqual([count(*c) for c in cases], [0, 0, 0])
+
     def test_versions_lists_what_the_mirror_holds_with_deleted_flag_and_the_move_of_a_line(self):
         self.imp.import_moves([self._invoice_row()], batch_id=1)
         moves = self.imp.versions("account.move", 0, 10)

@@ -8,6 +8,20 @@ from app.sync.source import Json2Source, SourceError
 
 _ALL = {"active_test": False}
 
+# A record deleted in the client's Odoo stays in the mirror and is only flagged (vo_core: x_source_deleted_at), so every figure must
+# leave it out, as the sync proof does. A ledger line follows its entry. Added here, where all queries pass, so no figure can forget it.
+_LIVE: dict[str, list] = {
+    "account.move": ["x_source_deleted_at", "=", False],
+    "account.payment": ["x_source_deleted_at", "=", False],
+    "account.move.line": ["move_id.x_source_deleted_at", "=", False],
+}
+
+
+def live_only(model: str, domain: list) -> list:
+    """The domain plus "not deleted in the source" (leaves side by side are and-ed by Odoo)."""
+    leaf = _LIVE.get(model)
+    return [*domain, leaf] if leaf and leaf not in domain else list(domain)
+
 
 class MirrorUnavailable(Exception):
     pass
@@ -23,7 +37,7 @@ class Json2Mirror:
         self._src = Json2Source(base_url, database, api_key, **kw)
 
     def group(self, model, domain, groupby, aggregates, *, limit=None, order=None):
-        payload: dict[str, Any] = {"domain": domain, "groupby": groupby, "aggregates": aggregates, "context": _ALL}
+        payload: dict[str, Any] = {"domain": live_only(model, domain), "groupby": groupby, "aggregates": aggregates, "context": _ALL}
         if limit:
             payload["limit"] = limit
         if order:

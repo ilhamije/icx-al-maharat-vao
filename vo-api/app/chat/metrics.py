@@ -11,7 +11,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from app.chat.mirror import Mirror
+from app.chat.mirror import Mirror, live_only
 
 MAX_ROWS = 25
 MAX_MONTHS = 60  # months returned when grouped by month: a range of five years; older months are dropped and the result says so
@@ -115,7 +115,7 @@ def _num(v: Any) -> float:
 def _result(metric: str, model: str, domain: list, groupby: list[str], aggregates: list[str], rows: list[dict], note: str,
             truncated: bool = False) -> dict[str, Any]:
     return {"metric": metric, "rows": rows, "note": note, "truncated": truncated,
-            "source": {"model": model, "domain": domain, "groupby": groupby, "aggregates": aggregates}}
+            "source": {"model": model, "domain": live_only(model, domain), "groupby": groupby, "aggregates": aggregates}}
 
 
 def _invoiced(metric: str, move_types: list[str], sign: int, note: str):

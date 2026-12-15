@@ -139,8 +139,8 @@ async def test_a_suspiciously_large_deletion_is_refused_and_recorded_not_execute
     assert err.model == "res.partner" and err.source_id == 0 and "refused" in err.reason
     assert (await proof_of(sessionmaker, r.run_id))["ok"] is False  # an open error keeps the data stale
     # an ordinary run does not clear it by "re-reading the record" (id 0 is not a record) ...
-    light = await run_sync(sessionmaker, src, w, kind="light")
-    assert light.open_errors == 1
+    light = await run_sync(sessionmaker, src, w, kind="light", drift=strict)
+    assert light.open_errors == 1 and w.deleted == set()
     # ... and the next pass that finds a normal picture does
     d["res.partner"] = [{"id": 1, "write_date": T0, "name": "A"}, {"id": 2, "write_date": "2026-11-01 10:00:01", "name": "B"},
                         {"id": 3, "write_date": "2026-10-30 09:00:00", "name": "C"}]
@@ -160,7 +160,7 @@ async def test_nothing_changed_means_nothing_is_written_by_the_pass(sessionmaker
     assert w.deleted == set()
 
 
-async def test_a_light_run_and_a_run_without_drift_do_not_compare_ids(sessionmaker):
+async def test_a_light_run_with_equal_counts_and_a_run_without_drift_do_not_compare_ids(sessionmaker):
     d = bigger()
     src, w = FakeSource(d), FakeWriter()
     await run_sync(sessionmaker, src, w, kind="light")
