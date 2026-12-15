@@ -29,6 +29,7 @@ class Capability(StrEnum):
     VIEW_AUTOMATION = "view_automation"  # the Automation menu group (agents, tools, queues, background jobs): operators only, decided 2026-12-06
     VIEW_CONTROL = "view_control"  # the control tower (SOW S15): approvals waiting, autonomy, health, spend against the caps. Management and ICX admin, decided 2026-12-14
     PAUSE_OFFICE = "pause_office"  # the control tower's one switch: pause paid model calls and outbound alerts, and resume them. Same two roles, decided 2026-12-14
+    VIEW_PERMISSIONS = "view_permissions"  # the permissions page (design handoff S21): this table, read-only. Management (the handoff), the auditor (checks who may do what) and the ICX admin, decided 2026-12-14
 
 
 C = Capability
@@ -37,7 +38,7 @@ C = Capability
 # grants support access). That grant is not built, so ICX admin gets none of them yet.
 ROLE_CAPABILITIES: dict[Role, frozenset[Capability]] = {
     Role.MANAGEMENT: frozenset(
-        {C.VIEW_DASHBOARDS, C.VIEW_FINDINGS, C.DRAFT_ENTRIES, C.READ_AUDIT_SUMMARY, C.VIEW_CONTROL, C.PAUSE_OFFICE}
+        {C.VIEW_DASHBOARDS, C.VIEW_FINDINGS, C.DRAFT_ENTRIES, C.READ_AUDIT_SUMMARY, C.VIEW_CONTROL, C.PAUSE_OFFICE, C.VIEW_PERMISSIONS}
     ),
     Role.REVIEWER: frozenset(
         {
@@ -50,11 +51,12 @@ ROLE_CAPABILITIES: dict[Role, frozenset[Capability]] = {
             C.READ_AUDIT_LOG,
         }
     ),
-    Role.AUDITOR: frozenset({C.VIEW_DASHBOARDS, C.VIEW_FINDINGS, C.VIEW_RULES, C.READ_AUDIT_LOG, C.READ_AUDIT_EMAILS}),
+    Role.AUDITOR: frozenset({C.VIEW_DASHBOARDS, C.VIEW_FINDINGS, C.VIEW_RULES, C.READ_AUDIT_LOG, C.READ_AUDIT_EMAILS, C.VIEW_PERMISSIONS}),
     # 2026-12-06 (Ilham): the ICX admin also gets the Dashboard and Ask the Accountant (VIEW_DASHBOARDS). The plan said "limited, only when the client
     # grants support access"; that grant is still not built, so this is a standing decision by the product owner, not a per-client switch.
     Role.ICX_ADMIN: frozenset(
-        {C.VIEW_DASHBOARDS, C.VIEW_RULES, C.CHANGE_RULES, C.READ_AUDIT_LOG, C.READ_AUDIT_EMAILS, C.MANAGE_USERS, C.VIEW_AUTOMATION, C.VIEW_CONTROL, C.PAUSE_OFFICE}
+        {C.VIEW_DASHBOARDS, C.VIEW_RULES, C.CHANGE_RULES, C.READ_AUDIT_LOG, C.READ_AUDIT_EMAILS, C.MANAGE_USERS, C.VIEW_AUTOMATION, C.VIEW_CONTROL, C.PAUSE_OFFICE,
+         C.VIEW_PERMISSIONS}
     ),
 }
 

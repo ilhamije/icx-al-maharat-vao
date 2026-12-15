@@ -81,7 +81,8 @@ def test_aging_refuses_bad_parameters(params, msg):
 def test_partner_filter_on_existing_metrics():
     for metric in ("sales", "purchases", "receivables", "payables", "receivables_aging"):
         m = bucket_mirror({}) if metric.endswith("aging") else FakeMirror()
-        run_metric(m, metric, {"partner": "  Noor "})
+        as_of = {"as_of": AS_OF} if metric.endswith("aging") else {}  # the fake knows this day's buckets only
+        run_metric(m, metric, {"partner": "  Noor ", **as_of})
         assert ["partner_id.name", "ilike", "Noor"] in m.calls[0][1], metric
     assert "partner" not in METRICS["cash_and_bank"].properties  # cash has no partner
 

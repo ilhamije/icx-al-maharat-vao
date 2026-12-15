@@ -60,6 +60,10 @@ C = Capability
         (Role.ICX_ADMIN, C.PAUSE_OFFICE, True),
         (Role.REVIEWER, C.PAUSE_OFFICE, False),
         (Role.AUDITOR, C.PAUSE_OFFICE, False),
+        (Role.MANAGEMENT, C.VIEW_PERMISSIONS, True),  # the permissions page (design handoff S21), decided 2026-12-14
+        (Role.AUDITOR, C.VIEW_PERMISSIONS, True),
+        (Role.ICX_ADMIN, C.VIEW_PERMISSIONS, True),
+        (Role.REVIEWER, C.VIEW_PERMISSIONS, False),
     ],
 )
 def test_role_matrix(role, cap, allowed):
