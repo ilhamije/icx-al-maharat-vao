@@ -12,6 +12,7 @@ import type { Activity } from "@/lib/activity";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n/provider";
+import type { Needs } from "@/lib/missions";
 import { needsCount, needsYou } from "@/lib/officeRooms";
 import { syncView } from "@/lib/officeState";
 import { usePolling } from "@/lib/polling";
@@ -32,7 +33,9 @@ export function OfficeView() {
   const [data, setData] = useState<Activity | null>(null);
   const [failed, setFailed] = useState(false);
   const [fresh, setFresh] = useState<Freshness | null>(null);
+  const [work, setWork] = useState<Needs | null>(null);
   const caps = me?.capabilities ?? [];
+  const seesMissions = caps.includes("view_missions");
 
   const load = useCallback(async (): Promise<boolean> => {
     try {
@@ -59,6 +62,18 @@ export function OfficeView() {
     }
   }, FRESH_MS);
 
+  // My missions that wait, are late or due within a day, and my due reminders (management: also every mission at twice its time).
+  usePolling(async () => {
+    if (!seesMissions) return true;
+    try {
+      const r = await apiFetch("/missions/needs");
+      if (r.ok) setWork((await r.json()) as Needs);
+      return r.ok;
+    } catch {
+      return false;
+    }
+  }, FRESH_MS);
+
   if (failed && !data) return <p role="alert">{o.failedLoad}</p>;
   if (!data) return <p className="muted">{t.shell.loading}</p>;
 
@@ -66,14 +81,14 @@ export function OfficeView() {
     <div className="office">
       <p className="sr-only">{o.intro}</p>
       <div className="of-top">
-        <OfficeHead needs={needsCount(needsYou(data.attention, caps))} status={<OfficeSync view={syncView(fresh?.state)} time={fresh?.data_time ?? null} compact />} />
+        <OfficeHead needs={needsCount(needsYou(data.attention, caps)) + (work ? work.missions.length + work.reminders.length : 0)} status={<OfficeSync view={syncView(fresh?.state)} time={fresh?.data_time ?? null} compact />} />
         <OfficeMoney canOpenOverview={canOpen(caps, "/overview")} />
       </div>
       <div className="of-main">
         <OfficeRooms data={data} />
       </div>
       <div className="office-side">
-        <OfficeQueue attention={data.attention} />
+        <OfficeQueue attention={data.attention} work={work} />
         <OfficePulse />
         <OfficeFeed data={data} canOpenActivity={canOpen(caps, "/activity")} />
       </div>

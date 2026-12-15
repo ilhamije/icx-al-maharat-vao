@@ -3,6 +3,7 @@ import type { ScreenKey } from "@/lib/screens";
 // One line icon per screen (24 px grid, drawn with the text colour). Decorative: the link text carries the name.
 const PATHS: Record<ScreenKey, string[]> = {
   dashboard: ["M3 4h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z", "M8 21h8", "M12 17v4", "M6 12l3-3 3 3 5-5"],
+  missions: ["M4 4h4v16H4z", "M10 4h4v10h-4z", "M16 4h4v13h-4z"],
   office: ["M3 3h7v7H3z", "M14 3h7v7h-7z", "M14 14h7v7h-7z", "M3 14h7v7H3z"],
   overview: ["M3 3h7v7H3z", "M14 3h7v7h-7z", "M14 14h7v7h-7z", "M3 14h7v7H3z"],
   control: ["M3.34 19a10 10 0 1 1 17.32 0", "M12 14l4-4", "M12 14h.01"],

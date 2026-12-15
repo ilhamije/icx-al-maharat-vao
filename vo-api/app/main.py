@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
-from app.routers import activity, audit_log, auth, boards, briefing, chat, control, dashboards, executive, findings, jobs, permissions, pulse, receivables, review, rules, spend, sync, users
+from app.routers import activity, audit_log, auth, boards, briefing, chat, control, dashboards, executive, findings, jobs, missions, permissions, pulse, receivables, review, rules, spend, sync, users
 
 log = logging.getLogger("vo.alerts")
 
@@ -58,6 +58,7 @@ app.include_router(jobs.router)
 app.include_router(spend.router)
 app.include_router(control.router)
 app.include_router(permissions.router)
+app.include_router(missions.router)
 
 
 @app.get("/health", tags=["meta"])

@@ -296,3 +296,57 @@ class CostEntry(Base):
     cost_micros: Mapped[int] = mapped_column(Integer, default=0)  # millionths of a US dollar (app/chat/prices.py)
     ok: Mapped[bool] = mapped_column(Boolean, default=True)  # false = the question failed or was stopped
     ref: Mapped[str | None] = mapped_column(String(64), nullable=True)  # e.g. "chat_session:<id>"; never content
+
+
+class Mission(Base):
+    """One piece of work with an owner, a clock and evidence (SOW §07). The id is also its number on screen ("M-12"). Lives here, not in Odoo:
+    a mission never writes to the books. `reference` is what the person typed (a document number, a customer), not a checked link."""
+
+    __tablename__ = "missions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    title: Mapped[str] = mapped_column(String(200))
+    detail: Mapped[str | None] = mapped_column(Text, nullable=True)  # the outcome wanted and what the owner needs to know
+    department: Mapped[str] = mapped_column(String(16), index=True)  # a room id of the Office, as in cost_ledger
+    status: Mapped[str] = mapped_column(String(16), default="inbox", index=True)  # app/missions_logic.py STATUSES
+    blocked_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)  # a side state: the mission keeps its column
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("users.id"), nullable=True, index=True)
+    created_by: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"))
+    source: Mapped[str] = mapped_column(String(16), default="manual")  # manual | chat | finding
+    finding_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("findings.id"), nullable=True)
+    reference: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    evidence_needed: Mapped[str | None] = mapped_column(String(500), nullable=True)  # what will prove it is done
+    evidence: Mapped[str | None] = mapped_column(Text, nullable=True)  # what did prove it; filled when it moves to done
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)  # done or cancelled
+
+
+class MissionEvent(Base):
+    """The trail of a mission: who did what, when, and the notes people wrote. Append-only."""
+
+    __tablename__ = "mission_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    mission_id: Mapped[int] = mapped_column(Integer, ForeignKey("missions.id"), index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    kind: Mapped[str] = mapped_column(String(12))  # created | moved | edited | blocked | unblocked | note
+    from_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    to_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    text: Mapped[str | None] = mapped_column(Text, nullable=True)  # the note, the reason, the evidence, or the names of the edited fields
+
+
+class Reminder(Base):
+    """A person's own reminder, with or without a mission. Private to its owner. Shown in the app when due; nothing is sent."""
+
+    __tablename__ = "reminders"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"), index=True)
+    mission_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("missions.id"), nullable=True)
+    text: Mapped[str] = mapped_column(String(300))
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

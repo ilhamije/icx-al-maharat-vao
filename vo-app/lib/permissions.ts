@@ -24,13 +24,16 @@ export const LEVEL: Record<Capability, Level> = {
   view_automation: "see",
   manage_users: "act",
   view_permissions: "see",
+  view_missions: "see",
+  work_missions: "act",
 };
 
 // The rows of the table, in groups. A capability the API lists and this page does not know yet goes under "other", so it is never hidden.
-export type PermGroup = "numbers" | "findings" | "rules" | "audit" | "office" | "other";
+export type PermGroup = "numbers" | "findings" | "missions" | "rules" | "audit" | "office" | "other";
 const GROUPS: { key: Exclude<PermGroup, "other">; caps: Capability[] }[] = [
   { key: "numbers", caps: ["view_dashboards"] },
   { key: "findings", caps: ["view_findings", "decide_findings", "draft_entries", "approve_proposals"] },
+  { key: "missions", caps: ["view_missions", "work_missions"] },
   { key: "rules", caps: ["view_rules", "change_rules"] },
   { key: "audit", caps: ["read_audit_summary", "read_audit_log", "read_audit_emails"] },
   { key: "office", caps: ["view_control", "pause_office", "view_automation", "manage_users", "view_permissions"] },

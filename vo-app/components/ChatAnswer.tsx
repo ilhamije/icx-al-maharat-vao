@@ -1,16 +1,18 @@
 "use client";
 
 import { EvidenceTable } from "@/components/EvidenceTable";
+import { MakeMission } from "@/components/MakeMission";
 import { Icon } from "@/components/Icon";
 import { dataNote, formatSeconds, toolTarget, type Reply } from "@/lib/chat";
 import { fill } from "@/lib/findings";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { titleFrom } from "@/lib/missions";
 import { useI18n } from "@/lib/i18n/provider";
 import { countText } from "@/lib/plural";
 
 // One answer of the assistant, laid out as the scope's S02: who handled it, a row per tool call (what it read, how many rows, how long), the
 // text, then the query and rows behind every figure (the trust feature), then how fresh the data is.
-export function ChatAnswer({ reply }: { reply: Reply }) {
+export function ChatAnswer({ reply, question }: { reply: Reply; question?: string }) {
   const { t, lang } = useI18n();
   const note = dataNote(reply.data);
   const time = reply.data.data_time ? formatDateTime(reply.data.data_time, lang) : "";
@@ -62,6 +64,7 @@ export function ChatAnswer({ reply }: { reply: Reply }) {
       {note === "stale" && <p className="error" role="status">{fill(t.ask.stale, { time: time || "-" })}</p>}
       {note === "unproven" && <p className="muted">{t.ask.unproven}</p>}
       {note === "asOf" && <p className="muted">{fill(t.ask.dataAsOf, { time })}</p>}
+      {question && <MakeMission draft={{ title: titleFrom(question), detail: reply.answer, source: "chat" }} />}
     </>
   );
 }

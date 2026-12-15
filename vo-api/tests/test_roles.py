@@ -64,6 +64,12 @@ C = Capability
         (Role.AUDITOR, C.VIEW_PERMISSIONS, True),
         (Role.ICX_ADMIN, C.VIEW_PERMISSIONS, True),
         (Role.REVIEWER, C.VIEW_PERMISSIONS, False),
+        (Role.MANAGEMENT, C.WORK_MISSIONS, True),  # the mission board (SOW S05), decided 2026-12-16
+        (Role.REVIEWER, C.WORK_MISSIONS, True),
+        (Role.AUDITOR, C.VIEW_MISSIONS, True),
+        (Role.AUDITOR, C.WORK_MISSIONS, False),
+        (Role.ICX_ADMIN, C.VIEW_MISSIONS, True),
+        (Role.ICX_ADMIN, C.WORK_MISSIONS, True),
     ],
 )
 def test_role_matrix(role, cap, allowed):

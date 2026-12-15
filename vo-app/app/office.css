@@ -441,3 +441,73 @@ html[lang="en"] .br-paper h3 { letter-spacing: .14em; text-transform: uppercase;
   .br-paper a { color: inherit; text-decoration: none; }
   .br-head { border-block-end-color: #000; }
 }
+
+/* ---- Missions (scope S05, drawn as the Diwan handoff's S04) ---- */
+.ms-sub { margin: var(--sp-1) 0 0; }
+.ms-tally { list-style: none; margin: 0 0 var(--sp-4); padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.ms-tally li { padding: var(--sp-3) var(--sp-4); display: grid; gap: 2px; min-width: 0; }
+.ms-tally li + li { border-inline-start: 1px solid var(--border); }
+.ms-tally b { font-size: var(--fs-xl); line-height: var(--lh-tight); justify-self: start; }
+.ms-tally span { color: var(--muted); font-size: var(--fs-sm); line-height: var(--lh-snug); }
+.ms-tally li[data-bad="true"] b { color: var(--danger); }
+.ms-filters { justify-content: flex-start; }
+.ms-filters .field { margin: 0; flex: 1 1 180px; }
+.ms-filters .inline-field select { max-width: 190px; }
+/* six columns; when the page area is too narrow for them the board scrolls inside itself, never the page */
+.ms-scroll { overflow-x: auto; margin-block-end: var(--sp-3); padding-block-end: var(--sp-2); }
+.ms-board { display: grid; grid-template-columns: repeat(6, minmax(164px, 1fr)); gap: var(--sp-2); align-items: start; }
+.ms-col { --dot: var(--muted); background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-3) var(--sp-2); min-height: 180px; min-width: 0; }
+.ms-col[data-over="true"] { border-color: var(--brand); background: var(--accent-bg); }
+.ms-col h2 { display: flex; align-items: center; gap: var(--sp-2); margin: 0 var(--sp-1) var(--sp-3); font-size: var(--fs-base); }
+.ms-col h2 i { width: 8px; height: 8px; border-radius: 50%; background: var(--dot); flex: none; }
+.ms-col h2 .num { margin-inline-start: auto; color: var(--muted); font-size: var(--fs-sm); }
+.ms-col-inbox { --dot: var(--warn); } .ms-col-planned { --dot: var(--wing-rev); } .ms-col-in_progress { --dot: var(--wing-sup); }
+.ms-col-waiting { --dot: var(--wing-cmd); } .ms-col-in_review { --dot: var(--brand); } .ms-col-done { --dot: var(--ok); }
+.ms-col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.ms-col li[data-dragging="true"] { opacity: .45; }
+.ms-card { --wing: var(--wing-plat); width: 100%; display: grid; gap: var(--sp-2); justify-items: start; text-align: start; padding: var(--sp-3); background: var(--surface); border: 1px solid var(--border); border-inline-start: 3px solid var(--wing); border-radius: var(--radius-sm); color: var(--text); line-height: var(--lh-snug); }
+.ms-card:hover { border-color: var(--brand); border-inline-start-color: var(--wing); }
+.ms-cmd { --wing: var(--wing-cmd); } .ms-rev { --wing: var(--wing-rev); } .ms-sup { --wing: var(--wing-sup); } .ms-fin { --wing: var(--wing-fin); }
+.ms-card strong { font-weight: 600; overflow-wrap: anywhere; }
+.ms-top { width: 100%; display: flex; justify-content: space-between; gap: var(--sp-2); color: var(--muted); font-size: var(--fs-xs); }
+.ms-top .num { flex: none; }
+.ms-meta { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); font-size: var(--fs-sm); color: var(--muted); }
+.ms-owner { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--text); }
+.ms-owner.muted { color: var(--muted); }
+.ms-owner i { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-bg); color: var(--brand); font-style: normal; font-weight: 600; font-size: var(--fs-xs); flex: none; }
+.ms-due { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.ms-late { color: var(--danger); font-weight: 600; }
+.ms-half { color: var(--warn); }
+.ms-ref { color: var(--brand); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.ms-row { width: 100%; display: grid; grid-template-columns: 56px minmax(0, 1fr) auto minmax(0, 260px); gap: var(--sp-3); align-items: center; text-align: start; padding: var(--sp-3) var(--sp-4); background: transparent; border: 0; color: var(--text); }
+.ms-row:hover { background: var(--surface-subtle); }
+.ms-detail { display: grid; gap: var(--sp-4); }
+.ms-detail h3, .ms-detail p, .ms-detail dl { margin: 0; }
+.ms-detail > h3 { font-size: var(--fs-xl); overflow-wrap: anywhere; }
+.ms-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ms-blocked { color: var(--danger); }
+.ms-move, .ms-note { display: grid; }
+.ms-note { justify-items: start; margin-block: var(--sp-2) var(--sp-4); }
+.ms-note .field { width: 100%; margin-block-end: var(--sp-2); }
+.ms-move { padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.ms-dialog { width: min(620px, calc(100vw - 32px)); }
+.ms-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--sp-4); }
+.ms-make { margin-block: var(--sp-3); }
+.ms-reminders { margin-block-start: var(--sp-6); }
+.ms-rem-form { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; margin-block: var(--sp-3); }
+.ms-rem-form .field { margin: 0; flex: 1 1 200px; }
+.of-history li.ms-rem { flex-direction: row; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.ms-rem-text { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.ms-linkbtn { background: none; border: 0; padding: 0; font: inherit; }
+@container content (max-width: 700px) { .ms-row { grid-template-columns: 56px minmax(0, 1fr) auto; } .ms-row .ms-meta { grid-column: 2 / -1; } }
+/* a phone: the columns one under the other, and an empty one is only its title */
+@container content (max-width: 560px) {
+  .ms-tally { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ms-tally li:nth-child(3) { border-inline-start: 0; }
+  .ms-tally li:nth-child(n + 3) { border-block-start: 1px solid var(--border); }
+  .ms-board { grid-template-columns: minmax(0, 1fr); }
+  .ms-col { min-height: 0; }
+  .ms-col[data-empty="true"] h2 { margin-block-end: 0; }
+  .ms-row { grid-template-columns: minmax(0, 1fr); } .ms-row .ms-meta { grid-column: 1; }
+}
+@media (max-width: 560px) { .ms-two { grid-template-columns: minmax(0, 1fr); } }

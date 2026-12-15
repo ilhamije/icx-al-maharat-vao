@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { CopyButton } from "@/components/CopyButton";
+import { MakeMission } from "@/components/MakeMission";
 import { ProposalCard } from "@/components/ProposalCard";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { checkLines, fill, pick, type Decision, type FindingDetail as Detail, type Proposal } from "@/lib/findings";
 import { ODOO_URL, formatDateTime, formatMoney, odooRecordUrl } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
+import { titleFrom } from "@/lib/missions";
 import { shortcutKey } from "@/lib/shortcuts";
 
 type Props = {
@@ -191,6 +193,8 @@ export function FindingDetail({ finding, onChanged, onDecided, onConflict, onBac
           </dl>
         </>
       )}
+
+      <MakeMission key={finding.id} draft={{ title: titleFrom(`${pick(lang, finding.title_en, finding.title_ar)}: ${finding.reference}`), source: "finding", finding_id: finding.id, reference: finding.reference }} />
 
       {finding.status === "resolved" && finding.decision && (
         <div className="decided">
