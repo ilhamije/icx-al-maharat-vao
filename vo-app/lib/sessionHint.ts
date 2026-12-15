@@ -13,7 +13,7 @@ export function clearSessionHint() {
 }
 
 // Pages that do not need a session (the sign-in page) and files the browser fetches by itself.
-const OPEN = [/^\/login(\/|$)/, /^\/_next\//, /^\/icon\.svg$/, /^\/manifest\.webmanifest$/, /^\/favicon\.ico$/];
+const OPEN = [/^\/login(\/|$)/, /^\/_next\//, /^\/icon\.svg$/, /^\/(apple-icon|icon-192|icon-512|icon-maskable-512)\.png$/, /^\/manifest\.webmanifest$/, /^\/favicon\.ico$/];
 
 export function needsLogin(pathname: string, hasHint: boolean): boolean {
   return !hasHint && !OPEN.some((re) => re.test(pathname));
