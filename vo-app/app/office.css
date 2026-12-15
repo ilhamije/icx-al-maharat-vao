@@ -204,7 +204,7 @@ html[lang="en"] .ct-table th { text-transform: uppercase; letter-spacing: .06em;
 .ib-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); }
 .ib-head-text { min-width: 0; }
 .ib-title { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-size: var(--fs-2xl); line-height: var(--lh-tight); }
-.ib-pill { display: inline-flex; align-items: center; gap: 4px; }
+.ib-pill { font-family: var(--font-body); letter-spacing: 0; word-spacing: normal; display: inline-flex; align-items: center; gap: 4px; }
 .ib-sub { margin: var(--sp-1) 0 0; color: var(--muted); font-size: var(--fs-sm); line-height: var(--lh-snug); }
 .ib-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .ib-period { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); }

@@ -464,6 +464,7 @@ export const en = {
       receivables_aging: { title: "Customer invoices by age (overdue receivables)", note: "Open posted customer invoices less open credit notes, by due date, in the company currency. Days overdue are counted to the date shown, or to today. A payment not yet matched to an invoice is not included, so the total can differ from open receivables." },
       payables_aging: { title: "Supplier bills by age (overdue payables)", note: "Open posted vendor bills less open refunds, by due date, in the company currency. Days overdue are counted to the date shown, or to today. A payment not yet matched to a bill is not included, so the total can differ from open payables." },
       sales_by_customer: { title: "Sales by customer", note: "Posted customer invoices less credit notes, before tax, in the company currency, by accounting date." },
+      invoices_by_customer: { title: "Invoices of the same customers in the period", note: "Posted invoices only. A customer with at least one has bought, even if credit notes cancel the amount." },
       last_invoice: { title: "Last invoice of each customer", note: "The accounting date of the customer's last posted invoice. Credit notes are not counted as buying." },
       oldest_overdue: { title: "Oldest overdue invoice of each customer", note: "The due date of the customer's oldest open invoice that is past due. Days past due are counted to the date shown." },
     },

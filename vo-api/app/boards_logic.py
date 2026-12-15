@@ -9,13 +9,14 @@ What the SOW's board shows that this one cannot show yet, and why (the screen sa
   * regions: a customer has only a free-text city in the mirror, no region.
 
 "Stopped buying" (decided 2026-12-14; no client rule found: ops/OPS_*.md define dormant ITEMS with an "approved" period that is not given):
-among the comparison period's WATCH_N largest customers, those with no net sales in the chosen period. No day threshold is invented: the days
+among the comparison period's WATCH_N largest customers, those with no posted invoice in the chosen period. Changed 2026-12-15: it was "no net
+sales", which also listed customers invoiced days ago whose credit notes were as large as their invoices. No day threshold is invented: the days
 since each one's last invoice are shown as they are.
 
 The "Reconciled to Odoo" footer is built from the sync proof (app/sync/proof.py: the mirror's record counts and trial balance equal Odoo's) and
 from one check of the board itself: the period's total equals the sum of its months, read by two separate queries.
 
-NOT YET PROVEN against Odoo data: the `date:max` aggregate for the last invoice date. If the mirror refuses it, the days are left out and the
+The `date:max` aggregate for the last invoice date was seen working on the real mirror on 2026-12-15. If the mirror refuses it, the days are left out and the
 board says so; the rest of the board stands.
 """
 
@@ -52,6 +53,17 @@ def _evidence(metric: str, title: str, params: dict, domain: list, groupby: list
     """The evidence shape of the chat and the dashboards (EvidenceOut), so the same panel shows where a board figure came from."""
     return {"metric": metric, "title": title, "params": params, "note": note, "truncated": truncated, "rows": rows,
             "source": {"model": "account.move", "domain": domain, "groupby": groupby, "aggregates": aggregates}}
+
+
+def invoiced(mirror: Mirror, start: dt.date, end: dt.date, ids: list[int]) -> tuple[set[int], dict]:
+    """Which of these customers have a posted invoice (not just a credit note) from start to end, whatever was credited later: (ids, evidence)."""
+    domain = [POSTED_MOVE, ["move_type", "=", "out_invoice"], ["partner_id", "in", ids], ["date", ">=", start.isoformat()], ["date", "<=", end.isoformat()]]
+    raw = mirror.group("account.move", domain, ["partner_id"], ["__count"])
+    found = {pid for r in raw if (pid := _pid(r.get("partner_id"))) is not None and int(r.get("__count") or 0) > 0}
+    ev = _evidence("invoices_by_customer", "Invoices of the same customers in the period", {**_span(start, end), "group_by": "partner", "customers": len(ids)},
+                   domain, ["partner_id"], ["__count"], [{"group": _label(r.get("partner_id")), "documents": int(r.get("__count") or 0)} for r in raw],
+                   "Posted invoices only. A customer with at least one has bought, even if credit notes cancel the amount.")
+    return found, ev
 
 
 def by_customer(mirror: Mirror, start: dt.date, end: dt.date, *, limit: int | None = None, ids: list[int] | None = None,
@@ -145,16 +157,15 @@ def sales_board(mirror: Mirror, period: str, today: dt.date) -> dict[str, Any]:
         top_customers.append({"name": r["name"], "value": r["value"], "previous": prev, "change_pct": change_percent(r["value"], prev),
                               "documents": r["documents"]})
 
-    # stopped buying: the comparison period's largest customers that have no net sales now
+    # stopped buying: the comparison period's largest customers that have no invoice now
     watch, ev, _ = by_customer(mirror, p_start, p_end, limit=WATCH_N, title="Largest customers of the comparison period")
     evidence.append(ev)
     watch = [w for w in watch if w["id"] is not None and w["value"] > 0]
-    now: dict[int, float] = {}
+    bought: set[int] = set()
     if watch:
-        rows, ev, _ = by_customer(mirror, start, end, ids=[w["id"] for w in watch], title="The same customers in the period")
+        bought, ev = invoiced(mirror, start, end, [w["id"] for w in watch])
         evidence.append(ev)
-        now = {r["id"]: r["value"] for r in rows if r["id"] is not None}
-    gone = [w for w in watch if now.get(w["id"], 0.0) <= 0]
+    gone = [w for w in watch if w["id"] not in bought]
     dates: dict[int, dt.date] = {}
     dates_read = True
     if gone:

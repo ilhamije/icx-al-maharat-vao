@@ -123,6 +123,8 @@ body {
 a { color: inherit; text-decoration: none; }
 h1, h2, h3, h4 { font-family: var(--font-body); margin: 0; }
 h1 { font-family: var(--font-head); } /* Diwan: Reem Kufi for the page title */
+/* its Latin space is so narrow that "Sales and customers" read as one word; the toned look has Plex Sans titles in English, which need nothing */
+html[lang="en"]:not([data-palette="toned"]) :is(h1, .of-hello h2) { word-spacing: .2em; }
 h1 { font-size: var(--fs-2xl); font-weight: 700; line-height: var(--lh-tight); letter-spacing: -.02em; margin-block-end: var(--sp-4); }
 h2 { font-size: var(--fs-lg); font-weight: 650; line-height: var(--lh-tight); letter-spacing: -.01em; margin-block-end: var(--sp-3); }
 h3 { font-size: var(--fs-md); font-weight: 600; line-height: var(--lh-snug); margin-block-end: var(--sp-2); }

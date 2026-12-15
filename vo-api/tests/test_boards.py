@@ -105,13 +105,21 @@ def test_the_comparison_asks_for_exactly_the_top_customers():
     assert ["partner_id", "in", [1, 2, 3]] in first[1]  # the row without a customer is not asked about
 
 
-def test_stopped_buying_is_the_comparison_periods_customers_with_no_net_sales_now_with_their_days():
+def test_stopped_buying_is_the_comparison_periods_customers_with_no_invoice_now_with_their_days():
     s = board()["stopped"]
     assert s["checked"] == 4 and s["dates_read"] is True  # Al Noor, Saba, Dar Al-Bina, Al-Ufuq bought in the comparison period
     assert s["customers"] == [
         {"name": "Saba", "previous_value": 2500.0, "last_invoice": D(2026, 8, 20), "days": 116},
         {"name": "Al-Ufuq", "previous_value": 600.0, "last_invoice": D(2026, 9, 1), "days": 104},  # its credit note is not buying
     ]
+
+
+def test_a_customer_invoiced_in_the_period_has_not_stopped_even_if_credit_notes_cancel_it(monkeypatch):
+    """Seen on the real books on 2026-12-15: customers invoiced days ago were listed as having bought nothing."""
+    silver = [(7, "Silver", "2026-08-05", "out_invoice", 700), (7, "Silver", "2026-12-10", "out_invoice", 300), (7, "Silver", "2026-12-11", "out_refund", -300)]
+    monkeypatch.setitem(globals(), "INVOICES", INVOICES + silver)
+    s = board()["stopped"]
+    assert s["checked"] == 5 and [c["name"] for c in s["customers"]] == ["Saba", "Al-Ufuq"]
 
 
 def test_a_refused_last_invoice_query_leaves_the_days_out_and_keeps_the_board():
