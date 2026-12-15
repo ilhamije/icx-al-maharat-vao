@@ -21,4 +21,9 @@ describe("page columns follow the page area", () => {
     expect(z(/\.drawer-scrim \{[^}]*z-index: (\d+)/)).toBeGreaterThan(pane);
     expect(z(/\n\.drawer \{[^}]*z-index: (\d+)/)).toBeGreaterThan(pane);
   });
+  it("the findings list gives its titles a line of their own when the page area is narrow", () => {
+    const css = read("app/globals.css");
+    const block = css.match(/@container content \(max-width: 1000px\) \{\s*\.findings \{[\s\S]*?\n  \}/)?.[0] ?? "";
+    expect(block).toContain(".finding-row .finding-main { grid-column: 1 / -1; grid-row: 2; }");
+  });
 });
