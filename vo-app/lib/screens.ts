@@ -15,7 +15,8 @@ export type Capability =
   | "manage_users"
   | "view_automation"
   | "view_control" // the control tower (SOW S15): management and the ICX admin
-  | "pause_office"; // its one switch
+  | "pause_office" // its one switch
+  | "view_permissions"; // the permissions page (the design handoff's S21): management, the auditor and the ICX admin
 
 export type ScreenKey = keyof Messages["nav"];
 
@@ -35,9 +36,10 @@ export const SCREENS: Screen[] = [
   { key: "dashboard", path: "/dashboard", anyOf: ["view_dashboards"], built: true }, // the animated office (floor, list, sample office): always the first item
   { key: "overview", path: "/overview", anyOf: ["view_findings"], built: true },
   { key: "briefing", path: "/briefing", anyOf: ["view_dashboards"], built: true }, // the daily executive briefing (SOW S17), 2026-12-14
+  { key: "dashboards", path: "/dashboards", anyOf: ["view_dashboards"], built: true }, // the executive dashboard (the design handoff's S20), 2026-12-14
   { key: "boards", path: "/boards", anyOf: ["view_dashboards"], built: true }, // the insight board (SOW S13), 2026-12-14
+  { key: "receivables", path: "/receivables", anyOf: ["view_dashboards"], built: true }, // accounting & collections (the design handoff's S17), 2026-12-14
   { key: "control", path: "/control", anyOf: ["view_control"], built: true },
-  { key: "dashboards", path: "/dashboards", anyOf: ["view_dashboards"], built: false },
   { key: "review", path: "/review", anyOf: ["decide_findings"], built: true },
   { key: "alerts", path: "/alerts", anyOf: ["view_findings"], built: true },
   { key: "reports", path: "/reports", anyOf: ["view_dashboards"], built: false },
@@ -48,6 +50,7 @@ export const SCREENS: Screen[] = [
   { key: "activity", path: "/activity", anyOf: ["view_automation"], built: true },
   { key: "rules", path: "/rules", anyOf: ["view_rules", "change_rules"], built: true },
   { key: "audit", path: "/audit", anyOf: ["read_audit_log", "read_audit_summary"], built: true },
+  { key: "permissions", path: "/permissions", anyOf: ["view_permissions"], built: true }, // who may see and do what, read-only (the design handoff's S21), 2026-12-14
   { key: "admin", path: "/admin", anyOf: ["manage_users"], built: true },
   { key: "sync", path: "/sync", anyOf: ["manage_users"], built: true },
   { key: "settings", path: "/settings", anyOf: [], built: true },
@@ -56,9 +59,9 @@ export const SCREENS: Screen[] = [
 // The menu groups: what you do every day, the automation an operator watches, what an administrator keeps.
 export type MenuGroup = "work" | "automation" | "admin";
 const GROUP_OF: Record<ScreenKey, MenuGroup> = {
-  dashboard: "work", briefing: "work", boards: "work", control: "work", dashboards: "work", review: "work", alerts: "work", reports: "work", office: "work", overview: "work", ask: "work",
+  dashboard: "work", briefing: "work", boards: "work", receivables: "work", control: "work", dashboards: "work", review: "work", alerts: "work", reports: "work", office: "work", overview: "work", ask: "work",
   agents: "automation", tools: "automation", queues: "automation", jobs: "automation", activity: "automation",
-  rules: "admin", audit: "admin", admin: "admin", sync: "admin", settings: "admin",
+  rules: "admin", audit: "admin", permissions: "admin", admin: "admin", sync: "admin", settings: "admin",
 };
 export const MENU_GROUPS: MenuGroup[] = ["work", "automation", "admin"];
 export function groupOf(key: ScreenKey): MenuGroup {
@@ -87,9 +90,10 @@ export function landingFor(capabilities: readonly string[]): string {
 }
 
 // The first real screen of a role that has no Overview, and where a missing page sends people back to. The Overview, the Dashboard and the
-// control tower, the briefing and the insight board are in the menu but are never this fallback, so adding them did not change where anyone falls back to.
+// control tower, the briefing, the executive dashboard, the insight board and accounting & collections are in the menu but are never this
+// fallback, so adding them did not change where anyone falls back to.
 export function homeFor(capabilities: readonly string[]): string {
-  const list = screensFor(capabilities).filter((s) => !["settings", "dashboard", "overview", "control", "boards", "briefing"].includes(s.key));
+  const list = screensFor(capabilities).filter((s) => !["settings", "dashboard", "overview", "control", "boards", "briefing", "receivables", "dashboards"].includes(s.key));
   return (list[0] ?? SCREENS[SCREENS.length - 1]).path;
 }
 

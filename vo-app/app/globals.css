@@ -1,6 +1,8 @@
 /* ==========================================================================================================================================
-   Virtual Office: one look, the scope of work's "Midnight" (Al-Maharat-Virtual-Office-Scope-of-Work_december.html), rebuilt 2026-12-14.
-   Dark is the default; light is the scope's own light palette (switch in the header, cookie vo_appearance, set on <html> by the root layout).
+   Virtual Office: one look. The scope of work's "Midnight" (Al-Maharat-Virtual-Office-Scope-of-Work_december.html), rebuilt 2026-12-14, then
+   given the Diwan design's look the same day (design/Diwan-Handoff/docs/DESIGN-SYSTEM.md: "a command room at night", one lit thing, blue as
+   the action colour, Reem Kufi titles, IBM Plex Sans Arabic text, IBM Plex Mono figures). The SOW stays the plan; only the look is Diwan's.
+   Dark is the default; light keeps the scope's light palette with the blue action colour (switch in the header, cookie vo_appearance).
    The earlier looks (triadic Calm, Cyberpunk, Pixel) and the animated office drawings were removed on 2026-12-14.
 
    TYPE: one scale, every font-size in the app is one of these tokens (typography.test.ts fails on a literal size anywhere else).
@@ -9,27 +11,19 @@
      --fs-base 14  interface text: menu, buttons, rows      --fs-2xl  24  page title (h1), the greeting
      --fs-md   15  reading text: chat, explanations, h3     --fs-3xl  28  the big figures (KPI values)
    Line heights: tight 1.25 for titles and figures, snug 1.45 for meta and compact rows, body 1.6 for anything read as a sentence.
-   Arabic is set one step larger with more line height: IBM Plex Sans Arabic draws smaller than Inter at the same size, and its marks need room.
+   Arabic is set one step larger with more line height: its marks need room.
    Upper case, letter-spacing and the mono face are for Latin only (they break the joins of Arabic).
    CONTRAST: every text pair below is 4.5:1 or more (contrast.test.ts reads these tokens).
    ========================================================================================================================================== */
 
-/* JetBrains Mono, Latin only, bundled (public/fonts): the scope's mono labels */
-@font-face {
-  font-family: "JetBrains Mono";
-  font-style: normal;
-  font-weight: 400 700;
-  font-display: swap;
-  src: url("/fonts/jetbrains-mono-latin.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
 /* ---------- 1. Tokens ---------- */
 :root {
-  --font-body: var(--font-inter), var(--font-plex-ar), "IBM Plex Sans Arabic", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-num: var(--font-body);
+  /* fonts from next/font (app/layout.tsx) */
+  --font-body: var(--font-plex-ar), "IBM Plex Sans Arabic", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-head: var(--font-reem), var(--font-body); /* page titles only */
+  --font-mono: var(--font-plex-mono), ui-monospace, "SF Mono", Menlo, monospace; /* Latin only: figures, codes, small labels */
+  --font-num: var(--font-mono); /* every amount, date and count (.num), left to right */
   --num-features: "tnum"; /* tabular digits: columns of amounts line up */
-  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
 
   --fs-xs: 12px; --fs-sm: 13px; --fs-base: 14px; --fs-md: 15px; --fs-lg: 17px; --fs-xl: 20px; --fs-2xl: 24px; --fs-3xl: 28px; --fs-display: 56px;
   --lh-tight: 1.25; --lh-snug: 1.45; --lh-body: 1.6;
@@ -48,31 +42,32 @@ html[lang="ar"] {
 /* Dark (the default, also when no appearance is set) */
 :root, html[data-appearance="dark"] {
   color-scheme: dark;
-  --bg: #0a0c1f;
-  --surface: #151939;
-  --surface-subtle: #1c2147;
-  --text: #eef0fc;
-  --muted: #a3aad3; /* 7.5:1 on the surface */
-  --border: #272d5e;
-  --brand: #a397ff; /* violet, as text 6.9:1 on the surface; navy text on it 7.8:1 */
-  --brand-hover: #b9b0ff;
-  --brand-contrast: #0a0c1f;
-  --accent-bg: #232659;
+  /* Diwan: ink #050818, panel #0F1538, panel-2 #151C47, text #EAEDFB / #A9B0DB, blue #4C8DFF (lightened for text and for navy text on it) */
+  --bg: #050818;
+  --surface: #0f1538;
+  --surface-subtle: #151c47;
+  --text: #eaedfb;
+  --muted: #a9b0db;
+  --border: #252c5a;
+  --brand: #7aaaff; /* blue: as text 7:1 on the panel; navy text on it 8:1 (white on Diwan's #4C8DFF is only 3.2:1) */
+  --brand-hover: #96bcff;
+  --brand-contrast: #050818;
+  --accent-bg: #1a2456;
   --danger: #ff8fa3;
   --ok: #46e0b1;
   --warn: #ffc56e;
   --ok-bg: #12333a; --ok-border: #1f5a52; --review-bg: #3a1f33; --review-border: #6b3346; --ai-border: #3a4283;
   --sev-med-bg: #3d3014; --sev-med-text: #ffd98a; --sev-med-border: #6b5420;
   --chart-revenue: #7db0ff; --chart-expense: #ff8fa3; --chart-net: #46e0b1; --chart-grid: #272d5e;
-  --sb-bg: #0e1130; --sb-text: #c3c8e6; --sb-muted: #8c93bf; --sb-hover: rgba(139, 124, 255, .10); --sb-active: rgba(139, 124, 255, .20);
-  --sb-border: #272d5e; --sb-strong: #ffffff; --sb-mark: #b2a7ff;
-  --sb-ring: #363f86; /* the rail's current item */
+  --sb-bg: #0a0f2b; --sb-text: #c3c8e6; --sb-muted: #8c93bf; --sb-hover: rgba(76, 141, 255, .10); --sb-active: rgba(76, 141, 255, .18);
+  --sb-border: #1f2650; --sb-strong: #ffffff; --sb-mark: #7aaaff;
+  --sb-ring: #2c3f86; /* the rail's current item */
   --logo-grad: linear-gradient(135deg, #8b7cff, #4c8dff); /* the scope's hexagon tile */
   --badge: #2f6ee0; --badge-red: #d63a5a; /* menu counts, white text: 4.7:1 and 4.6:1 (the scope's #4c8dff and #ff5c7a are 3.2:1 and 3.0:1) */
   /* the five wings of the floor (scope of work): command, revenue, supply, finance, platform */
   --wing-cmd: #8b7cff; --wing-rev: #4c8dff; --wing-sup: #35d0f0; --wing-fin: #2fd3a0; --wing-plat: #ffb649;
-  --grad: linear-gradient(135deg, #b2a7ff, #8fb6ff);
-  --glow: radial-gradient(1200px 700px at 85% -10%, rgba(108, 123, 255, .12), transparent 60%), radial-gradient(900px 600px at -10% 20%, rgba(53, 208, 240, .07), transparent 60%);
+  --grad: linear-gradient(135deg, #8fb8ff, #6c9fff);
+  --glow: radial-gradient(1200px 700px at 85% -10%, rgba(76, 141, 255, .11), transparent 60%), radial-gradient(900px 600px at -10% 20%, rgba(139, 124, 255, .06), transparent 60%);
   --shadow: 0 30px 70px -40px rgba(2, 4, 20, .9);
   --scrim: rgba(3, 5, 20, .6);
 }
@@ -86,27 +81,36 @@ html[data-appearance="light"] {
   --text: #12162e;
   --muted: #555c85; /* 6.4:1 on white */
   --border: #dadef0;
-  --brand: #5b49d6; /* 6.2:1 on white, white text on it 6.2:1 */
-  --brand-hover: #4a39c0;
+  --brand: #1f5fd0; /* blue, 5.8:1 on white, white text on it 5.8:1 */
+  --brand-hover: #1a50b0;
   --brand-contrast: #ffffff;
-  --accent-bg: #eceafd;
+  --accent-bg: #e7eefc;
   --danger: #c42a4a;
-  --ok: #0a7553; /* 4.8:1 on the violet tint, 5.0:1 on its own tint (was #0b7d59: 4.3:1 on the tint) */
+  --ok: #0a7553; /* 5.0:1 on its own tint (was #0b7d59: 4.3:1 on the tint) */
   --warn: #9a5a00;
   --ok-bg: #e3f5ee; --ok-border: #a9dcc8; --review-bg: #fbe9ec; --review-border: #f0bfc9; --ai-border: #cfc8f5;
   --sev-med-bg: #fbf0dc; --sev-med-text: #6b4e0a; --sev-med-border: #ecd6a8;
   --chart-revenue: #1f5fd0; --chart-expense: #c42a4a; --chart-net: #0a7553; --chart-grid: #dadef0;
-  --sb-bg: #e9ebf6; --sb-text: #3b4269; --sb-muted: #5e6590; --sb-hover: rgba(91, 73, 214, .08); --sb-active: rgba(91, 73, 214, .15);
-  --sb-border: #dadef0; --sb-strong: #12162e; --sb-mark: #5b49d6;
+  --sb-bg: #e9ebf6; --sb-text: #3b4269; --sb-muted: #5e6590; --sb-hover: rgba(31, 95, 208, .08); --sb-active: rgba(31, 95, 208, .14);
+  --sb-border: #dadef0; --sb-strong: #12162e; --sb-mark: #1f5fd0;
   --sb-ring: #c3c8ea;
   --logo-grad: linear-gradient(135deg, #8b7cff, #4c8dff);
   --badge: #2f6ee0; --badge-red: #d63a5a;
   --wing-cmd: #5b49d6; --wing-rev: #1f5fd0; --wing-sup: #0b7c99; --wing-fin: #0b8a62; --wing-plat: #a86300;
-  --grad: linear-gradient(135deg, #6a58e6, #4a39c0);
-  --glow: radial-gradient(1200px 700px at 85% -10%, rgba(139, 124, 255, .14), transparent 60%), radial-gradient(900px 600px at -10% 20%, rgba(47, 211, 160, .08), transparent 60%);
+  --grad: linear-gradient(135deg, #2f6ee0, #1f5fd0);
+  --glow: radial-gradient(1200px 700px at 85% -10%, rgba(76, 141, 255, .12), transparent 60%), radial-gradient(900px 600px at -10% 20%, rgba(47, 211, 160, .07), transparent 60%);
   --shadow: 0 24px 50px -36px rgba(40, 50, 120, .35);
   --scrim: rgba(18, 22, 46, .35);
 }
+
+/* The toned-down colours, chosen under My settings (lib/palette.ts, 2026-12-14). The full colours above stay the default. Here: one flat accent
+   instead of the gradients, and no glow behind the page, in dark and light alike. The rest of the toned look sits next to what it changes
+   (office.css: the aging bars, the figure cards' edges, the reconciled card). */
+html[data-palette="toned"] {
+  --grad: var(--brand);
+  --glow: none;
+}
+html[data-palette="toned"][lang="en"] { --font-head: var(--font-body); } /* Reem Kufi's Latin letters are wide and decorative: plain titles in English */
 
 /* ---------- 2. Base ---------- */
 * { box-sizing: border-box; }
@@ -118,6 +122,7 @@ body {
 }
 a { color: inherit; text-decoration: none; }
 h1, h2, h3, h4 { font-family: var(--font-body); margin: 0; }
+h1 { font-family: var(--font-head); } /* Diwan: Reem Kufi for the page title */
 h1 { font-size: var(--fs-2xl); font-weight: 700; line-height: var(--lh-tight); letter-spacing: -.02em; margin-block-end: var(--sp-4); }
 h2 { font-size: var(--fs-lg); font-weight: 650; line-height: var(--lh-tight); letter-spacing: -.01em; margin-block-end: var(--sp-3); }
 h3 { font-size: var(--fs-md); font-weight: 600; line-height: var(--lh-snug); margin-block-end: var(--sp-2); }
@@ -145,7 +150,7 @@ pre { font-size: var(--fs-sm); line-height: var(--lh-snug); }
 .plain li { margin-block-end: var(--sp-2); }
 .row { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); align-items: center; }
 .grow { flex: 1 1 200px; margin-block-end: 0; }
-.scroll-x { overflow-x: auto; }
+.scroll-x { position: relative; overflow-x: auto; }
 
 /* The scope's mono eyebrow: a small upper-case label over a group (English only) */
 .eyebrow, h4 { letter-spacing: 0; }
@@ -181,6 +186,11 @@ html[lang="en"] .eyebrow, html[lang="en"] h4 { font-family: var(--font-mono); fo
 .inline-field select { width: auto; }
 .check { display: flex; align-items: center; gap: var(--sp-3); margin-block-end: var(--sp-3); min-height: 40px; }
 .check input { width: 20px; height: 20px; flex: none; accent-color: var(--brand); }
+/* My settings, Colours: a choice with its explanation under it */
+.colours-option { align-items: flex-start; }
+.colours-option input { margin-block-start: 2px; }
+.colours-option > span { display: grid; gap: 2px; font-size: var(--fs-sm); line-height: var(--lh-snug); }
+.colours-option small { font-size: var(--fs-xs); }
 
 .chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .chip { display: inline-flex; align-items: center; gap: var(--sp-2); border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 0 var(--sp-3); min-height: 34px; font-size: var(--fs-sm); }
@@ -202,9 +212,10 @@ html[lang="ar"] kbd { font-family: inherit; }
 .kbd-list > div { display: grid; grid-template-columns: 5rem 1fr; gap: var(--sp-2); align-items: center; }
 .kbd-list dt, .kbd-list dd { margin: 0; }
 
-.lang-switch { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; background: var(--surface); }
-.lang-switch button { background: transparent; border: 0; padding: 0 var(--sp-3); min-height: 36px; font-size: var(--fs-sm); }
-.lang-switch button[aria-pressed="true"] { background: var(--accent-bg); color: var(--brand); font-weight: 600; }
+/* a row of pill buttons, one pressed: the language switch, and a page's period switch (.seg) */
+.lang-switch, .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; background: var(--surface); }
+.lang-switch button, .seg button { background: transparent; border: 0; padding: 0 var(--sp-3); min-height: 36px; font-size: var(--fs-sm); color: var(--text); }
+.lang-switch button[aria-pressed="true"], .seg button[aria-pressed="true"] { background: var(--accent-bg); color: var(--brand); font-weight: 600; }
 .appearance-toggle { display: inline-grid; place-items: center; min-width: 36px; min-height: 36px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); }
 .appearance-toggle:hover { background: var(--accent-bg); }
 
@@ -226,9 +237,9 @@ html[lang="ar"] kbd { font-family: inherit; }
 .dialog { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); padding: var(--sp-6); width: min(480px, calc(100vw - 32px)); }
 .dialog::backdrop { background: var(--scrim); }
 .dialog-actions { display: flex; gap: var(--sp-3); }
-.drawer-scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 40; }
+.drawer-scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 42; } /* above the floating chat pane (41), below a phone's menu (44) */
 .drawer {
-  position: fixed; inset-block: 0; inset-inline-end: 0; width: min(440px, 100vw); z-index: 41;
+  position: fixed; inset-block: 0; inset-inline-end: 0; width: min(440px, 100vw); z-index: 43;
   background: var(--surface); border-inline-start: 1px solid var(--border); box-shadow: var(--shadow); display: flex; flex-direction: column;
 }
 .drawer-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); padding: var(--sp-4) var(--sp-5); border-block-end: 1px solid var(--border); }
@@ -251,7 +262,7 @@ thead th { background: var(--surface-subtle); }
 html[lang="en"] thead th { font-family: var(--font-mono); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .06em; }
 tbody tr:last-child td { border-block-end: 0; }
 tbody tr:hover { background: color-mix(in srgb, var(--surface-subtle) 70%, transparent); }
-.table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.table-wrap { position: relative; overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .row-link { background: none; border: 0; padding: 0; text-align: start; font-weight: 600; color: var(--brand); text-decoration: underline; text-underline-offset: 3px; min-height: 36px; }
 .row-click[data-selected="true"] { background: var(--accent-bg); }
 .pager { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; justify-content: space-between; margin-block-start: var(--sp-3); }
@@ -300,6 +311,8 @@ html[lang="en"] .nav-group-label { font-family: var(--font-mono); font-weight: 5
 .who small { color: var(--muted); display: block; font-size: var(--fs-xs); }
 .menu-btn { display: none; }
 .content { padding: var(--sp-4) var(--sp-6) var(--sp-8); max-width: 1440px; width: 100%; }
+/* the page area is a size container: a page lays itself out by the room it really has, which the chat pane takes from when it is docked */
+.main > .content { container: content / inline-size; }
 .page-head { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-4); margin-block-end: var(--sp-4); flex-wrap: wrap; }
 .page-head h1 { margin: 0; }
 .subnav { position: sticky; top: var(--topbar-h); z-index: 5; display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: var(--sp-2) 0; margin-block-end: var(--sp-2); background: var(--bg); }
@@ -338,14 +351,29 @@ html[lang="en"] .nav-group-label { font-family: var(--font-mono); font-weight: 5
 /* the chat pane: a column beside the sidebar, opened from the header or the command bar */
 .chat-pane { grid-column: 2; position: sticky; top: 0; height: 100dvh; width: 400px; background: var(--surface); border-inline-end: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; }
 .chat-pane[hidden] { display: none; }
+/* Between a phone and a wide screen there is no room to dock the pane beside the page: it floats over the page instead, beside the sidebar,
+   and nothing under it moves. Docked from 1360 px; a phone keeps the full-screen pane (section 11). z-index 41: above the sticky header (40),
+   below the details drawer and its shade (42, 43), which dim the pane like the rest of the page. 72 px is the collapsed sidebar. */
+@media (min-width: 801px) and (max-width: 1359px) {
+  .shell > .chat-pane:not([hidden]) { position: fixed; inset-inline-start: var(--sidebar-w); z-index: 41; box-shadow: 0 16px 48px rgb(15 23 42 / .22); }
+  .shell[data-collapsed="true"] > .chat-pane:not([hidden]) { inset-inline-start: 72px; }
+}
 .chat-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--surface); overflow: hidden; }
-.chat-toggle { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 36px; padding: 0 var(--sp-3); border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font-size: var(--fs-sm); font-weight: 500; }
+.chat-toggle { display: inline-flex; flex: none; align-items: center; gap: var(--sp-2); min-height: 36px; padding: 0 var(--sp-3); border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }
 .chat-toggle:hover { background: var(--accent-bg); }
 .chat-toggle[aria-expanded="true"] { background: var(--accent-bg); color: var(--brand); border-color: var(--brand); }
 .chat-toggle svg { flex: none; }
 .chat-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4); border-block-end: 1px solid var(--border); }
 .chat-panel[data-view="minimized"] .chat-head { border-block-end: 0; }
 .chat-head h2 { margin: 0; font-size: var(--fs-md); }
+.chat-title { display: inline-flex; align-items: center; gap: var(--sp-2); }
+/* the assistant's mark (the Diwan design): the bars breathe while idle and move while it works; still for reduced motion */
+.agent-mark { flex: none; }
+.agent-mark rect { transform-box: fill-box; transform-origin: center; animation: agent-idle 2.8s ease-in-out infinite; }
+.agent-mark[data-busy="true"] rect { animation: agent-busy .7s ease-in-out infinite; }
+@keyframes agent-idle { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(.72); } }
+@keyframes agent-busy { 0%, 100% { transform: scaleY(.45); } 50% { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .agent-mark rect { animation: none; } }
 .chat-tools { display: flex; gap: 2px; }
 .chat-icon-btn { background: transparent; border: 0; border-radius: var(--radius-sm); min-width: 34px; min-height: 34px; font-size: var(--fs-md); color: var(--muted); }
 .chat-icon-btn:hover:not(:disabled) { background: var(--accent-bg); color: var(--text); }
@@ -508,6 +536,7 @@ html[lang="en"] .detail h3 { font-family: var(--font-mono); font-size: var(--fs-
 }
 .welcome-title { margin: 0 0 var(--sp-1); font-size: var(--fs-2xl); }
 .stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-4); margin-block-end: var(--sp-4); }
+.stat-grid > .card { margin: 0; } /* the grid spaces them; the stacked cards' margin would start the first one higher than the rest */
 .stat-card { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-4) var(--sp-5); color: inherit; }
 a.stat-card:hover { border-color: var(--brand); }
 .stat-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
@@ -548,8 +577,8 @@ a.stat-card:hover { border-color: var(--brand); }
 .mbars .bar.zero { fill: var(--border); opacity: 1; }
 .mbars .peak { font-size: var(--fs-sm); font-weight: 600; fill: var(--text); }
 .mbars .tick { font-size: var(--fs-sm); fill: var(--muted); }
-@media (max-width: 900px) { .mbars .tick, .mbars .peak { font-size: var(--fs-lg); } }
-@media (max-width: 520px) { .mbars .tick, .mbars .peak { font-size: var(--fs-2xl); } }
+@container content (max-width: 640px) { .mbars .tick, .mbars .peak { font-size: var(--fs-lg); } }
+@container content (max-width: 488px) { .mbars .tick, .mbars .peak { font-size: var(--fs-2xl); } }
 .top-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--sp-4) var(--sp-6); }
 .toplist { list-style: none; margin: 0; padding: 0; }
 .toplist li { display: grid; grid-template-columns: 1fr auto; column-gap: var(--sp-3); row-gap: 2px; padding-block: var(--sp-2); border-block-end: 1px solid var(--border); line-height: var(--lh-snug); }
@@ -620,7 +649,8 @@ a.stat-card:hover { border-color: var(--brand); }
   .login-client { display: none; }
   .login-panel { padding: var(--sp-4) var(--sp-5) var(--sp-6); }
 }
-@media (max-width: 1100px) { .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ov-grid { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 520px) { .stat-grid { grid-template-columns: minmax(0, 1fr); } .welcome { padding: var(--sp-4); } }
+@container content (max-width: 840px) { .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ov-grid { grid-template-columns: minmax(0, 1fr); } }
+@container content (max-width: 488px) { .stat-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 520px) { .welcome { padding: var(--sp-4); } }
 @media (max-width: 420px) { .facts { grid-template-columns: 1fr; } .lang-switch button { padding-inline: var(--sp-2); } }
 @media (prefers-reduced-motion: reduce) { .sidebar, .shell, .topbar { transition: none; } }

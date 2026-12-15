@@ -7,12 +7,14 @@
 .of-main { grid-area: main; min-width: 0; }
 .office-side { grid-area: side; display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
 .office-side > .card + .card { margin-block-start: 0; }
-@media (max-width: 1180px) { .office { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "side" "main"; } } /* narrow: what needs you before the floor */
+/* by the width of the page area (the content container, globals.css), not of the window: a docked chat pane narrows it too. Every page's columns
+   below follow the same rule; a window width less the sidebar (212 px up to 1100, then 248) and 48 px of padding is the page area. */
+@container content (max-width: 968px) { .office { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "side" "main"; } } /* what needs you before the floor */
 
 /* ---- Head: greeting, date and count; the command bar; whether the books are fresh ---- */
 .of-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); grid-template-areas: "hello command" "status scope"; gap: var(--sp-2) var(--sp-6); align-items: center; }
 .of-hello { grid-area: hello; min-width: 0; }
-.of-hello h2 { margin: 0; font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -.02em; line-height: var(--lh-tight); }
+.of-hello h2 { margin: 0; font-family: var(--font-head); font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -.02em; line-height: var(--lh-tight); }
 html[lang="ar"] .of-hello h2 { letter-spacing: 0; }
 .of-hello-sub { margin: var(--sp-1) 0 0; color: var(--muted); font-size: var(--fs-sm); }
 .of-command { grid-area: command; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-4); background: var(--surface); border: 1px solid var(--border); border-radius: 999px; box-shadow: var(--shadow); }
@@ -24,10 +26,10 @@ html[lang="ar"] .of-hello h2 { letter-spacing: 0; }
 .of-kbd { flex: none; }
 .of-command-scope { grid-area: scope; margin: 0; padding-inline-start: var(--sp-4); color: var(--muted); font-size: var(--fs-sm); line-height: var(--lh-snug); }
 .of-head-status { grid-area: status; min-width: 0; }
-@media (max-width: 900px) {
+@container content (max-width: 700px) {
   .of-head { grid-template-columns: minmax(0, 1fr); grid-template-areas: "hello" "status" "command" "scope"; }
-  .of-kbd { display: none; } /* no keyboard shortcut on a phone */
 }
+@media (max-width: 900px) { .of-kbd { display: none; } } /* no keyboard shortcut on a phone */
 
 /* the books' freshness, as the scope's "Office online" pill */
 .of-sync { display: inline-flex; align-items: center; gap: var(--sp-2); padding: 2px var(--sp-3); border-radius: 999px; border: 1px solid var(--ok-border); background: var(--ok-bg); color: var(--ok); font-size: var(--fs-sm); font-weight: 500; line-height: var(--lh-snug); }
@@ -44,9 +46,19 @@ html[lang="ar"] .of-hello h2 { letter-spacing: 0; }
 .of-k-good { color: var(--ok); }
 .of-k-bad { color: var(--danger); }
 .of-k-note { font-size: var(--fs-xs); color: var(--muted); line-height: var(--lh-snug); }
-.of-k-spark { position: absolute; inset-inline-end: var(--sp-4); inset-block-start: var(--sp-4); width: 84px; height: 28px; color: var(--brand); opacity: .9; }
+/* the line of the last 12 months sits at the foot of the card, as the handoff draws it: at the top it ran over the label once the cards
+   narrowed (the chat pane open) */
+.of-k-spark { inline-size: 100%; block-size: 28px; margin-block-start: auto; padding-block-start: var(--sp-2); color: var(--brand); opacity: .9; }
 .of-money-more { justify-self: end; }
-@media (max-width: 1100px) { .of-kcards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* the pulse of the day: two figures side by side, yesterday under each */
+.of-pulse-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.of-pulse-tile { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-3) var(--sp-4); min-width: 0; }
+.of-pulse-tile + .of-pulse-tile { border-inline-start: 1px solid var(--border); }
+.of-pulse-fig { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -.02em; line-height: var(--lh-tight); white-space: nowrap; text-align: start; }
+.of-pulse-fig small { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); margin-inline-start: var(--sp-1); letter-spacing: 0; }
+.of-pulse-sub { color: var(--muted); font-size: var(--fs-xs); }
+.of-pulse-how { margin: var(--sp-3) 0 0; color: var(--muted); font-size: var(--fs-xs); line-height: var(--lh-snug); }
+@container content (max-width: 840px) { .of-kcards { grid-template-columns: repeat(2, minmax(0, 1fr)); } } /* the page area, as for .office: 840 px is a 1100 px window beside the narrow sidebar */
 @media (max-width: 520px) { /* a phone: still two by two, so the four numbers fit on one screen; the lines are left to the Overview */
   .of-kcards { gap: var(--sp-3); }
   .card.of-kcard { padding: var(--sp-3) var(--sp-4); }
@@ -145,7 +157,7 @@ html[lang="ar"] .of-hello h2 { letter-spacing: 0; }
 .ct-rowh .ct-note { margin: 0; }
 .ct-flush { padding: 0; overflow: hidden; }
 .ct-pad { padding: var(--sp-4) var(--sp-5) var(--sp-2); }
-.table-scroll { overflow-x: auto; }
+.table-scroll { position: relative; overflow-x: auto; }
 .ct-table { font-size: var(--fs-sm); }
 .ct-table th { text-align: start; padding: var(--sp-2) var(--sp-5); color: var(--muted); font-size: var(--fs-xs); font-weight: 600; background: var(--surface-subtle); border-block: 1px solid var(--border); }
 html[lang="en"] .ct-table th { text-transform: uppercase; letter-spacing: .06em; }
@@ -184,8 +196,8 @@ html[lang="en"] .ct-table th { text-transform: uppercase; letter-spacing: .06em;
 .ct-check i { flex: none; inline-size: 10px; block-size: 10px; margin-block-start: .35em; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 3px var(--tone-bg); }
 .ct-check.ct-tone-muted i { background: transparent; border: 1.5px dashed var(--muted); box-shadow: none; }
 
-@media (max-width: 1180px) { .ct-grid { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 860px) { .ct-pair { grid-template-columns: minmax(0, 1fr); } }
+@container content (max-width: 884px) { .ct-grid { grid-template-columns: minmax(0, 1fr); } }
+@container content (max-width: 600px) { .ct-pair { grid-template-columns: minmax(0, 1fr); } }
 
 /* The insight board (SOW S13): head with the reconciled pill, then three columns as the SOW draws them (1.25fr 1fr 0.9fr). */
 .ib { display: grid; gap: var(--sp-4); }
@@ -250,8 +262,126 @@ html[lang="en"] .ct-table th { text-transform: uppercase; letter-spacing: .06em;
 .ib-checks span:not(:last-child)::after { content: "·"; margin-inline-start: var(--sp-2); color: var(--muted); }
 .ib-evidence summary { cursor: pointer; color: var(--brand); font-size: var(--fs-sm); }
 
-@media (max-width: 1180px) { .ib-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .ib-grid > .card:first-child { grid-column: 1 / -1; } }
-@media (max-width: 760px) { .ib-grid { grid-template-columns: minmax(0, 1fr); } .ib-hb li { grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) 3.2rem 4.2rem; } }
+@container content (max-width: 884px) { .ib-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .ib-grid > .card:first-child { grid-column: 1 / -1; } }
+@container content (max-width: 620px) { .ib-grid { grid-template-columns: minmax(0, 1fr); } .ib-hb li { grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) 3.2rem 4.2rem; } }
+
+/* ---- Accounting & collections (the design handoff's S17): the insight board's cards, the Office's figure cards with a coloured edge ---- */
+.card.of-kcard.rc-k { border-inline-end: 3px solid var(--tone); }
+.rc-k.ct-tone-ok .of-k-spark { color: var(--ok); }
+.rc-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+.rc-grid[aria-busy="true"], .of-kcards[aria-busy="true"] { opacity: .6; }
+.rc-aging li { grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) 4.4rem 5.6rem; }
+.rc-aging small { font-size: var(--fs-xs); text-align: end; white-space: nowrap; }
+.rc-bar i { background: var(--tone); }
+.rc-open { margin: var(--sp-3) 0 0; padding-block: var(--sp-3) 0; border-block-end: 0; border-block-start: 1px solid var(--border); }
+.rc-scroll { position: relative; overflow-x: auto; }
+.rc-table { inline-size: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.rc-table th { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; text-align: start; padding: 0 var(--sp-2) var(--sp-2); border-block-end: 1px solid var(--border); }
+.rc-table td { padding: var(--sp-2); border-block-end: 1px solid var(--border); vertical-align: middle; }
+.rc-table tr:last-child td { border-block-end: 0; }
+.rc-table .rc-n { text-align: end; white-space: nowrap; }
+.rc-days { color: var(--tone); background: var(--tone-bg); }
+.rc-missing { list-style: none; margin: var(--sp-2) 0 0; padding: 0; display: grid; gap: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); line-height: var(--lh-snug); }
+.rc-missing li { display: flex; align-items: flex-start; gap: var(--sp-2); }
+.rc-missing svg { flex: none; margin-block-start: 3px; }
+/* ---- The executive dashboard (the design handoff's S20): the figure cards and grids above, plus one chart ---- */
+.ex-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+.ex-grid[aria-busy="true"] { opacity: .6; }
+.ex-chart { position: relative; block-size: 220px; }
+.ex-chart svg { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; overflow: visible; }
+.ex-bands, .ex-hits { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.ex-bands i.ex-in { background: var(--accent-bg); border-radius: var(--radius-sm); }
+.ex-hits span { cursor: default; }
+.ex-grid-line { stroke: var(--chart-grid); stroke-width: 1; }
+.ex-area { fill: var(--brand); opacity: .08; }
+.ex-sales { stroke: var(--brand); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.ex-purchases { stroke: var(--sev-med-text); stroke-width: 2; stroke-dasharray: 6 5; stroke-linejoin: round; stroke-linecap: round; }
+.ex-months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); margin-block-start: var(--sp-1); }
+.ex-months small { color: var(--muted); font-size: var(--fs-xs); text-align: center; white-space: nowrap; }
+.ex-legend { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); margin: var(--sp-3) 0 0; font-size: var(--fs-xs); }
+.ex-legend span { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.ex-key { display: inline-block; inline-size: 18px; block-size: 0; border-block-start: 2.5px solid var(--brand); }
+.ex-key-purchases { border-block-start: 2px dashed var(--sev-med-text); }
+.ex-top li { grid-template-columns: minmax(0, 9rem) minmax(0, 1fr) 3.4rem; }
+@container content (max-width: 840px) { .ex-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---- Permissions (the design handoff's S21): the role table, read-only; a ✓ is coloured by what the right does (see, act, approve) ---- */
+.pm-see { --tone: var(--brand); --tone-bg: var(--accent-bg); }
+.pm-act { --tone: var(--ok); --tone-bg: var(--ok-bg); }
+.pm-approve { --tone: var(--sev-med-text); --tone-bg: var(--sev-med-bg); }
+.pm-legend { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); margin-block-end: var(--sp-3); color: var(--muted); font-size: var(--fs-xs); }
+.pm-legend > span { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.pm-scroll { position: relative; overflow-x: auto; } /* relative: the cells' screen-reader text stays inside and cannot widen the page */
+.pm-table { min-inline-size: 620px; }
+.pm-table thead th { vertical-align: bottom; }
+.pm-table .pm-col, .pm-cell { text-align: center; inline-size: 13%; }
+.pm-role, .pm-people, .pm-you { display: block; font-family: var(--font-body); text-transform: none; letter-spacing: 0; }
+.pm-role { color: var(--text); font-size: var(--fs-sm); }
+.pm-people { font-weight: 400; }
+.pm-you { color: var(--brand); font-weight: 600; }
+.pm-table tbody th { color: var(--text); font-size: var(--fs-sm); font-weight: 400; padding: var(--sp-2); border-block-end: 1px solid var(--border); }
+.pm-table .pm-group th { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; padding-block-start: var(--sp-4); }
+/* every row keeps its line across the label and the cells; only the very last row has none (the lock note below draws its own) */
+.pm-table tr:last-child td { border-block-end: 1px solid var(--border); }
+.pm-table tbody:last-child tr:last-child :is(th, td) { border-block-end: 0; }
+.pm-level { color: var(--tone); font-size: var(--fs-xs); white-space: nowrap; }
+.pm-on { display: inline-grid; place-items: center; inline-size: 1.6em; block-size: 1.6em; border-radius: 999px; background: var(--tone-bg); color: var(--tone); font-weight: 700; line-height: 1; }
+.pm-off { color: var(--muted); }
+.pm-picked { background: var(--surface-subtle); }
+.pm-fixed { margin-block-start: var(--sp-2); max-inline-size: none; }
+.pm-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--sp-4); align-items: start; margin-block-start: var(--sp-4); }
+.pm-screens { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: var(--sp-3) var(--sp-4); margin-block-start: var(--sp-2); }
+.pm-screens-h { margin: 0 0 var(--sp-1); color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
+.pm-screens ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1); font-size: var(--fs-sm); }
+.pm-screens li { display: flex; align-items: center; gap: var(--sp-2); }
+.pm-screens .nav-icon { inline-size: 16px; block-size: 16px; color: var(--muted); }
+.pm-note { margin-block-start: var(--sp-3); font-size: var(--fs-xs); }
+@container content (max-width: 840px) { .pm-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---- Sync status and the audit log (restyled in the look of the design handoff's S23) ---- */
+.sy-k-fig { font-size: var(--fs-lg); font-weight: 700; line-height: var(--lh-snug); }
+.sy-k-fig.num { font-size: var(--fs-3xl); line-height: var(--lh-tight); }
+.sy-grid { display: grid; gap: var(--sp-4); align-items: start; margin-block: var(--sp-4); }
+.sy-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* the summary is one strip across the page (the total, the days, the kinds of event); the log takes the full width under it */
+.au-sum-grid { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.3fr); gap: var(--sp-3) var(--sp-6); align-items: start; }
+.au-summary + .card { margin-block-start: var(--sp-4); }
+.sy > .card + .card { margin-block-start: var(--sp-4); }
+.sy-help { font-size: var(--fs-xs); line-height: var(--lh-snug); }
+.row + .sy-help { margin-block-start: var(--sp-2); }
+.sy-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.sy-check { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); font-size: var(--fs-sm); padding-block-end: var(--sp-2); border-block-end: 1px solid var(--border); }
+.sy-checks > li:last-child .sy-check { border-block-end: 0; padding-block-end: 0; }
+.sy-mismatch { margin: var(--sp-1) 0 0; padding-inline-start: var(--sp-5); color: var(--muted); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.sy-mono { font-family: var(--font-mono); font-size: var(--fs-xs); }
+.sy-wrap { overflow-wrap: anywhere; }
+.au-total { display: flex; flex-direction: column; gap: 2px; margin: 0; }
+.au-total .num { font-size: var(--fs-3xl); font-weight: 700; line-height: var(--lh-tight); }
+.au-h { margin: 0 0 var(--sp-2); color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
+.au-hint { margin: 0 0 var(--sp-2); font-size: var(--fs-xs); }
+.au-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.au-bar { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 2.5rem; gap: var(--sp-2); align-items: center; font-size: var(--fs-sm); }
+.au-bar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.au-bar-track { block-size: 8px; border-radius: 999px; background: var(--surface-subtle); overflow: hidden; }
+.au-bar-track i { display: block; block-size: 100%; border-radius: 999px; background: var(--brand); }
+.au-bar-n { text-align: end; color: var(--muted); }
+.au-filters { margin-block-end: var(--sp-3); }
+.au-time { min-inline-size: 9rem; }
+.au-detail { font-size: var(--fs-xs); color: var(--muted); }
+@container content (max-width: 840px) { .sy-grid, .au-sum-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* the toned-down colours (My settings): the ages as one red scale, older is darker; only the Overdue card keeps a coloured edge, the
+   sparkline takes the accent; a reconciled card is a plain card with its green check (here and on the insight board) */
+html[data-palette="toned"] .rc-bar[data-bucket="1_30"] i { background: color-mix(in srgb, var(--danger) 35%, var(--surface-subtle)); }
+html[data-palette="toned"] .rc-bar[data-bucket="31_60"] i { background: color-mix(in srgb, var(--danger) 55%, var(--surface-subtle)); }
+html[data-palette="toned"] .rc-bar[data-bucket="61_90"] i { background: color-mix(in srgb, var(--danger) 78%, var(--surface-subtle)); }
+html[data-palette="toned"] .rc-bar[data-bucket="over_90"] i { background: var(--danger); }
+html[data-palette="toned"] .card.of-kcard.rc-k:not(.ct-tone-bad) { border-inline-end: 1px solid var(--border); }
+html[data-palette="toned"] .rc-k .of-k-spark { color: var(--brand); }
+html[data-palette="toned"] .ib-prov.ib-prov-reconciled { border-color: var(--border); background: var(--surface); }
+html[data-palette="toned"] :is(.pm-see, .pm-act, .pm-approve) { --tone: var(--brand); --tone-bg: var(--accent-bg); }
+@container content (max-width: 840px) { .rc-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 520px) { .rc-aging li { grid-template-columns: minmax(0, 5.5rem) minmax(0, 1fr) 3.6rem; } .rc-aging small { display: none; } }
 
 /* The daily executive briefing (SOW S17): the document on the left, where it arrives on the right, as the SOW draws it. It prints alone. */
 .br { display: grid; gap: var(--sp-4); }
@@ -297,7 +427,7 @@ html[lang="en"] .br-paper h3 { letter-spacing: .14em; text-transform: uppercase;
 .br-evidence { margin-block-start: var(--sp-3); }
 .br-evidence summary { cursor: pointer; color: var(--brand); font-size: var(--fs-sm); }
 
-@media (max-width: 1100px) { .br-wrap { grid-template-columns: minmax(0, 1fr); } }
+@container content (max-width: 1000px) { .br-wrap { grid-template-columns: minmax(0, 1fr); } } /* the 720 px sheet and at least 260 px for the list beside it */
 @media (max-width: 640px) { .br-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .br-paper { padding: var(--sp-4); } }
 
 /* Printing the briefing: only the document, on white, whatever the look on screen. */

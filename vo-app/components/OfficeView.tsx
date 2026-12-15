@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { OfficeFeed } from "@/components/OfficeFeed";
 import { OfficeHead } from "@/components/OfficeHead";
 import { OfficeMoney } from "@/components/OfficeMoney";
+import { OfficePulse } from "@/components/OfficePulse";
 import { OfficeQueue } from "@/components/OfficeQueue";
 import { OfficeRooms } from "@/components/OfficeRooms";
 import { OfficeSync } from "@/components/OfficeSync";
@@ -21,8 +22,8 @@ const POLL_MS = 5000;
 const FRESH_MS = 60000;
 
 // The Office: the scope of work's first screen (S01), and nothing else (2026-12-14). Top: greeting, the command bar and whether the books are
-// fresh. Then the four numbers of the business. Then the floor of 19 departments on the left, and on the right what needs this person and the
-// live feed. The earlier designs of this page (the animated floor drawing, the sample office, the Calm/Cyber/Pixel modes, the agent cards) were
+// fresh. Then the four numbers of the business. Then the floor of 19 departments on the left, and on the right what needs this person, the
+// pulse of the day (today's sales and money collected, 2026-12-14) and the live feed. The earlier designs of this page (the animated floor drawing, the sample office, the Calm/Cyber/Pixel modes, the agent cards) were
 // removed on 2026-12-14; the system's own machinery has its page at /activity.
 export function OfficeView() {
   const { t } = useI18n();
@@ -73,6 +74,7 @@ export function OfficeView() {
       </div>
       <div className="office-side">
         <OfficeQueue attention={data.attention} />
+        <OfficePulse />
         <OfficeFeed data={data} canOpenActivity={canOpen(caps, "/activity")} />
       </div>
     </div>

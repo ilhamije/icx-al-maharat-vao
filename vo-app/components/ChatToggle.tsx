@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { AgentMark } from "@/components/AgentMark";
 import { useChatPane } from "@/lib/chatDock";
 import { useI18n } from "@/lib/i18n/provider";
 
@@ -8,7 +9,7 @@ import { useI18n } from "@/lib/i18n/provider";
 // Ctrl K (⌘K on a Mac) opens the pane from any page, as the scope of work's command bar asks ("⌘K from anywhere"); the pane focuses its input.
 export function ChatToggle() {
   const { t } = useI18n();
-  const { open, setOpen, toggle } = useChatPane();
+  const { open, setOpen, toggle, setToggleButton } = useChatPane();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -22,10 +23,8 @@ export function ChatToggle() {
   }, [setOpen]);
 
   return (
-    <button type="button" className="chat-toggle" onClick={toggle} aria-expanded={open} title={`${t.ask.title} (Ctrl K)`} aria-keyshortcuts="Control+K Meta+K">
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-      </svg>
+    <button ref={setToggleButton} type="button" className="chat-toggle" onClick={toggle} aria-expanded={open} title={`${t.ask.title} (Ctrl K)`} aria-keyshortcuts="Control+K Meta+K">
+      <AgentMark size={22} />
       <span className="chat-toggle-text">{t.ask.title}</span>
     </button>
   );

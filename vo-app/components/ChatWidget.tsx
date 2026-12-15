@@ -2,6 +2,7 @@
 
 import { useEffect, useReducer, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { AgentMark } from "@/components/AgentMark";
 import { ChatAnswer } from "@/components/ChatAnswer";
 import { sessionLabel, spendMessageKey } from "@/lib/chat";
 import { useChatDockSlot, useChatPane, usePendingQuestion } from "@/lib/chatDock";
@@ -22,7 +23,7 @@ export function ChatWidget() {
   const available = chat.available === true;
   const limit = spendMessageKey(chat.spend); // a reached spend cap: no new question until it resets
   const canAsk = available && !limit && !chat.paused;
-  const { open, setOpen } = useChatPane();
+  const { open, close } = useChatPane();
   const slot = useChatDockSlot();
   const [s, dispatch] = useReducer(reduce, INITIAL);
   const [text, setText] = useState("");
@@ -58,7 +59,7 @@ export function ChatWidget() {
     e.stopPropagation();
     const a = escape(s);
     if (a) dispatch(a);
-    else setOpen(false);
+    else close();
   }
 
   function submit(message: string) {
@@ -73,11 +74,11 @@ export function ChatWidget() {
   const panelEl = (
     <div className="chat-panel" role="region" aria-label={label} onKeyDown={onKeyDown}>
       <header className="chat-head">
-        <h2>{label}</h2>
+        <h2 className="chat-title"><AgentMark size={22} busy={chat.busy} /><span>{label}</span></h2>
         <div className="chat-tools">
           <button type="button" className="chat-icon-btn" onClick={() => { void chat.open(""); setConfirming(false); dispatch({ type: "closeHistory" }); }} disabled={chat.busy || !available} aria-label={t.ask.newChat} title={t.ask.newChat}>＋</button>
           <button type="button" className="chat-icon-btn" onClick={() => dispatch({ type: "toggleHistory" })} aria-pressed={s.history} aria-label={w.history} title={w.history}>☰</button>
-          <button type="button" className="chat-icon-btn" onClick={() => setOpen(false)} aria-label={w.close} title={w.close}>×</button>
+          <button type="button" className="chat-icon-btn" onClick={close} aria-label={w.close} title={w.close}>×</button>
         </div>
       </header>
 

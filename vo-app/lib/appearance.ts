@@ -5,6 +5,9 @@ export type Appearance = "dark" | "light";
 export const DEFAULT_APPEARANCE: Appearance = "dark";
 export const APPEARANCE_COOKIE = "vo_appearance";
 
+// The phone's status bar and the app's opening screen: the page background (--bg in globals.css) of each look.
+export const THEME_COLOR: Record<Appearance, string> = { dark: "#050818", light: "#f2f3fa" };
+
 export function isAppearance(v: unknown): v is Appearance {
   return v === "dark" || v === "light";
 }
@@ -12,7 +15,7 @@ export function isAppearance(v: unknown): v is Appearance {
 export const otherAppearance = (a: Appearance): Appearance => (a === "dark" ? "light" : "dark");
 
 // The part of the document this touches, so a test can pass a stand-in.
-export type AppearanceDoc = { cookie: string; documentElement: { setAttribute(name: string, value: string): void; getAttribute(name: string): string | null } };
+export type AppearanceDoc = { cookie: string; querySelector?(selector: string): { setAttribute(name: string, value: string): void } | null; documentElement: { setAttribute(name: string, value: string): void; getAttribute(name: string): string | null } };
 
 export function currentAppearance(doc: AppearanceDoc = document): Appearance {
   const v = doc.documentElement.getAttribute("data-appearance");
@@ -21,5 +24,6 @@ export function currentAppearance(doc: AppearanceDoc = document): Appearance {
 
 export function applyAppearance(a: Appearance, doc: AppearanceDoc = document): void {
   doc.documentElement.setAttribute("data-appearance", a);
+  doc.querySelector?.('meta[name="theme-color"]')?.setAttribute("content", THEME_COLOR[a]);
   doc.cookie = `${APPEARANCE_COOKIE}=${a}; path=/; max-age=31536000; samesite=lax`;
 }

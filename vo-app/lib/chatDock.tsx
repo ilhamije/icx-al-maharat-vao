@@ -13,11 +13,16 @@ type Store = {
   open: boolean;
   setOpen: (v: boolean) => void;
   toggle: () => void;
+  setToggleButton: (e: HTMLButtonElement | null) => void;
+  close: () => void; // close from inside the pane (its × or Escape): focus goes back to the header button, never lost in the hidden pane
   pending: string | null; // a question asked from outside the pane (the Office command bar), waiting for the chat to send it
   ask: (q: string) => void;
   takePending: () => string | null;
 };
-const Ctx = createContext<Store>({ slot: null, setSlot: () => {}, open: false, setOpen: () => {}, toggle: () => {}, pending: null, ask: () => {}, takePending: () => null });
+const Ctx = createContext<Store>({
+  slot: null, setSlot: () => {}, open: false, setOpen: () => {}, toggle: () => {}, setToggleButton: () => {}, close: () => {}, pending: null, ask: () => {},
+  takePending: () => null,
+});
 
 export function ChatDockProvider({ children }: { children: React.ReactNode }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -43,6 +48,11 @@ export function ChatDockProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
   const toggle = useCallback(() => setOpen(!open), [open, setOpen]);
+  const [toggleButton, setToggleButton] = useState<HTMLButtonElement | null>(null);
+  const close = useCallback(() => {
+    setOpen(false);
+    toggleButton?.focus();
+  }, [setOpen, toggleButton]);
   const [pending, setPending] = useState<string | null>(null);
   const ask = useCallback((q: string) => {
     const text = q.trim();
@@ -56,7 +66,8 @@ export function ChatDockProvider({ children }: { children: React.ReactNode }) {
     return q;
   }, [pending]);
 
-  const value = useMemo(() => ({ slot, setSlot, open, setOpen, toggle, pending, ask, takePending }), [slot, open, setOpen, toggle, pending, ask, takePending]);
+  const value = useMemo(() => ({ slot, setSlot, open, setOpen, toggle, setToggleButton, close, pending, ask, takePending }),
+    [slot, open, setOpen, toggle, close, pending, ask, takePending]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
@@ -64,9 +75,9 @@ export function useChatDockSlot(): HTMLElement | null {
   return useContext(Ctx).slot;
 }
 
-export function useChatPane(): { open: boolean; setOpen: (v: boolean) => void; toggle: () => void } {
-  const { open, setOpen, toggle } = useContext(Ctx);
-  return { open, setOpen, toggle };
+export function useChatPane(): { open: boolean; setOpen: (v: boolean) => void; toggle: () => void; close: () => void; setToggleButton: (e: HTMLButtonElement | null) => void } {
+  const { open, setOpen, toggle, close, setToggleButton } = useContext(Ctx);
+  return { open, setOpen, toggle, close, setToggleButton };
 }
 
 // Ask the chat a question from anywhere: the pane opens and the chat sends it. The chat takes the question once (takePending).
