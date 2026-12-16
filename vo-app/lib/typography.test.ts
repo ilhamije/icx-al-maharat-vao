@@ -23,7 +23,7 @@ describe("one type scale", () => {
         for (const m of line.matchAll(/font-size:\s*([^;}]+)/g)) {
           const v = m[1].trim();
           if (/^var\(--fs-[a-z0-9]+\)$/.test(v)) continue;
-          if (v === "16px" && /field|textarea|of-command input/.test(line)) continue;
+          if (v === "16px !important" && /^\s*input:not\(.*\), select, textarea \{/.test(line)) continue;
           loose.push(`${file}:${i + 1} font-size: ${v}`);
         }
       });

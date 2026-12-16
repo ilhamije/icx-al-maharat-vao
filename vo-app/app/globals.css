@@ -180,12 +180,28 @@ html[lang="en"] .eyebrow, html[lang="en"] h4 { font-family: var(--font-mono); fo
 
 .field { display: block; margin-block-end: var(--sp-4); }
 .field > span { display: block; margin-block-end: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); font-weight: 500; }
+/* every dropdown and search box, wherever it stands: without this Safari draws its own grey ones, 26 px high */
+select, input[type="search"] {
+  -webkit-appearance: none; appearance: none; padding: var(--sp-2) var(--sp-3); min-height: 40px; font-size: var(--fs-base);
+  border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-subtle); color: var(--text);
+}
 .field input, .field select, .field textarea, .inline-field select, .lines input {
   width: 100%; padding: var(--sp-2) var(--sp-3); min-height: 40px; font-size: var(--fs-base);
   border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-subtle); color: var(--text);
 }
 .inline-field { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
 .inline-field select { width: auto; }
+/* the arrow of a dropdown, drawn here because the browser's own one goes away with its look */
+select:not([multiple]) {
+  padding-inline-end: 2rem; background-repeat: no-repeat; background-size: 5px 5px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(-45deg, transparent 50%, var(--muted) 50%);
+  background-position: right 17px center, right 12px center;
+}
+[dir="rtl"] select:not([multiple]) { background-position: left 12px center, left 17px center; }
+/* on an Arabic page: Safari turns the parts of a date field around (12:30 read as 30:12), and an empty dir="auto" field counts as English,
+   which puts the "..." of an Arabic hint on the wrong side */
+[dir="rtl"] input[type="date"], [dir="rtl"] input[type="datetime-local"] { direction: ltr; text-align: right; }
+[dir="rtl"] input:placeholder-shown, [dir="rtl"] textarea:placeholder-shown { direction: rtl; }
 .check { display: flex; align-items: center; gap: var(--sp-3); margin-block-end: var(--sp-3); min-height: 40px; }
 .check input { width: 20px; height: 20px; flex: none; accent-color: var(--brand); }
 /* My settings, Colours: a choice with its explanation under it */
@@ -637,8 +653,8 @@ a.stat-card:hover { border-color: var(--brand); }
   .topbar .who, .user-btn .who { display: none; }
   .content { padding: var(--sp-4) var(--sp-4) var(--sp-8); }
   .card { padding: var(--sp-4); }
-  /* 16px in fields on a phone: smaller makes iOS zoom the page on focus */
-  .field input, .field select, .field textarea, .chat-form textarea, .of-command input { font-size: 16px; }
+  button.btn-quiet { min-height: 40px; min-width: 40px; } /* the menu and close buttons were 29 px high: small for a thumb */
+  .menu-btn { align-items: center; justify-content: center; }
   .filters { align-items: stretch; }
   .filters .inline-field, .filters input, .filters select { width: 100%; min-width: 0 !important; }
   .findings { grid-template-columns: minmax(0, 1fr); }
@@ -663,6 +679,10 @@ a.stat-card:hover { border-color: var(--brand); }
 }
 @container content (max-width: 840px) { .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ov-grid { grid-template-columns: minmax(0, 1fr); } }
 @container content (max-width: 488px) { .stat-grid { grid-template-columns: minmax(0, 1fr); } }
+/* 16px in every field on a touch screen: smaller makes iOS zoom the page on focus. !important: a field's own size must not bring that back */
+@media (max-width: 800px), (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px !important; }
+}
 @media (max-width: 520px) { .welcome { padding: var(--sp-4); } }
 @media (max-width: 420px) { .facts { grid-template-columns: 1fr; } .lang-switch button { padding-inline: var(--sp-2); } }
 @media (prefers-reduced-motion: reduce) { .sidebar, .shell, .topbar { transition: none; } }

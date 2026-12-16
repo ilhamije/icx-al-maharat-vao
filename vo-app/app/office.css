@@ -101,7 +101,7 @@ html[lang="ar"] .of-hello h2 { letter-spacing: 0; }
 .of-dot-working { background: var(--brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 25%, transparent); }
 .of-dot-attention { background: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 25%, transparent); }
 .of-dot-off { background: var(--danger); }
-.of-dot-planned { background: transparent; border: 1.5px dashed var(--muted); }
+.of-dot-planned { background: transparent; border: 1.5px solid var(--muted); } /* not dashed: Safari draws an 8 px dashed ring as two loose strokes */
 .of-room-planned { background: transparent; box-shadow: none; border-style: dashed; }
 .of-room-planned .of-room-icon { color: var(--muted); background: var(--surface-subtle); }
 .of-room-planned .of-room-name { color: var(--muted); font-weight: 500; }
@@ -238,10 +238,10 @@ html[lang="en"] .ct-table th { text-transform: uppercase; letter-spacing: .06em;
 
 /* 12 month columns; the months of the chosen period in the brand colour */
 .ib-cols { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: end; gap: 4px; block-size: 132px; }
-.ib-colm { display: grid; grid-template-rows: minmax(0, 1fr) auto; block-size: 100%; gap: 4px; }
+.ib-colm { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; block-size: 100%; gap: 4px; }
 .ib-colm i { align-self: end; display: block; min-block-size: 2px; border-radius: 4px 4px 0 0; background: var(--surface-subtle); border: 1px solid var(--border); border-block-end: 0; }
 .ib-colm.ib-in i { background: var(--brand); border-color: var(--brand); }
-.ib-colm small { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; text-align: center; overflow: visible; }
+.ib-colm small { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; justify-self: center; } /* wider than its bar on a phone: it runs over both sides, the bar keeps its width */
 
 .ib-why ul { margin: var(--sp-2) 0 0; padding-inline-start: 1.1rem; display: grid; gap: var(--sp-2); font-size: var(--fs-sm); line-height: var(--lh-snug); }
 .ib-why h2 svg { color: var(--brand); }
@@ -461,6 +461,7 @@ html[lang="en"] .br-paper h3 { letter-spacing: .14em; text-transform: uppercase;
 .ms-col h2 { display: flex; align-items: center; gap: var(--sp-2); margin: 0 var(--sp-1) var(--sp-3); font-size: var(--fs-base); }
 .ms-col h2 i { width: 8px; height: 8px; border-radius: 50%; background: var(--dot); flex: none; }
 .ms-col h2 .num { margin-inline-start: auto; color: var(--muted); font-size: var(--fs-sm); }
+[dir="rtl"] .ms-col h2 .num { margin-inline: 0 auto; } /* .num is always left to right, so its own "start" is the left side */
 .ms-col-inbox { --dot: var(--warn); } .ms-col-planned { --dot: var(--wing-rev); } .ms-col-in_progress { --dot: var(--wing-sup); }
 .ms-col-waiting { --dot: var(--wing-cmd); } .ms-col-in_review { --dot: var(--brand); } .ms-col-done { --dot: var(--ok); }
 .ms-col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
@@ -507,6 +508,7 @@ html[lang="en"] .br-paper h3 { letter-spacing: .14em; text-transform: uppercase;
   .ms-tally li:nth-child(n + 3) { border-block-start: 1px solid var(--border); }
   .ms-board { grid-template-columns: minmax(0, 1fr); }
   .ms-col { min-height: 0; }
+  .ms-filters .inline-field select { max-width: none; }
   .ms-col[data-empty="true"] h2 { margin-block-end: 0; }
   .ms-row { grid-template-columns: minmax(0, 1fr); } .ms-row .ms-meta { grid-column: 1; }
 }

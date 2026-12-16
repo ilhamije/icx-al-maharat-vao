@@ -27,3 +27,14 @@ describe("page columns follow the page area", () => {
     expect(block).toContain(".finding-row .finding-main { grid-column: 1 / -1; grid-row: 2; }");
   });
 });
+
+// Found 2026-12-16 in Safari's engine at phone width.
+describe("fields on a touch screen", () => {
+  it("every field is 16px, whatever its own style says, so an iPhone does not zoom the page on focus", () => {
+    const block = read("app/globals.css").match(/@media \(max-width: 800px\), \(pointer: coarse\) \{[\s\S]*?\n\}/)?.[0] ?? "";
+    expect(block).toMatch(/input:not\(\[type="checkbox"\]\):not\(\[type="radio"\]\), select, textarea \{ font-size: 16px !important; \}/);
+  });
+  it("a month's bar does not grow with its label", () => {
+    expect(read("app/office.css")).toMatch(/\.ib-colm \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
+  });
+});
