@@ -97,12 +97,16 @@ class VoImporter(models.AbstractModel):
     def _same_version(self, rec, row):
         if row.get("force"):  # the worker resends a record whose references were not resolvable the first time
             return False
+        if rec and rec.x_source_deleted_at:  # flagged, yet the source still has it: rewrite it so the flag is cleared
+            return False
         return bool(rec) and _second(rec.x_source_write_date) == _second(row["source_write_date"])
 
     def _same_move(self, move, row):
         """A move is unchanged only if its header AND every line have the version the row carries: editing a line does
         not always touch the header's write date in the source."""
         if not self._same_version(move, row):
+            return False
+        if any(l.x_source_deleted_at for l in move.line_ids):  # a flagged line that the source still has
             return False
         mine = {l.x_source_id: _second(l.x_source_write_date) for l in move.line_ids}
         theirs = {l["source_id"]: _second(l["source_write_date"]) for l in row.get("lines", [])}

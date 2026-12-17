@@ -5,7 +5,9 @@
      Why GLOBAL rules and not rules for this group: Odoo joins group rules with OR, and the Accounting "Auditor" group already
      has an "everything" rule on entries and journal items (account_move_rule_group_readonly), which would win. Global rules
      are joined with AND, so these always apply; they only filter for a user who is IN the group. Everyone else, the admin
-     and the sync's user included, still sees flagged records: the deletion and drift passes need them. -->
+     and the sync's user included, still sees flagged records: the deletion and drift passes need them.
+     Figures that Odoo computes without rules (contact balances, the dashboard's journal cards and graphs, Invoice Analysis)
+     are handled in models/hide_deleted.py. -->
 <odoo>
     <record id="group_hide_source_deleted" model="res.groups">
         <field name="name">VAO: hide records deleted in the source</field>
@@ -26,17 +28,13 @@
         <field name="domain_force">[('x_source_deleted_at', '=', False), ('move_id.x_source_deleted_at', '=', False)] if user.has_group('vo_core.group_hide_source_deleted') else [(1, '=', 1)]</field>
     </record>
 
-    <!-- Invoice Analysis is a database view over the entries: ordinary rules on account.move do not reach it -->
-    <record id="rule_hide_deleted_account_invoice_report" model="ir.rule">
-        <field name="name">VAO: hide deleted entries from Invoice Analysis</field>
-        <field name="model_id" ref="account.model_account_invoice_report"/>
-        <field name="domain_force">[('move_id.x_source_deleted_at', '=', False)] if user.has_group('vo_core.group_hide_source_deleted') else [(1, '=', 1)]</field>
-    </record>
 
     <record id="rule_hide_deleted_account_payment" model="ir.rule">
         <field name="name">VAO: hide payments deleted in the source</field>
         <field name="model_id" ref="account.model_account_payment"/>
-        <field name="domain_force">[('x_source_deleted_at', '=', False)] if user.has_group('vo_core.group_hide_source_deleted') else [(1, '=', 1)]</field>
+        <!-- a payment goes with its entry too (the entry may be flagged one run before the payment); a payment with no
+             entry at all (Odoo allows it) stays visible -->
+        <field name="domain_force">[('x_source_deleted_at', '=', False), '|', ('move_id', '=', False), ('move_id.x_source_deleted_at', '=', False)] if user.has_group('vo_core.group_hide_source_deleted') else [(1, '=', 1)]</field>
     </record>
 
     <record id="rule_hide_deleted_account_partial_reconcile" model="ir.rule">
