@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Records deleted in the source stay in the mirror, flagged (x_source_deleted_at), for the audit trail and for the sync.
+     People who only look at the books (the viewer logins, made by deploy/mirror/tools/make_viewer.py) must not see them.
+
+     Why GLOBAL rules and not rules for this group: Odoo joins group rules with OR, and the Accounting "Auditor" group already
+     has an "everything" rule on entries and journal items (account_move_rule_group_readonly), which would win. Global rules
+     are joined with AND, so these always apply; they only filter for a user who is IN the group. Everyone else, the admin
+     and the sync's user included, still sees flagged records: the deletion and drift passes need them. -->
+<odoo>
+    <record id="group_hide_source_deleted" model="res.groups">
+        <field name="name">VAO: hide records deleted in the source</field>
+        <field name="comment">For the people who look at the mirror. Entries, journal items, payments, contacts and the other
+            copied records that were deleted in the live Odoo are left out of every screen and search.</field>
+    </record>
+
+    <record id="rule_hide_deleted_account_move" model="ir.rule">
+        <field name="name">VAO: hide entries deleted in the source</field>
+        <field name="model_id" ref="account.model_account_move"/>
+        <field name="domain_force">[('x_source_deleted_at', '=', False)] if user.has_group('vo_core.group_hide_source_deleted') else [(1, '=', 1)]</field>
+    </record>
+
+    <!-- a line goes with its entry: a light run may flag the entry one run before its lines -->
+    <record id="rule_hide_deleted_account_move_line" model="ir.rule">
+        <field name="name">VAO: hide journal items deleted in the source</field>
+        <field name="model_id" ref="account.model_account_move_line"/>
+        <field name="domain_force">[('x_source_deleted_at', '=', False), ('move_id.x_source_deleted_at', '=', False)] if user.has_group('vo_core.group_hide_source_deleted') else [(1, '=', 1)]</field>
+    </record>
+
+    <!-- Invoice Analysis is a database view over the entries: ordinary rules on account.move do not reach it -->
+    <record id="rule_hide_deleted_account_invoice_report" model="ir.rule">
+        <field name="name">VAO: hide deleted entries from Invoice Analysis</field>
+        <field name="model_id" ref="account.model_account_invoice_report"/>
+        <field name="domain_force">[('move_id.x_source_deleted_at', '=', False)] if user.has_group('vo_core.group_hide_source_deleted') else [(1, '=', 1)]</field>
+    </record>
+
+    <record id="rule_hide_deleted_account_payment" model="ir.rule">
+        <field name="name">VAO: hide payments deleted in the source</field>
+        <field name="model_id" ref="account.model_account_payment"/>
+        <field name="domain_force">[('x_source_deleted_at', '=', False)] if user.has_group('vo_core.group_hide_source_deleted') else [(1, '=', 1)]</field>
+    </record>
+
+    <record id="rule_hide_deleted_account_partial_reconcile" model="ir.rule">
+        <field name="name">VAO: hide matchings deleted in the source</field>
+        <field name="model_id" ref="account.model_account_partial_reconcile"/>
+        <field name="domain_force">[('x_source_deleted_at', '=', False)] if user.has_group('vo_core.group_hide_source_deleted') else [(1, '=', 1)]</field>
+    </record>
+
+    <record id="rule_hide_deleted_account_full_reconcile" model="ir.rule">
+        <field name="name">VAO: hide full matchings deleted in the source</field>
+        <field name="model_id" ref="account.model_account_full_reconcile"/>
+        <field name="domain_force">[('x_source_deleted_at', '=', False)] if user.has_group('vo_core.group_hide_source_deleted') else [(1, '=', 1)]</field>
+    </record>
+
+    <record id="rule_hide_deleted_res_partner" model="ir.rule">
+        <field name="name">VAO: hide contacts deleted in the source</field>
+        <field name="model_id" ref="base.model_res_partner"/>
+        <field name="domain_force">[('x_source_deleted_at', '=', False)] if user.has_group('vo_core.group_hide_source_deleted') else [(1, '=', 1)]</field>
+    </record>
+
+    <record id="rule_hide_deleted_res_partner_bank" model="ir.rule">
+        <field name="name">VAO: hide bank accounts deleted in the source</field>
+        <field name="model_id" ref="base.model_res_partner_bank"/>
+        <field name="domain_force">[('x_source_deleted_at', '=', False)] if user.has_group('vo_core.group_hide_source_deleted') else [(1, '=', 1)]</field>
+    </record>
+
+    <record id="rule_hide_deleted_account_account" model="ir.rule">
+        <field name="name">VAO: hide accounts deleted in the source</field>
+        <field name="model_id" ref="account.model_account_account"/>
+        <field name="domain_force">[('x_source_deleted_at', '=', False)] if user.has_group('vo_core.group_hide_source_deleted') else [(1, '=', 1)]</field>
+    </record>
+
+    <record id="rule_hide_deleted_account_journal" model="ir.rule">
+        <field name="name">VAO: hide journals deleted in the source</field>
+        <field name="model_id" ref="account.model_account_journal"/>
+        <field name="domain_force">[('x_source_deleted_at', '=', False)] if user.has_group('vo_core.group_hide_source_deleted') else [(1, '=', 1)]</field>
+    </record>
+
+    <record id="rule_hide_deleted_account_tax" model="ir.rule">
+        <field name="name">VAO: hide taxes deleted in the source</field>
+        <field name="model_id" ref="account.model_account_tax"/>
+        <field name="domain_force">[('x_source_deleted_at', '=', False)] if user.has_group('vo_core.group_hide_source_deleted') else [(1, '=', 1)]</field>
+    </record>
+</odoo>
