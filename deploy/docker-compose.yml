@@ -50,6 +50,7 @@ services:
       VO_ANTHROPIC_API_KEY: ${VO_ANTHROPIC_API_KEY:-}
       VO_CHAT_MODEL: ${VO_CHAT_MODEL:-claude-sonnet-5-5}
       VO_CHAT_RETENTION_DAYS: ${VO_CHAT_RETENTION_DAYS:-90}
+      VO_MESSENGER_RETENTION_DAYS: ${VO_MESSENGER_RETENTION_DAYS:-365}  # shown on the screen; keep it the same as the worker's
       VO_DEMO_MODE: ${VO_DEMO_MODE:-false}
       VO_ALERTS_ENABLED: ${VO_ALERTS_ENABLED:-false}
       VO_SMTP_HOST: ${VO_SMTP_HOST:-}
@@ -86,6 +87,7 @@ services:
       VO_SYNC_FULL_AT: ${VO_SYNC_FULL_AT:-02:00}
       VO_SYNC_TZ: ${VO_SYNC_TZ:-Asia/Riyadh}
       VO_SYNC_AUTO_BOOTSTRAP: ${VO_SYNC_AUTO_BOOTSTRAP:-false}
+      VO_MESSENGER_RETENTION_DAYS: ${VO_MESSENGER_RETENTION_DAYS:-365}  # the worker deletes the old messages, once a day
     healthcheck:
       disable: true  # the image's check is for the API port; the worker reports through its heartbeat (Sync status screen)
     depends_on:

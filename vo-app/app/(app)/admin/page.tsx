@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { NoAccess } from "@/components/ErrorPage";
+import { MessengerSwitch } from "@/components/MessengerSwitch";
 import { UserDialog } from "@/components/UserDialog";
 import { apiFetch } from "@/lib/api";
 import type { AdminUser } from "@/lib/admin";
@@ -77,6 +78,7 @@ export default function AdminPage() {
           </table>
         </div>
       )}
+      {me?.capabilities.includes("switch_messenger") && <MessengerSwitch />}
       {dialog && (
         <UserDialog
           key={dialog.mode === "edit" ? dialog.user.id : "new"}

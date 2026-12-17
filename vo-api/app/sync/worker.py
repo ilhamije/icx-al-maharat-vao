@@ -18,9 +18,10 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app import messenger_logic
 from app.jobs import fail_orphans
 from app.config import Settings, get_settings
-from app.models import AppSetting, SyncRun, as_utc, utcnow
+from app.models import AppSetting, AuditEvent, SyncRun, as_utc, utcnow
 from app.sync.proof import ProofConfig
 from app.sync.runner import DriftConfig, RunResult, _enabled, advisory_lock, run_sync
 from app.sync.schedule import Decision, RunFacts, ScheduleConfig, decide, parse_time
@@ -152,6 +153,38 @@ def build_clients(settings: Settings) -> tuple[Source | None, Writer | None]:
     )
 
 
+async def housekeeping(sm: async_sessionmaker[AsyncSession], settings: Settings, last: datetime | None, *, now: datetime | None = None) -> datetime:
+    """Once a day (and at the start): delete messenger messages past their retention. Runs whether or not the sync is switched on."""
+    now = now or utcnow()
+    if last is not None and now - last < timedelta(days=1):
+        return last
+    async with sm() as s:
+        n = await messenger_logic.purge_expired(s, now, settings.messenger_retention_days)
+        if n:
+            s.add(AuditEvent(event="messages_purged", detail={"count": n, "days": settings.messenger_retention_days}))
+        await s.commit()
+    return now
+
+
+HOUSEKEEPING_SECONDS = 60  # the daily clean-up gets this long; it must never hold up the sync
+
+
+async def one_pass(settings: Settings, sm: async_sessionmaker[AsyncSession], source: Source | None, writer: Writer | None,
+                   cfg: ScheduleConfig, heartbeat: Heartbeat, cleaned: datetime | None) -> datetime | None:
+    """One turn of the loop: the daily clean-up, then one look at the sync clock. Returns when the clean-up last ran."""
+    try:
+        cleaned = await asyncio.wait_for(housekeeping(sm, settings, cleaned), timeout=HOUSEKEEPING_SECONDS)
+    except Exception:  # noqa: BLE001 - a timeout too: tried again at the next tick
+        log.exception("housekeeping failed")
+    try:
+        outcome = await tick(sm, source, writer, cfg, heartbeat, activities=settings.sync_activities)
+        if isinstance(outcome, str):
+            log.debug("sync tick: %s", outcome)
+    except Exception:  # noqa: BLE001 - one bad tick must not end the worker; the next one tries again
+        log.exception("sync tick failed")
+    return cleaned
+
+
 async def run_forever(settings: Settings, sm: async_sessionmaker[AsyncSession], stop: asyncio.Event) -> None:
     cfg = schedule_from(settings)
     source, writer = build_clients(settings)
@@ -162,14 +195,10 @@ async def run_forever(settings: Settings, sm: async_sessionmaker[AsyncSession], 
     if source is None:
         log.warning("the sync source or mirror is not configured (VO_SYNC_*): the worker only reports that it is alive")
     beat = asyncio.create_task(heartbeat.loop())
+    cleaned: datetime | None = None
     try:
         while not stop.is_set():
-            try:
-                outcome = await tick(sm, source, writer, cfg, heartbeat, activities=settings.sync_activities)
-                if isinstance(outcome, str):
-                    log.debug("sync tick: %s", outcome)
-            except Exception:  # noqa: BLE001 - one bad tick must not end the worker; the next one tries again
-                log.exception("sync tick failed")
+            cleaned = await one_pass(settings, sm, source, writer, cfg, heartbeat, cleaned)
             try:
                 await asyncio.wait_for(stop.wait(), timeout=settings.sync_poll_seconds)
             except TimeoutError:

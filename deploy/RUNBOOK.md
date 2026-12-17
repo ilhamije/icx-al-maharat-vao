@@ -166,11 +166,45 @@ A backup you never restored is a hope, not a backup.
 - `VO_DEMO_MODE` (default false): DEMO INSTANCES ONLY. When true the Office page opens on a clearly labelled sample office. Never leave it on where real data is connected.
 Migrations 0007 (chat tables) and 0008 (users.theme) only add, so rolling back to the previous tag stays safe.
 
+### The team messenger (added 2026-12-17, migration 0013)
+- `VO_MESSENGER_RETENTION_DAYS` (default 365): a message is deleted this many days after it was sent, by the `worker` (profile "sync"), once a day. Without the worker nothing is deleted.
+- Off switch: Admin page, "Team messenger", ICX admin only. It hides the messenger and stops reading and writing for everyone; the switch deletes no message,
+  but the retention above keeps running while it is off. It is the first answer to a messenger problem; when the Admin page itself is broken, roll back (section 11).
+- The ICX admin may use the messenger but cannot join an open channel by itself: management adds it where it is needed (SOW section 9).
+- Going back to the release before it: section 11, "a release with a migration". The downgrade to 0012 DELETES ALL MESSAGES and switches every account with the
+  role "staff" off (the older version does not know that role; they become switched-off auditors, so give each one the right role before switching it on again).
+
 ## 11. Rollback
 
-Look at `DEPLOYED` for the previous tag and run `./scripts/deploy.sh <old tag>`.
-Migrations only go forward. Keep each migration backward compatible with the previous release, or
-restore the pre-deploy backup that the script took (`/var/backups/vo`).
+Look at `DEPLOYED` for the previous tag. Then on the server, in `/opt/vao/deploy`:
+
+**No migration between the two tags:** `./scripts/deploy.sh <old tag>`. That is all.
+
+**A release with a migration** (v0.1.7 brought 0012, v0.1.9 brought 0013): the older code CANNOT start on the newer
+database (its `migrate` step fails and the api never starts). Undo the migration first, while the newer tag is still
+checked out, in this order:
+
+    VO_BACKUP_DIR=/home/deploy/backups/vo ./scripts/backup.sh       # the downgrade deletes data; must say "backup written"
+    docker compose stop api worker                                   # nothing may hold the tables the downgrade drops
+    docker compose run --rm migrate alembic downgrade <revision>     # v0.1.9 -> 0012 (deletes all messages)
+                                                                     # v0.1.7 -> 0011 (deletes all missions and reminders)
+    ./scripts/deploy.sh <old tag>
+    docker compose run --rm migrate alembic current                  # must show the old tag's revision
+
+The revision a tag ends at: `git -C /opt/vao show <tag>:vo-api/alembic/versions` (the highest number).
+Going back more than one release: still ONE downgrade, straight to the target revision, run while the newest
+tag is checked out (only its image knows every migration to undo).
+
+Already ran `./scripts/deploy.sh <old tag>` first and the api does not start? Put the newer tag's code and
+image back, then continue from the `stop` line above:
+
+    git -C /opt/vao checkout --detach <newer tag> && docker compose build migrate
+
+Backups: until section 9 is done on the server, `/var/backups/vo` does not exist (only `sudo` can create it), so
+the backup taken by `deploy.sh` is skipped (it says "backup skipped") and there is NO scheduled backup either.
+Give `VO_BACKUP_DIR` as above.
+Restoring a dump is a last resort, not a rollback: it also takes the synced books and every user's changes
+back to the moment of the dump.
 
 ## 12. Not covered yet
 

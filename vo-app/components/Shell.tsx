@@ -15,12 +15,14 @@ import { PageContextProvider } from "@/lib/pageContext";
 import { countText } from "@/lib/plural";
 import { usePolling } from "@/lib/polling";
 import { groupOf, MENU_GROUPS, screensFor, type Screen, type ScreenKey } from "@/lib/screens";
+import { UNREAD_EVENT } from "@/lib/messenger";
 import { FreshnessBanner } from "./FreshnessBanner";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { UserMenu } from "./UserMenu";
 
 const COLLAPSED_KEY = "vo_sidebar_collapsed";
 const COUNTS_MS = 60_000;
+const MESSENGER_MS = 20_000;
 
 // The open findings per severity (GET /findings sends them with any page of the list), for the menu's badges. Null until read or when the
 // person may not see findings; a failed read shows no badge rather than an old one.
@@ -43,6 +45,30 @@ function useOpenCounts(enabled: boolean) {
   return enabled ? counts : null;
 }
 
+// The messenger's badge, and whether it is switched on at all (the menu leaves it out while it is off). Read again at once when a conversation
+// was read. Null until read; a failed read keeps the last answer, so the menu item does not blink.
+function useMessengerState(enabled: boolean) {
+  const [state, setState] = useState<{ enabled: boolean; unread: number } | null>(null);
+  const read = useCallback(async (): Promise<boolean> => {
+    if (!enabled) return true;
+    try {
+      const r = await apiFetch("/messenger/unread");
+      if (!r.ok) return false;
+      setState((await r.json()) as { enabled: boolean; unread: number });
+      return true;
+    } catch {
+      return false;
+    }
+  }, [enabled]);
+  usePolling(read, MESSENGER_MS);
+  useEffect(() => {
+    const on = () => void read();
+    window.addEventListener(UNREAD_EVENT, on);
+    return () => window.removeEventListener(UNREAD_EVENT, on);
+  }, [read]);
+  return enabled ? state : null;
+}
+
 export function Shell({ children }: { children: React.ReactNode }) {
   const { me } = useAuth();
   const { t, lang } = useI18n();
@@ -51,10 +77,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false); // icons only, on a wide screen
   const [scrolled, setScrolled] = useState(false); // the header turns translucent with a blur once the page has moved (as in the Orbit template)
   const caps = me?.capabilities ?? [];
-  const screens = screensFor(caps);
+  const messenger = useMessengerState(caps.includes("use_messenger"));
+  const screens = screensFor(caps).filter((s) => s.key !== "messenger" || messenger?.enabled !== false);
   const counts = useOpenCounts(caps.includes("view_findings"));
   // The scope's rail badges: red for the high findings still open (the Guardian's shield), violet for what waits for a reviewer's decision.
   const badge = (key: ScreenKey): { n: number; red: boolean; text: string } | null => {
+    if (key === "messenger") return messenger?.unread ? { n: messenger.unread, red: false, text: countText(t.shell.badgeUnread, messenger.unread, lang) } : null;
     if (!counts) return null;
     if (key === "alerts" && counts.high > 0) return { n: counts.high, red: true, text: countText(t.shell.badgeHigh, counts.high, lang) };
     const decide = counts.high + counts.medium;
@@ -168,7 +196,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <LanguageSwitcher />
             <UserMenu />
           </header>
-          <FreshnessBanner />
+          {caps.includes("view_dashboards") && <FreshnessBanner />}
           <main className="content">{children}</main>
         </div>
         {caps.includes("view_dashboards") && <ChatWidget />}

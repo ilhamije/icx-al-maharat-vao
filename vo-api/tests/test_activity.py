@@ -103,7 +103,8 @@ async def seed(sm):
 async def test_every_role_that_reads_the_audit_log_or_its_summary_may_open_it_and_nobody_else(client, make_user, login, sessionmaker):
     for role in Role:
         h = await as_role(client, make_user, login, role)
-        assert (await client.get("/activity", headers=h)).status_code == 200  # all four roles hold one of the two capabilities
+        # every role but staff (the messenger only) holds one of the two capabilities
+        assert (await client.get("/activity", headers=h)).status_code == (403 if role == Role.STAFF else 200)
     assert (await client.get("/activity")).status_code == 401
 
 

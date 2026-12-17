@@ -3,13 +3,13 @@ import { LEVEL, permissionRows, screensOfRole, type Permissions } from "./permis
 
 // The capability lists as vo-api returns them (app/permissions.py), in the declared order.
 const ALL = ["view_dashboards", "view_findings", "decide_findings", "draft_entries", "approve_proposals", "view_rules", "change_rules", "read_audit_log",
-  "read_audit_emails", "read_audit_summary", "manage_users", "view_automation", "view_control", "pause_office", "view_permissions", "view_missions", "work_missions"];
+  "read_audit_emails", "read_audit_summary", "manage_users", "view_automation", "view_control", "pause_office", "view_permissions", "view_missions", "work_missions", "use_messenger", "switch_messenger"];
 
 describe("permission rows", () => {
   it("draws every capability the API lists exactly once, in the page's groups", () => {
     const rows = permissionRows(ALL);
     expect(rows.flatMap((r) => r.caps).sort()).toEqual([...ALL].sort());
-    expect(rows.map((r) => r.key)).toEqual(["numbers", "findings", "missions", "rules", "audit", "office"]);
+    expect(rows.map((r) => r.key)).toEqual(["numbers", "findings", "missions", "messenger", "rules", "audit", "office"]);
   });
   it("keeps a capability the page does not know yet, under Other, instead of hiding it", () => {
     const rows = permissionRows([...ALL, "approve_payments"]);

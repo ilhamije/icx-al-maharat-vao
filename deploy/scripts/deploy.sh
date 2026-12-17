@@ -5,7 +5,8 @@
 #   ./scripts/deploy.sh v0.1.0
 #
 # The whole repo (vo-api, vo-app, deploy) moves to that tag together, so the API and the app
-# can never be on different versions. Rolling back = run it again with the previous tag (see DEPLOYED).
+# can never be on different versions. Rolling back: RUNBOOK section 11 (after a release with a migration, its
+# downgrade comes FIRST, or the older tag cannot start).
 set -euo pipefail
 
 if [ "$#" -ne 1 ]; then

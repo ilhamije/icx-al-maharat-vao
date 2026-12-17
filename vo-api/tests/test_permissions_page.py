@@ -44,5 +44,5 @@ async def test_people_counts_only_active_accounts_and_no_names(client, make_user
     await make_user(Role.REVIEWER, "gone@example.com", is_active=False)
     r = await client.get("/permissions", headers=headers)
     people = {row["role"]: row["people"] for row in r.json()["roles"]}
-    assert people == {"management": 0, "reviewer": 2, "auditor": 1, "icx_admin": 0}
+    assert people == {"management": 0, "reviewer": 2, "auditor": 1, "icx_admin": 0, "staff": 0}
     assert "@" not in r.text and "Test " not in r.text

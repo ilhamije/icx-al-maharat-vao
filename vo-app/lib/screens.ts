@@ -16,8 +16,10 @@ export type Capability =
   | "view_automation"
   | "view_control" // the control tower (SOW S15): management and the ICX admin
   | "pause_office" // its one switch
-  | "view_missions" // the mission board and one's own reminders (SOW S05): every role
+  | "view_missions" // the mission board and one's own reminders (SOW S05): every role but staff
   | "work_missions" // create, change, move and own missions: everybody but the auditor
+  | "use_messenger" // the team messenger (SOW S12): every role
+  | "switch_messenger" // switch it off and on for everybody: the ICX admin (superadmin) only
   | "view_permissions"; // the permissions page (the design handoff's S21): management, the auditor and the ICX admin
 
 export type ScreenKey = keyof Messages["nav"];
@@ -38,6 +40,7 @@ export const SCREENS: Screen[] = [
   { key: "dashboard", path: "/dashboard", anyOf: ["view_dashboards"], built: true }, // the animated office (floor, list, sample office): always the first item
   { key: "overview", path: "/overview", anyOf: ["view_findings"], built: true },
   { key: "missions", path: "/missions", anyOf: ["view_missions"], built: true }, // the mission board (SOW S05), 2026-12-16
+  { key: "messenger", path: "/messenger", anyOf: ["use_messenger"], built: true }, // the team messenger (SOW S12), 2026-12-17; the menu hides it while it is switched off
   { key: "briefing", path: "/briefing", anyOf: ["view_dashboards"], built: true }, // the daily executive briefing (SOW S17), 2026-12-14
   { key: "dashboards", path: "/dashboards", anyOf: ["view_dashboards"], built: true }, // the executive dashboard (the design handoff's S20), 2026-12-14
   { key: "boards", path: "/boards", anyOf: ["view_dashboards"], built: true }, // the insight board (SOW S13), 2026-12-14
@@ -62,7 +65,7 @@ export const SCREENS: Screen[] = [
 // The menu groups: what you do every day, the automation an operator watches, what an administrator keeps.
 export type MenuGroup = "work" | "automation" | "admin";
 const GROUP_OF: Record<ScreenKey, MenuGroup> = {
-  dashboard: "work", missions: "work", briefing: "work", boards: "work", receivables: "work", control: "work", dashboards: "work", review: "work", alerts: "work", reports: "work", office: "work", overview: "work", ask: "work",
+  dashboard: "work", missions: "work", messenger: "work", briefing: "work", boards: "work", receivables: "work", control: "work", dashboards: "work", review: "work", alerts: "work", reports: "work", office: "work", overview: "work", ask: "work",
   agents: "automation", tools: "automation", queues: "automation", jobs: "automation", activity: "automation",
   rules: "admin", audit: "admin", permissions: "admin", admin: "admin", sync: "admin", settings: "admin",
 };
@@ -96,7 +99,8 @@ export function landingFor(capabilities: readonly string[]): string {
 // missions, the control tower, the briefing, the executive dashboard, the insight board and accounting & collections are in the menu but are never this
 // fallback, so adding them did not change where anyone falls back to.
 export function homeFor(capabilities: readonly string[]): string {
-  const list = screensFor(capabilities).filter((s) => !["settings", "dashboard", "overview", "missions", "control", "boards", "briefing", "receivables", "dashboards"].includes(s.key));
+  const list = screensFor(capabilities).filter((s) => !["settings", "dashboard", "overview", "missions", "messenger", "control", "boards", "briefing", "receivables", "dashboards"].includes(s.key));
+  if (list.length === 0 && capabilities.includes("use_messenger")) return "/messenger"; // staff: it is all they have
   return (list[0] ?? SCREENS[SCREENS.length - 1]).path;
 }
 

@@ -70,6 +70,8 @@ C = Capability
         (Role.AUDITOR, C.WORK_MISSIONS, False),
         (Role.ICX_ADMIN, C.VIEW_MISSIONS, True),
         (Role.ICX_ADMIN, C.WORK_MISSIONS, True),
+        (Role.MANAGEMENT, C.SWITCH_MESSENGER, False),  # the messenger's off switch is the ICX admin's alone (2026-12-17)
+        (Role.ICX_ADMIN, C.SWITCH_MESSENGER, True),
     ],
 )
 def test_role_matrix(role, cap, allowed):

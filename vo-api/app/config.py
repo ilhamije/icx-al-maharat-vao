@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     chat_timeout_seconds: float = 60.0
     demo_mode: bool = False  # a DEMO instance: the Office floor may animate clearly labelled sample activity. Never set on an instance with real data.
     chat_retention_days: int = 90  # a conversation idle this long is deleted (content and all); the audit log keeps only that it happened
+
+    # The team messenger: a message is deleted this many days after it was sent, by the worker, once a day (D3, 2026-12-17: 365 until the client decides).
+    messenger_retention_days: int = Field(365, ge=1)
 
     # The spend caps (app/spend.py), in Saudi riyals of model usage (Anthropic bills in dollars; app/chat/prices.py converts at the fixed 3.75).
     # The SOW (S15, "Spend this month, cap per department") asks for a monthly cap per department; the office-wide daily cap is a guard against a

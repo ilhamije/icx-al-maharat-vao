@@ -8,7 +8,7 @@ from app import pulse_logic as logic
 from app.chat.mirror import FakeMirror, MirrorUnavailable
 from app.main import app
 from app.models import SyncRun
-from app.permissions import Role
+from app.permissions import ROLE_CAPABILITIES, Capability, Role
 from app.routers.dashboards import get_dashboard_mirror, today_local
 from tests.conftest import PASSWORD, bearer
 
@@ -65,7 +65,7 @@ async def seed(sessionmaker):
         await s.commit()
 
 
-@pytest.mark.parametrize("role", list(Role))
+@pytest.mark.parametrize("role", [r for r in Role if Capability.VIEW_DASHBOARDS in ROLE_CAPABILITIES[r]])
 async def test_every_role_with_the_dashboard_gets_it(client, make_user, login, sessionmaker, role):
     await seed(sessionmaker)
     use(FakeMirror(answer=books))

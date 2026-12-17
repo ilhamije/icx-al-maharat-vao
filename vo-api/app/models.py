@@ -1,7 +1,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -350,3 +350,54 @@ class Reminder(Base):
     due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Conversation(Base):
+    """A place to talk in the team messenger (SOW S12). Open to its members only: to everybody else it answers 404."""
+
+    __tablename__ = "conversations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String(8))  # channel (listed, anyone may join) | group (by invitation) | direct (two people)
+    name: Mapped[str | None] = mapped_column(String(80), nullable=True)  # none for direct
+    topic: Mapped[str | None] = mapped_column(String(250), nullable=True)
+    direct_key: Mapped[str | None] = mapped_column(String(80), nullable=True, unique=True)  # the two user ids, sorted: one direct chat per pair
+    # Grows by one with every change in the conversation, under a row lock. A screen asks for "everything after rev N", so it also learns of
+    # edits, deletions and pins, and never misses a message whose transaction ended late.
+    rev: Mapped[int] = mapped_column(Integer, default=0)
+    created_by: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_message_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ConversationMember(Base):
+    __tablename__ = "conversation_members"
+
+    conversation_id: Mapped[int] = mapped_column(Integer, ForeignKey("conversations.id"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"), primary_key=True, index=True)
+    role: Mapped[str] = mapped_column(String(8), default="member")  # owner | member
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_read_id: Mapped[int] = mapped_column(Integer, default=0)  # messages.id: anything after it, from somebody else, is unread
+    muted: Mapped[bool] = mapped_column(Boolean, default=False)  # left out of the menu badge
+
+
+class Message(Base):
+    """One message, plain text. Deleting erases the text and keeps the row ("message deleted"). Deleted for good after VO_MESSENGER_RETENTION_DAYS."""
+
+    __tablename__ = "messages"
+    __table_args__ = (Index("ix_messages_conversation_id_id", "conversation_id", "id"), Index("ix_messages_conversation_id_rev", "conversation_id", "rev"),
+                      Index("ix_messages_author_id_created_at", "author_id", "created_at"))
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    conversation_id: Mapped[int] = mapped_column(Integer, ForeignKey("conversations.id"))
+    author_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"))
+    parent_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("messages.id"), nullable=True, index=True)  # a reply in the thread of that message
+    body: Mapped[str] = mapped_column(Text)
+    mentions: Mapped[list | None] = mapped_column(JSON(none_as_null=True), nullable=True)  # user ids, members only; none when nobody is named
+    rev: Mapped[int] = mapped_column(Integer)
+    pinned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    pinned_by: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("users.id"), nullable=True)
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
