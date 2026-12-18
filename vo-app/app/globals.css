@@ -42,31 +42,34 @@ html[lang="ar"] {
 /* Dark (the default, also when no appearance is set) */
 :root, html[data-appearance="dark"] {
   color-scheme: dark;
-  /* Diwan: ink #050818, panel #0F1538, panel-2 #151C47, text #EAEDFB / #A9B0DB, blue #4C8DFF (lightened for text and for navy text on it) */
-  --bg: #050818;
-  --surface: #0f1538;
-  --surface-subtle: #151c47;
+  /* Surfaces, border and button from Odoo's "Midnight" dark theme (almaharat_home_motion workspace_dark.css, 2026-12-18), so Odoo and the
+     office feel like one product (the scope's section 03): canvas #181B34, surface #1F2342, surface-2 #272C4F, line #343A66, navbar #13162A,
+     hover #2C3260, button #0073EA with white text (4.5:1). Text, blue text and the state colours stay Diwan's (#EAEDFB / #A9B0DB, blue #7AAAFF). */
+  --bg: #181b34;
+  --surface: #1f2342;
+  --surface-subtle: #272c4f;
   --text: #eaedfb;
   --muted: #a9b0db;
-  --border: #252c5a;
+  --border: #343a66;
   --brand: #7aaaff; /* blue: as text 7:1 on the panel; navy text on it 8:1 (white on Diwan's #4C8DFF is only 3.2:1) */
   --brand-hover: #96bcff;
-  --brand-contrast: #050818;
-  --accent-bg: #1a2456;
+  --btn: #0073ea; /* filled buttons, as in Odoo; --brand stays the blue for text and lines */
+  --brand-contrast: #ffffff;
+  --accent-bg: #2c3260;
   --danger: #ff8fa3;
   --ok: #46e0b1;
   --warn: #ffc56e;
   --ok-bg: #12333a; --ok-border: #1f5a52; --review-bg: #3a1f33; --review-border: #6b3346; --ai-border: #3a4283;
   --sev-med-bg: #3d3014; --sev-med-text: #ffd98a; --sev-med-border: #6b5420;
   --chart-revenue: #7db0ff; --chart-expense: #ff8fa3; --chart-net: #46e0b1; --chart-grid: #272d5e;
-  --sb-bg: #0a0f2b; --sb-text: #c3c8e6; --sb-muted: #8c93bf; --sb-hover: rgba(76, 141, 255, .10); --sb-active: rgba(76, 141, 255, .18);
+  --sb-bg: #13162a; --sb-text: #c3c8e6; --sb-muted: #8c93bf; --sb-hover: rgba(76, 141, 255, .10); --sb-active: rgba(76, 141, 255, .18);
   --sb-border: #1f2650; --sb-strong: #ffffff; --sb-mark: #7aaaff;
   --sb-ring: #2c3f86; /* the rail's current item */
   --logo-grad: linear-gradient(135deg, #8b7cff, #4c8dff); /* the scope's hexagon tile */
   --badge: #2f6ee0; --badge-red: #d63a5a; /* menu counts, white text: 4.7:1 and 4.6:1 (the scope's #4c8dff and #ff5c7a are 3.2:1 and 3.0:1) */
   /* the five wings of the floor (scope of work): command, revenue, supply, finance, platform */
   --wing-cmd: #8b7cff; --wing-rev: #4c8dff; --wing-sup: #35d0f0; --wing-fin: #2fd3a0; --wing-plat: #ffb649;
-  --grad: linear-gradient(135deg, #8fb8ff, #6c9fff);
+  --grad: linear-gradient(var(--btn), var(--btn)); /* flat, like Odoo's buttons */
   --glow: radial-gradient(1200px 700px at 85% -10%, rgba(76, 141, 255, .11), transparent 60%), radial-gradient(900px 600px at -10% 20%, rgba(139, 124, 255, .06), transparent 60%);
   --shadow: 0 30px 70px -40px rgba(2, 4, 20, .9);
   --scrim: rgba(3, 5, 20, .6);
@@ -83,6 +86,7 @@ html[data-appearance="light"] {
   --border: #dadef0;
   --brand: #1f5fd0; /* blue, 5.8:1 on white, white text on it 5.8:1 */
   --brand-hover: #1a50b0;
+  --btn: #1f5fd0;
   --brand-contrast: #ffffff;
   --accent-bg: #e7eefc;
   --danger: #c42a4a;
@@ -107,7 +111,7 @@ html[data-appearance="light"] {
    instead of the gradients, and no glow behind the page, in dark and light alike. The rest of the toned look sits next to what it changes
    (office.css: the aging bars, the figure cards' edges, the reconciled card). */
 html[data-palette="toned"] {
-  --grad: var(--brand);
+  --grad: var(--btn);
   --glow: none;
 }
 html[data-palette="toned"][lang="en"] { --font-head: var(--font-body); } /* Reem Kufi's Latin letters are wide and decorative: plain titles in English */

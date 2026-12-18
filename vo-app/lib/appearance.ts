@@ -6,7 +6,7 @@ export const DEFAULT_APPEARANCE: Appearance = "dark";
 export const APPEARANCE_COOKIE = "vo_appearance";
 
 // The phone's status bar and the app's opening screen: the page background (--bg in globals.css) of each look.
-export const THEME_COLOR: Record<Appearance, string> = { dark: "#050818", light: "#f2f3fa" };
+export const THEME_COLOR: Record<Appearance, string> = { dark: "#181b34", light: "#f2f3fa" };
 
 export function isAppearance(v: unknown): v is Appearance {
   return v === "dark" || v === "light";
