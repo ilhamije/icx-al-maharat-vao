@@ -12,6 +12,7 @@ Every question writes one cost_ledger row (counts and money, no content) and is 
 
 import datetime as dt
 import logging
+import time
 import uuid
 from typing import Literal
 
@@ -272,6 +273,10 @@ async def delete_session(session_id: uuid.UUID, request: Request, user: User = D
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+def elapsed_ms(started: float) -> int:
+    return int((time.monotonic() - started) * 1000)
+
+
 @router.post("", response_model=ChatOut)
 async def chat(
     body: ChatIn,
@@ -281,6 +286,7 @@ async def chat(
     llm: LLM | None = Depends(get_llm),
     mirror: Mirror | None = Depends(get_mirror),
 ) -> ChatOut:
+    started = time.monotonic()  # the answer time of the SOW's section 20 ("request to first useful answer"), written as `ms` in the audit event
     if llm is None or mirror is None:
         raise HTTPException(503, "Ask the Accountant is not switched on")
     fresh = await freshness(session)
@@ -317,7 +323,8 @@ async def chat(
         spend.record(session, user_id=user.id, department=CHAT_DEPARTMENT, purpose="chat", model=model, usage=turn.usage, calls=turn.steps,
                      ok=False, ref=f"chat_session:{conv.id}" if conv else None)
         audit(session, "question_failed", user=user, request=request,
-              detail={"reason": type(exc).__name__, "session": str(conv.id) if conv else None, "steps": turn.steps, **turn.usage})
+              detail={"reason": type(exc).__name__, "session": str(conv.id) if conv else None, "steps": turn.steps,
+                      "ms": elapsed_ms(started), **turn.usage})
         await session.commit()
         raise HTTPException(502, "The assistant could not answer right now. Try again in a moment.") from None
 
@@ -337,7 +344,7 @@ async def chat(
                  ok=turn.complete, ref=f"chat_session:{conv.id}")
     audit(session, "question_asked", user=user, request=request,
           detail={"chars": len(body.message), "steps": turn.steps, "tools": turn.tools, "complete": turn.complete, "stopped": turn.stopped,
-                  "session": str(conv.id), **turn.usage})
+                  "session": str(conv.id), "ms": elapsed_ms(started), **turn.usage})
     await session.commit()
     return ChatOut(answer=turn.answer, complete=turn.complete, stopped=turn.stopped, department=CHAT_DEPARTMENT,
                    calls=[ToolCallOut(**c) for c in turn.calls], evidence=[EvidenceOut(**e) for e in turn.evidence],
