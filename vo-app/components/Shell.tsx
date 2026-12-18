@@ -69,6 +69,21 @@ function useMessengerState(enabled: boolean) {
   return enabled ? state : null;
 }
 
+// Tells the API that this person has the app open (POST /opens), for the adoption measure of Acceptance & KPIs (SOW section 20): at once, then
+// every 30 minutes while the tab is visible. A hidden tab reports nothing; coming back reports at once. A failure is ignored: it is a count, not
+// something the person needs to know about.
+const OPENS_MS = 30 * 60_000;
+function useDailyOpen() {
+  const report = useCallback(async (): Promise<boolean> => {
+    try {
+      return (await apiFetch("/opens", { method: "POST" })).ok;
+    } catch {
+      return false;
+    }
+  }, []);
+  usePolling(report, OPENS_MS);
+}
+
 export function Shell({ children }: { children: React.ReactNode }) {
   const { me } = useAuth();
   const { t, lang } = useI18n();
@@ -77,6 +92,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false); // icons only, on a wide screen
   const [scrolled, setScrolled] = useState(false); // the header turns translucent with a blur once the page has moved (as in the Orbit template)
   const caps = me?.capabilities ?? [];
+  useDailyOpen();
   const messenger = useMessengerState(caps.includes("use_messenger"));
   const screens = screensFor(caps).filter((s) => s.key !== "messenger" || messenger?.enabled !== false);
   const counts = useOpenCounts(caps.includes("view_findings"));
