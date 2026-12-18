@@ -58,9 +58,12 @@ export function sessionLabel(s: SessionSummary, untitled: string): string {
 }
 
 // The columns of an evidence table, in the order the rows list them (the group column first).
+// Fields written for the model, not for the table: "direction" says in English which way an open balance goes (the screen shows the sign and the note).
+const MODEL_ONLY = ["direction"];
+
 export function columnsOf(rows: Record<string, string | number>[]): string[] {
   const seen: string[] = [];
-  for (const r of rows) for (const k of Object.keys(r)) if (!seen.includes(k)) seen.push(k);
+  for (const r of rows) for (const k of Object.keys(r)) if (!seen.includes(k) && !MODEL_ONLY.includes(k)) seen.push(k);
   return seen.sort((a, b) => (a === "group" ? -1 : b === "group" ? 1 : 0));
 }
 

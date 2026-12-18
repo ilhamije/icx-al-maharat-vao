@@ -104,6 +104,21 @@ def test_payables_are_shown_positive_and_receivables_by_partner():
     assert run_metric(m2, "receivables", {"group_by": "partner"})["rows"][0]["group"] == "(no partner)"
 
 
+def test_open_balance_rows_say_which_way_the_money_goes():
+    # 2026-12-18 test, question 8: a net DEBIT on the payable accounts came back as a negative open_amount and was read as "we owe".
+    m = FakeMirror({("account.move.line", ()): [{"amount_residual:sum": 18_592_125.82, "__count": 3}]})
+    row = run_metric(m, "payables", {})["rows"][0]
+    assert row["open_amount"] == -18_592_125.82
+    assert row["direction"].startswith("NEGATIVE") and "do NOT owe" in row["direction"]
+    m = FakeMirror({("account.move.line", ()): [{"amount_residual:sum": -900, "__count": 4}]})
+    assert run_metric(m, "payables", {})["rows"][0]["direction"] == "we owe suppliers this amount"
+    m = FakeMirror({("account.move.line", ("partner_id",)): [{"partner_id": [1, "A"], "amount_residual:sum": 50, "__count": 1},
+                                                             {"partner_id": [2, "B"], "amount_residual:sum": -20, "__count": 1}]})
+    rows = run_metric(m, "receivables", {"group_by": "partner"})["rows"]
+    assert [r["direction"].startswith("NEGATIVE") for r in rows] == [False, True]
+    assert "direction" in run_metric(m, "receivables", {"group_by": "partner"})["note"]
+
+
 @pytest.mark.parametrize("metric,params", [
     ("nope", {}), ("sales", {"date_from": "2026-13-01"}), ("sales", {"date_from": "01/01/2026"}),
     ("sales", {"date_from": "2026-03-01", "date_to": "2026-01-01"}), ("sales", {"limit": 0}), ("sales", {"limit": 99}),
@@ -162,6 +177,15 @@ def test_history_is_plain_text_alternating_and_cannot_carry_tool_results():
 
 def test_system_prompt_names_what_is_not_available():
     assert "inventory" in agent.SYSTEM and "Never estimate" in agent.SYSTEM
+
+
+def test_system_prompt_refuses_a_margin_without_a_stand_in_and_keeps_the_question_language():
+    # 2026-12-18 test: question 15 offered "sales less purchases" as a margin, question 10 (English) was answered in Arabic.
+    not_yet = agent.SYSTEM.split("Cannot be answered yet")[1]
+    assert "gross margin" in not_yet and "no stand-in" in not_yet
+    assert "latest question" in agent.SYSTEM and "names in another language do not change it" in agent.SYSTEM
+    assert "Never call a negative balance money owed" in agent.SYSTEM
+    agent.SYSTEM.format(today="2026-12-18")  # no stray braces
 
 
 # ---- the endpoint --------------------------------------------------------------------------------------------------

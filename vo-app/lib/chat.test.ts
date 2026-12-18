@@ -27,6 +27,7 @@ describe("evidence table", () => {
   it("puts the group column first and keeps the rest in order", () => {
     expect(columnsOf([{ with_tax: 1, group: "x", before_tax: 2 }])).toEqual(["group", "with_tax", "before_tax"]);
     expect(columnsOf([])).toEqual([]);
+    expect(columnsOf([{ group: "all", open_amount: -5, direction: "NEGATIVE: …", lines: 2 }])).toEqual(["group", "open_amount", "lines"]);
   });
   it("prints the query", () => {
     const t = sourceText({ model: "account.move", domain: [["state", "=", "posted"]], groupby: [], aggregates: ["amount_total_signed:sum"] });

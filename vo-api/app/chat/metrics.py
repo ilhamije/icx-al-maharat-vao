@@ -145,6 +145,16 @@ def _invoiced(metric: str, move_types: list[str], sign: int, note: str):
     return run
 
 
+# What an open balance means, by its sign (True = zero or more). A negative balance is NOT the usual direction and must not be read as it.
+_DIRECTION = {
+    "receivables": {True: "customers owe us this amount",
+                    False: "NEGATIVE: customers have paid or been credited more than they were invoiced; they do not owe us this, we may owe it back"},
+    "payables": {True: "we owe suppliers this amount",
+                 False: "NEGATIVE: payments and credits to suppliers exceed their open bills (net debit); we do NOT owe this. "
+                        "Usually supplier payments not yet matched to their bills"},
+}
+
+
 def _open_balance(metric: str, account_type: str, sign: int, note: str):
     def run(mirror: Mirror, params: dict) -> dict[str, Any]:
         group, limit = _group(params), _limit(params)
@@ -156,8 +166,13 @@ def _open_balance(metric: str, account_type: str, sign: int, note: str):
         aggs = ["amount_residual:sum", "__count"]
         raw = mirror.group("account.move.line", domain, by, aggs, limit=limit + 1 if by else None,
                            order="amount_residual:sum desc" if by and sign > 0 else ("amount_residual:sum asc" if by else None))
-        rows = [{"group": "all" if not by else _label(r.get("partner_id")) or "(no partner)",
-                 "open_amount": _num(sign * float(r.get("amount_residual:sum") or 0)), "lines": int(r.get("__count") or 0)} for r in raw]
+        rows = []
+        for r in raw:
+            amount = _num(sign * float(r.get("amount_residual:sum") or 0))
+            # Found 2026-12-18 (15-question test, question 8): the payable accounts were a net DEBIT, so open_amount was negative and the
+            # model still wrote "we owe suppliers 18.6M". Each row now says in words which way the money goes; the model reads that, not the sign.
+            rows.append({"group": "all" if not by else _label(r.get("partner_id")) or "(no partner)", "open_amount": amount,
+                         "direction": _DIRECTION[metric][amount >= 0], "lines": int(r.get("__count") or 0)})
         if by:
             rows.sort(key=lambda x: x["open_amount"], reverse=True)
         truncated = bool(by) and len(rows) > limit
@@ -286,13 +301,15 @@ METRICS: dict[str, Metric] = {m.id: m for m in [
            "Posted vendor bills minus refunds, by bill date, in the company currency. Use group_by=partner for top suppliers.",
            _P, _invoiced("purchases", ["in_invoice", "in_refund"], -1, "Posted vendor bills less refunds, company currency, by bill date.")),
     Metric("receivables", "Money customers owe us (open receivables)",
-           "Open receivable balance now (unreconciled posted lines), optionally per customer (largest first). The period filters by line date.",
+           "Open receivable balance now (unreconciled posted lines), optionally per customer (largest first). The period filters by line date. "
+           "Each row has a direction; a negative open_amount means the customers do NOT owe it.",
            {**_PERIOD, "group_by": {**_GROUP, "enum": ["none", "partner"]}, "partner": _PARTNER, "limit": _LIMIT},
-           _open_balance("receivables", "asset_receivable", 1, "Open receivable lines, unreconciled and posted, company currency. Not an aging report.")),
+           _open_balance("receivables", "asset_receivable", 1, "Open receivable lines, unreconciled and posted, company currency. Not an aging report. A negative open_amount is a credit balance, not money owed to us: read each row's direction.")),
     Metric("payables", "Money we owe suppliers (open payables)",
-           "Open payable balance now (unreconciled posted lines), optionally per supplier (largest first). The period filters by line date.",
+           "Open payable balance now (unreconciled posted lines), optionally per supplier (largest first). The period filters by line date. "
+           "Each row has a direction; a negative open_amount means we do NOT owe it.",
            {**_PERIOD, "group_by": {**_GROUP, "enum": ["none", "partner"]}, "partner": _PARTNER, "limit": _LIMIT},
-           _open_balance("payables", "liability_payable", -1, "Open payable lines, unreconciled and posted, company currency. Not an aging report.")),
+           _open_balance("payables", "liability_payable", -1, "Open payable lines, unreconciled and posted, company currency. Not an aging report. A negative open_amount is a net debit, not money we owe: read each row's direction.")),
     Metric("receivables_aging", "Customer invoices by age (overdue receivables)",
            "Open customer invoices and credit notes by days past their due date: not yet due, 1-30, 31-60, 61-90, over 90 days. "
            "Use group_by=partner for who is overdue and by how much. Whole invoices only: money received but not yet matched to an invoice is not in it.",
@@ -302,7 +319,8 @@ METRICS: dict[str, Metric] = {m.id: m for m in [
            "Open vendor bills and refunds by days past their due date: not yet due, 1-30, 31-60, 61-90, over 90 days. "
            "Use group_by=partner for which suppliers are overdue and by how much. Whole bills only.",
            _AGING_P, _aging("payables_aging", ["in_invoice", "in_refund"], -1,
-                            "Open posted vendor bills less open refunds, by due date, company currency. A payment not yet matched to a bill is not included, so the total can differ from open payables.")),
+                            "Open posted vendor bills less open refunds, by due date, company currency. A payment not yet matched to a bill is not included, so the total can differ from open payables, "
+                            "and overdue bills may already be paid by such a payment. When open payables are much lower or negative, say so.")),
     Metric("collections", "Money collected from customers (payments received)",
            "Customer payments received and posted, by payment date, in the company currency. Use group_by=partner for who paid most, "
            "month for the trend. Answers 'how much did we collect'.",
@@ -312,7 +330,7 @@ METRICS: dict[str, Metric] = {m.id: m for m in [
 ]}
 
 # What the mirror cannot answer yet. The model is told so it says it instead of improvising.
-NOT_AVAILABLE = ("inventory and stock levels", "VAT and Zakat returns", "a list of single invoices or entries (only totals)", "budgets", "branch or salesperson splits")
+NOT_AVAILABLE = ("profit, gross margin and cost of goods sold (no stand-in such as sales less purchases)", "inventory and stock levels", "VAT and Zakat returns", "a list of single invoices or entries (only totals)", "budgets", "branch or salesperson splits")
 
 
 def run_metric(mirror: Mirror, metric_id: str, params: dict[str, Any]) -> dict[str, Any]:
