@@ -22,9 +22,29 @@ chmod 600 "$FILE"
 find "$DIR" -name 'vo-*.sql.gz' -mtime +14 -delete
 echo "backup written: $FILE"
 
+OFFSITE=false
+STATUS=0
 if [ -n "${VO_BACKUP_REMOTE:-}" ]; then
-  rclone copy "$FILE" "$VO_BACKUP_REMOTE"
-  echo "copied off-site: $VO_BACKUP_REMOTE"
+  if rclone copy "$FILE" "$VO_BACKUP_REMOTE"; then
+    OFFSITE=true
+    echo "copied off-site: $VO_BACKUP_REMOTE"
+  else
+    echo "ERROR: the off-site copy failed, this backup exists only on this server" >&2
+    STATUS=1
+  fi
 else
   echo "WARNING: VO_BACKUP_REMOTE is not set, this backup exists only on this server" >&2
 fi
+
+# Tell the office (control tower, alert path). A failure here does not undo the backup, but it is reported: without this row the office
+# will say the backup is overdue.
+SIZE="$(stat -c %s "$FILE" 2>/dev/null || stat -f %z "$FILE")"
+if docker compose exec -T postgres psql -U vo -d vo -q -v ON_ERROR_STOP=1 \
+     -v file="$(basename "$FILE")" -v bytes="$SIZE" -v offsite="$OFFSITE" \
+     < "$HERE/scripts/record-backup.sql"; then
+  echo "recorded in the office: offsite=$OFFSITE"
+else
+  echo "ERROR: the backup could not be recorded in the office database" >&2
+  STATUS=1
+fi
+exit "$STATUS"

@@ -59,6 +59,7 @@ services:
       VO_SMTP_PASSWORD: ${VO_SMTP_PASSWORD:-}
       VO_SMTP_FROM: ${VO_SMTP_FROM:-}
       VO_APP_URL: ${VO_APP_URL:-}
+      VO_ALERTS_BACKUP_HOURS: ${VO_ALERTS_BACKUP_HOURS:-26}  # the nightly backup is overdue after this (control tower line, ICX admin alert)
       VO_SYNC_MIRROR_URL: ${VO_SYNC_MIRROR_URL:-}
       VO_SYNC_MIRROR_DB: ${VO_SYNC_MIRROR_DB:-}
       VO_SYNC_MIRROR_KEY: ${VO_SYNC_MIRROR_KEY:-}

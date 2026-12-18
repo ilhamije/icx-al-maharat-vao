@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app import backups
 from app.alerts.logic import AUDIENCE, Condition, conditions, render
 from app.alerts.mail import Mailer
 from app.config import Settings
@@ -38,8 +39,10 @@ async def gather(session: AsyncSession, settings: Settings, now: dt.datetime) ->
     since = now - dt.timedelta(hours=24)
     ids = (await session.execute(select(Finding.id).where(
         Finding.status == "open", Finding.source != "demo", Finding.score >= th.high_min, Finding.created_at >= since))).scalars().all()
+    backup = await backups.read(session, now, settings.alerts_backup_hours)
     return conditions(stale=fresh.state == "stale", stale_since=fresh.stale_since, heartbeat_at=beat_at, now=now,
-                      silent_minutes=settings.alerts_worker_silent_minutes, high_finding_ids=[str(i) for i in ids])
+                      silent_minutes=settings.alerts_worker_silent_minutes, high_finding_ids=[str(i) for i in ids],
+                      backup_episode=backup.episode)
 
 
 async def queue(sm: async_sessionmaker[AsyncSession], settings: Settings, *, now: dt.datetime | None = None) -> int:

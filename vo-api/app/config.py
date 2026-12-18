@@ -74,6 +74,7 @@ class Settings(BaseSettings):
     alerts_retry_minutes: int = 10
     alerts_max_attempts: int = 3
     alerts_expire_hours: int = 24  # a notice still unsent after this is dropped: old news is never sent
+    alerts_backup_hours: int = 26  # the nightly backup (02:30 UTC) is overdue after this: one night plus two hours of slack (app/backups.py)
 
     @property
     def alerts_ready(self) -> bool:

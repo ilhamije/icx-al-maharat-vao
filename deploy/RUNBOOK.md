@@ -148,6 +148,13 @@ Nightly at 02:30 server time:
 The script keeps 14 days on the server and copies every dump to the Space. Dumps are not encrypted by
 the script; enable server-side encryption on the Space or encrypt with `rclone crypt`.
 
+Each finished backup is also recorded in the office's own database (`scripts/record-backup.sql`, key
+`last_backup` in `app_settings`: time, file, size, copied off-site or not). The control tower's
+"Database backup" line reads it: green when copied off the server, amber when it stays on the server,
+red when the last one is older than `VO_ALERTS_BACKUP_HOURS` (26). When the alert path is on, the ICX
+admin gets one email per missed stretch. The script ends with exit code 1 when the
+off-site copy or that record fails (the dump itself is kept); the cron log shows which.
+
 **Test a restore once** on a scratch machine or a scratch compose project:
 
     gunzip -c vo-XXXX.sql.gz | docker compose exec -T postgres psql -U vo -d vo

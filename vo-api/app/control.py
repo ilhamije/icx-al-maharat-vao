@@ -13,7 +13,7 @@ import datetime as dt
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import spend
+from app import backups, spend
 from app.config import Settings
 from app.models import AlertNotice, AppSetting, AuditEvent, CostEntry, Finding, Proposal, SyncRun, User, as_utc
 from app.sync.status import freshness
@@ -100,7 +100,7 @@ async def autonomy(session: AsyncSession, settings: Settings, now: dt.datetime) 
 
 
 async def health(session: AsyncSession, settings: Settings, now: dt.datetime) -> list[dict]:
-    """state: ok | warn | bad | off (switched off here) | none (not built) | unknown (not read by the app)."""
+    """state: ok | warn | bad | off (switched off here) | none (not built) | unknown (not read by the app, or nothing recorded yet)."""
     out: list[dict] = []
     last_run = (await session.execute(select(SyncRun).order_by(SyncRun.id.desc()).limit(1))).scalar_one_or_none()
     if last_run is None:
@@ -124,6 +124,9 @@ async def health(session: AsyncSession, settings: Settings, now: dt.datetime) ->
         out.append({"key": "model", "state": state, "at": as_utc(last[1]) if last else None, "value": failed})
     out.append({"key": "fallback", "state": "none", "at": None, "value": None})  # SOW: "a second provider, auto-switch": not built
     out.append({"key": "credit", "state": "unknown", "at": None, "value": None})  # the provider's balance is not read by the app
+
+    backup = await backups.read(session, now, settings.alerts_backup_hours)  # the nightly dump of this office's own database (deploy/scripts/backup.sh)
+    out.append({"key": "backup", "state": backup.state, "at": backup.at, "value": None})
 
     if not settings.alerts_ready:
         out.append({"key": "alerts", "state": "off", "at": None, "value": None})
