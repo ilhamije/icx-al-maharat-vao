@@ -229,6 +229,7 @@ export function ControlTower() {
     const time = h.at ? formatRelative(h.at, lang) : "";
     if (h.key === "source" && h.state !== "off" && !h.at) return hc.source_none;
     if (h.key === "model" && h.state === "ok" && !h.at) return hc.model_ready;
+    if (h.key === "backup" && h.state === "bad" && !h.at) return hc.backup_missing;
     const text = hc[`${h.key}_${h.state}`];
     return text ? fill(text, { time }) : `${h.key} · ${h.state}`;
   }
