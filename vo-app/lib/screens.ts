@@ -46,6 +46,7 @@ export const SCREENS: Screen[] = [
   { key: "boards", path: "/boards", anyOf: ["view_dashboards"], built: true }, // the insight board (SOW S13), 2026-12-14
   { key: "receivables", path: "/receivables", anyOf: ["view_dashboards"], built: true }, // accounting & collections (the design handoff's S17), 2026-12-14
   { key: "control", path: "/control", anyOf: ["view_control"], built: true },
+  { key: "kpis", path: "/kpis", anyOf: ["view_control"], built: true }, // acceptance & KPIs (SOW section 20), same people as the control tower, 2026-12-18
   { key: "review", path: "/review", anyOf: ["decide_findings"], built: true },
   { key: "alerts", path: "/alerts", anyOf: ["view_findings"], built: true },
   { key: "reports", path: "/reports", anyOf: ["view_dashboards"], built: false },
@@ -65,7 +66,7 @@ export const SCREENS: Screen[] = [
 // The menu groups: what you do every day, the automation an operator watches, what an administrator keeps.
 export type MenuGroup = "work" | "automation" | "admin";
 const GROUP_OF: Record<ScreenKey, MenuGroup> = {
-  dashboard: "work", missions: "work", messenger: "work", briefing: "work", boards: "work", receivables: "work", control: "work", dashboards: "work", review: "work", alerts: "work", reports: "work", office: "work", overview: "work", ask: "work",
+  dashboard: "work", missions: "work", messenger: "work", briefing: "work", boards: "work", receivables: "work", control: "work", kpis: "work", dashboards: "work", review: "work", alerts: "work", reports: "work", office: "work", overview: "work", ask: "work",
   agents: "automation", tools: "automation", queues: "automation", jobs: "automation", activity: "automation",
   rules: "admin", audit: "admin", permissions: "admin", admin: "admin", sync: "admin", settings: "admin",
 };
@@ -96,10 +97,10 @@ export function landingFor(capabilities: readonly string[]): string {
 }
 
 // The first real screen of a role that has no Overview, and where a missing page sends people back to. The Overview, the Dashboard and the
-// missions, the control tower, the briefing, the executive dashboard, the insight board and accounting & collections are in the menu but are never this
+// missions, the control tower, acceptance & KPIs, the briefing, the executive dashboard, the insight board and accounting & collections are in the menu but are never this
 // fallback, so adding them did not change where anyone falls back to.
 export function homeFor(capabilities: readonly string[]): string {
-  const list = screensFor(capabilities).filter((s) => !["settings", "dashboard", "overview", "missions", "messenger", "control", "boards", "briefing", "receivables", "dashboards"].includes(s.key));
+  const list = screensFor(capabilities).filter((s) => !["settings", "dashboard", "overview", "missions", "messenger", "control", "kpis", "boards", "briefing", "receivables", "dashboards"].includes(s.key));
   if (list.length === 0 && capabilities.includes("use_messenger")) return "/messenger"; // staff: it is all they have
   return (list[0] ?? SCREENS[SCREENS.length - 1]).path;
 }
