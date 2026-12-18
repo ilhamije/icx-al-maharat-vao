@@ -1467,7 +1467,7 @@ export const en = {
       accuracy: "{green} of {runs} sync runs proven equal to Odoo in {days} days ({percent}%) · {errors} records not copied",
       accuracy_none: "No sync run yet",
       accuracy_off: "The sync is not set up",
-      permissions: "Each role's refusals are tested with every build. The 200-prompt adversarial suite is not built.",
+      permissions: "Every route is tested against every role in the test suite (run by hand before a release; there is no automatic run). The 200-prompt adversarial chat suite is not built.",
       customer_desk: "Waits on the decision about the WhatsApp desk",
       missions: "{onTime} of {closed} done on time in {days} days ({percent}%) · {open} open, {overdue} overdue, {blocked} blocked over 48 h",
       missions_none: "No mission with a due date was done in {days} days · {open} open, {overdue} overdue, {blocked} blocked over 48 h",
