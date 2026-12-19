@@ -420,7 +420,8 @@ METRICS: dict[str, Metric] = {m.id: m for m in [
            "The statement of one customer (receivable accounts) or supplier (payable accounts) over a period, default 1 January of this "
            "year to today: opening balance, each posted line (rows: date, number, description, debit, credit, running balance), closing "
            f"balance. The partner and its contacts are counted together. At most {MAX_DOCUMENT_LINES} lines are listed, oldest first; the "
-           "opening, debit, credit and closing always include every line.",
+           "opening, debit, credit and closing always include every line. For the debit or credit of part of the period (one month), "
+           "call again with that date_from and date_to; never add up the listed lines.",
            _STATEMENT_P, _statement, ("partner",)),
 ]}
 

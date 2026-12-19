@@ -193,6 +193,18 @@ def test_system_prompt_refuses_a_margin_without_a_stand_in_and_keeps_the_questio
     assert "Never call a negative balance money owed" in prompt and "Today's date is 2026-12-18." in prompt
 
 
+def test_the_model_takes_totals_from_tools_and_never_adds_up_listed_lines():
+    # 2026-12-19 paid check on v0.1.14: a statement answer said "December invoices total about 314,607", a sum the model made from the
+    # listed lines (60 per call); the mirror says 437,656.94. The prompt and the statement tool now say: ask again with the period.
+    for documents in (True, False):
+        prompt = agent.system_prompt("2026-12-19", documents=documents)
+        rule = prompt.split("Never add up, count or average the rows or lines a tool listed")[1].split("\n- ")[0]
+        assert 'not even as\n  "about"' in rule and "Every total you give is one a tool returned" in rule
+        assert "call the tool again with that period or filter" in rule and "say which totals you combined" in rule
+    statement = next(t for t in agent.tool_definitions(documents=True) if t["name"] == "statement")
+    assert "call again with that date_from and date_to; never add up the listed lines" in statement["description"]
+
+
 # ---- the endpoint --------------------------------------------------------------------------------------------------
 
 async def test_chat_needs_a_signed_in_user_with_the_capability(client, make_user, login, synced):
