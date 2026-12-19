@@ -82,7 +82,7 @@ def overview(mirror: Mirror, period: str, today: dt.date) -> dict[str, Any]:
 
     s, sp = _first(sales, "before_tax"), _first(sales_prev, "before_tax")
     pu, pup = _first(purchases, "before_tax"), _first(purchases_prev, "before_tax")
-    cash_balance = round(sum(float(r["balance"]) for r in cash["rows"]), 2)
+    cash_balance = round(float(cash["total"]["balance"]), 2)  # every account, also those past the 25 listed (the figure the chat quotes)
     return {
         "period": period,
         "from": start, "to": end, "previous_from": p_start, "previous_to": p_end,

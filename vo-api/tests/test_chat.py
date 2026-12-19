@@ -205,6 +205,22 @@ def test_the_model_takes_totals_from_tools_and_never_adds_up_listed_lines():
     assert "call again with that date_from and date_to; never add up the listed lines" in statement["description"]
 
 
+def test_cash_gives_the_total_of_every_account_by_code():
+    # 2026-12-19 regression run on v0.1.15: with the rule above, "what is our cash and bank balance?" got 21 account balances and no
+    # total (on 18 Dec the model had added them). The total now comes from one grouped query over ALL accounts, also those cut from the list.
+    accounts = [{"account_id": [i, f"Bank {i}"], "debit:sum": 100.0 * i, "credit:sum": 10.0} for i in range(1, 31)]  # 30 > MAX_ROWS (25)
+    mirror = FakeMirror(rows={("account.move.line", ("account_id",)): accounts,
+                              ("account.move.line", ()): [{"debit:sum": 46500.0, "credit:sum": 300.0, "__count": 90}]})
+    r = run_metric(mirror, "cash_and_bank", {})
+    assert len(r["rows"]) == 25 and r["truncated"] is True
+    assert r["total"] == {"debit": 46500.0, "credit": 300.0, "balance": 46200.0}  # all 30 accounts, not the 25 listed
+    assert "quote it, do not add the rows" in r["note"]
+    totals = [c for c in mirror.calls if c[0] == "account.move.line" and c[2] == ()]
+    assert len(totals) == 1 and ["account_id.account_type", "=", "asset_cash"] in totals[0][1]  # same domain, no grouping
+    empty = run_metric(FakeMirror(), "cash_and_bank", {})
+    assert empty["rows"] == [] and empty["total"] == {"debit": 0.0, "credit": 0.0, "balance": 0.0}
+
+
 # ---- the endpoint --------------------------------------------------------------------------------------------------
 
 async def test_chat_needs_a_signed_in_user_with_the_capability(client, make_user, login, synced):

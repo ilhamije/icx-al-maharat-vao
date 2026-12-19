@@ -292,9 +292,19 @@ def _cash(mirror: Mirror, params: dict) -> dict[str, Any]:
     raw = mirror.group("account.move.line", domain, by, aggs, limit=MAX_ROWS + 1)
     rows = [{"group": _label(r.get("account_id")), "debit": _num(r.get("debit:sum")), "credit": _num(r.get("credit:sum")),
              "balance": _num(float(r.get("debit:sum") or 0) - float(r.get("credit:sum") or 0))} for r in raw]
-    return _result("cash_and_bank", "account.move.line", domain, by, aggs, rows[:MAX_ROWS],
-                   "Balance = debit minus credit per cash or bank account, over the period given (no period = since the beginning). A payment that is posted but not yet matched to a bank statement is NOT in these balances (Odoo 19 holds it in an outstanding account), so an empty or low result does not mean there is no cash.",
-                   len(rows) > MAX_ROWS)
+    # The total of every cash and bank account, by code (2026-12-19): the prompt forbids adding listed rows, and the 21 accounts of the
+    # client's books left the model with no total to quote ("what is our cash and bank balance?"). One more grouped query, all accounts,
+    # also those cut from the list.
+    whole = mirror.group("account.move.line", domain, [], aggs)
+    debit, credit = (float((whole[0] if whole else {}).get(k) or 0) for k in aggs)
+    out = _result("cash_and_bank", "account.move.line", domain, by, aggs, rows[:MAX_ROWS],
+                  "Balance = debit minus credit per cash or bank account, over the period given (no period = since the beginning). `total` is "
+                  "the balance of all cash and bank accounts together, computed by the office: quote it, do not add the rows. A payment that "
+                  "is posted but not yet matched to a bank statement is NOT in these balances (Odoo 19 holds it in an outstanding account), so "
+                  "an empty or low result does not mean there is no cash.",
+                  len(rows) > MAX_ROWS)
+    out["total"] = {"debit": _num(debit), "credit": _num(credit), "balance": _num(debit - credit)}
+    return out
 
 
 _P = {**_PERIOD, "group_by": _GROUP, "partner": _PARTNER, "limit": _LIMIT}
