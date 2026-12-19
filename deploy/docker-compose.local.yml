@@ -57,6 +57,7 @@ services:
       VO_CHAT_RETENTION_DAYS: ${VO_CHAT_RETENTION_DAYS:-90}
       VO_CHAT_ACTIONS_ENABLED: ${VO_CHAT_ACTIONS_ENABLED:-true}  # false: the chat proposes no mission or reminder and no card can be confirmed
       VO_CHAT_DOCUMENTS_ENABLED: ${VO_CHAT_DOCUMENTS_ENABLED:-false}  # true: the chat answers single invoices and statements (their details go to the model)
+      VO_ROUTINES_ENABLED: ${VO_ROUTINES_ENABLED:-false}  # true (and the mirror below set): approved routines run by themselves, e.g. the 07:30 briefing
       VO_SYNC_MIRROR_URL: ${VO_SYNC_MIRROR_URL:-}
       VO_SYNC_MIRROR_DB: ${VO_SYNC_MIRROR_DB:-}
       VO_SYNC_MIRROR_KEY: ${VO_SYNC_MIRROR_KEY:-}

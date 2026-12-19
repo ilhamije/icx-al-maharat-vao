@@ -20,6 +20,8 @@ export type Capability =
   | "work_missions" // create, change, move and own missions: everybody but the auditor
   | "use_messenger" // the team messenger (SOW S12): every role
   | "switch_messenger" // switch it off and on for everybody: the ICX admin (superadmin) only
+  | "manage_routines" // list, set up, change, pause and cancel routines (plans/routines-design.md, 2026-12-18): management and the ICX admin
+  | "approve_routines" // approve, resume and run a routine now, and switch one to act: management only
   | "view_permissions"; // the permissions page (the design handoff's S21): management, the auditor and the ICX admin
 
 export type ScreenKey = keyof Messages["nav"];
@@ -50,7 +52,7 @@ export const SCREENS: Screen[] = [
   { key: "kpis", path: "/kpis", anyOf: ["view_control"], built: true }, // acceptance & KPIs (SOW section 20), same people as the control tower, 2026-12-18
   { key: "review", path: "/review", anyOf: ["decide_findings"], built: true },
   { key: "alerts", path: "/alerts", anyOf: ["view_findings"], built: true },
-  { key: "reports", path: "/reports", anyOf: ["view_dashboards"], built: false },
+  { key: "reports", path: "/reports", anyOf: ["view_dashboards"], built: true }, // what routines delivered, and the routines (plans/routines-design.md), 2026-12-18
   { key: "agents", path: "/agents", anyOf: ["view_automation"], built: true },
   { key: "tools", path: "/tools", anyOf: ["view_automation"], built: true },
   { key: "queues", path: "/queues", anyOf: ["view_automation"], built: true },
@@ -104,10 +106,10 @@ export function landingFor(capabilities: readonly string[]): string {
 }
 
 // The first real screen of a role that has no Overview, and where a missing page sends people back to. The Overview, the Dashboard and the
-// missions, the control tower, acceptance & KPIs, the briefing, the executive dashboard, the insight board, accounting & collections and the invoices are in the menu
-// but are never this fallback, so adding them did not change where anyone falls back to.
+// missions, the control tower, acceptance & KPIs, the briefing, the executive dashboard, the insight board, accounting & collections, the invoices and
+// the reports are in the menu but are never this fallback, so adding them did not change where anyone falls back to.
 export function homeFor(capabilities: readonly string[]): string {
-  const list = screensFor(capabilities).filter((s) => !["settings", "dashboard", "overview", "missions", "messenger", "control", "kpis", "boards", "briefing", "receivables", "invoices", "dashboards"].includes(s.key));
+  const list = screensFor(capabilities).filter((s) => !["settings", "dashboard", "overview", "missions", "messenger", "control", "kpis", "boards", "briefing", "receivables", "invoices", "reports", "dashboards"].includes(s.key));
   if (list.length === 0 && capabilities.includes("use_messenger")) return "/messenger"; // staff: it is all they have
   return (list[0] ?? SCREENS[SCREENS.length - 1]).path;
 }

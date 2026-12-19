@@ -8,6 +8,11 @@ export const STATUSES: readonly MissionStatus[] = [...COLUMNS, "cancelled"];
 // How much of the time is used (the scope's ladder): half at 50 percent, overdue at 100, escalated at 200. Worked out by the API.
 export type Clock = "none" | "ok" | "half" | "overdue" | "escalated";
 export type Person = { id: string; name: string };
+// Where a mission came from. "routine": opened by a routine by itself (the collections follow-up, plans/routines-design.md, 2026-12-18); the
+// API sends it but never takes it from a person (MissionIn has no "routine": a person cannot post one).
+// "message": made from a messenger message (migration 0019, 2026-12-19).
+export const SOURCES = ["manual", "chat", "finding", "routine", "message"] as const;
+export type MissionSource = (typeof SOURCES)[number];
 export type Mission = {
   id: number;
   title: string;
@@ -15,7 +20,9 @@ export type Mission = {
   status: MissionStatus;
   blocked_reason: string | null;
   owner: Person | null;
-  source: "manual" | "chat" | "finding";
+  source: MissionSource;
+  // the routine that opened it (migration 0018 missions.schedule_id; null for any other source, and once that routine is deleted)
+  schedule_id?: number | null;
   reference: string | null;
   due_at: string | null;
   clock: Clock;
@@ -28,6 +35,8 @@ export type MissionDetail = Mission & {
   evidence_needed: string | null;
   evidence: string | null;
   finding_id: string | null;
+  // the messenger message it was made from: ids only (the conversation is for its members); null once the retention purge deleted it
+  message?: { id: number; conversation_id: number; parent_id: number | null } | null;
   created_by: string;
   events: MissionEvent[];
 };
@@ -41,8 +50,9 @@ export type MissionDraft = {
   title?: string;
   detail?: string;
   department?: RoomId;
-  source?: Mission["source"];
+  source?: Exclude<MissionSource, "routine">; // what a person may post (the API refuses "routine" with 422)
   finding_id?: string;
+  message_id?: number; // source "message"
   reference?: string;
   owner?: Person;
   due_at?: string;
@@ -64,7 +74,17 @@ export const TITLE_MAX = 200;
 // "Needs you" read theirs again at once instead of at their next poll.
 export const MISSIONS_EVENT = "vo:missions-changed";
 export const missionNo = (id: number): string => `M-${id}`;
+// The routine that opened a mission ("R-<id>" in its drawer), or null: only a mission whose source is "routine" and whose routine still exists.
+export function routineOf(m: Pick<Mission, "source" | "schedule_id">): number | null {
+  const id = m.schedule_id;
+  return m.source === "routine" && typeof id === "number" && Number.isInteger(id) && id > 0 ? id : null;
+}
 export const isClosed = (s: MissionStatus): boolean => s === "done" || s === "cancelled";
+// Moving a closed routine mission back to an open column. The API refuses it (409) while the routine has opened a newer follow-up for the same
+// customer, since only one may be open (plans/routines-design.md, change 2, 2026-12-18), so its refusal is worded for that too.
+export function reopensRoutine(m: Pick<Mission, "source" | "status">, to: MissionStatus): boolean {
+  return m.source === "routine" && isClosed(m.status) && !isClosed(to);
+}
 export const isLate = (c: Clock): boolean => c === "overdue" || c === "escalated";
 export const wingOf = (department: string): Wing => ROOMS.find((r) => r.id === department)?.wing ?? "plat";
 
@@ -119,4 +139,44 @@ export function titleFrom(text: string): string {
   if (one.length <= TITLE_MAX) return one;
   const cut = one.slice(0, TITLE_MAX - 1);
   return `${cut.slice(0, cut.lastIndexOf(" ") > 100 ? cut.lastIndexOf(" ") : cut.length)}…`;
+}
+
+// The "By person" view (the brief: "for each person I want to see what his tasks are", SOW R08): one group per owner, worked out from the
+// missions already filtered. An owner who is no longer in `people` (switched off, or a role without missions) still gets a group, so no mission
+// is hidden. The most pressing person comes first (most overdue, then most open, then by name); missions without an owner come last.
+export type PersonGroup = {
+  person: Person | null; // null: no owner yet
+  open: Mission[]; // overdue first, then the nearest due date, then no due date
+  closed: Mission[]; // done or cancelled in the board's window, newest first
+  late: number;
+  waiting: number;
+  blocked: number;
+};
+const CLOCK_RANK: Record<Clock, number> = { escalated: 0, overdue: 1, half: 2, ok: 3, none: 3 };
+const time = (iso: string | null): number => (iso ? new Date(iso).getTime() : Number.POSITIVE_INFINITY);
+
+export function byPerson(items: readonly Mission[], people: readonly Person[]): { groups: PersonGroup[]; idle: Person[] } {
+  const by = new Map<string, { person: Person | null; items: Mission[] }>();
+  for (const x of items) {
+    const key = x.owner ? `p:${x.owner.id}` : "none";
+    const g = by.get(key) ?? { person: x.owner, items: [] };
+    g.items.push(x);
+    by.set(key, g);
+  }
+  const groups = [...by.values()].map(({ person, items: own }): PersonGroup => {
+    const open = own.filter((x) => !isClosed(x.status)).sort((a, b) =>
+      CLOCK_RANK[a.clock] - CLOCK_RANK[b.clock] || time(a.due_at) - time(b.due_at) || a.id - b.id);
+    const closed = own.filter((x) => isClosed(x.status)).sort((a, b) => time(b.closed_at) - time(a.closed_at) || b.id - a.id);
+    return {
+      person, open, closed,
+      late: open.filter((x) => isLate(x.clock)).length,
+      waiting: open.filter((x) => x.status === "waiting").length,
+      blocked: open.filter((x) => x.blocked_reason !== null).length,
+    };
+  });
+  groups.sort((a, b) =>
+    Number(a.person === null) - Number(b.person === null) || b.late - a.late || b.open.length - a.open.length ||
+    (a.person?.name ?? "").localeCompare(b.person?.name ?? ""));
+  const busy = new Set(groups.filter((g) => g.open.length > 0).map((g) => g.person?.id));
+  return { groups: groups.filter((g) => g.open.length > 0 || g.closed.length > 0), idle: people.filter((p) => !busy.has(p.id)) };
 }

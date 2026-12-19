@@ -1,9 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
+import { MissionForm } from "@/components/MissionForm";
+import { apiFetch } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { fill } from "@/lib/findings";
 import { formatDateTime } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
-import { BODY_MAX, call, mentionsIn, segments, timeOf, type Member, type Message } from "@/lib/messenger";
+import { BODY_MAX, call, mentionsIn, messageTitle, missionDraftOf, segments, timeOf, tomorrowAtNine, writtenAt, type Member, type Message } from "@/lib/messenger";
+import { fromLocalInput, missionNo } from "@/lib/missions";
 import { countText } from "@/lib/plural";
 
 type Props = {
@@ -28,11 +34,22 @@ export function MessageText({ message }: { message: Message }) {
   );
 }
 
-// One message with what can be done to it: reply and pin for everyone in the conversation, edit and delete for its writer.
+// One message with what can be done to it: reply and pin for everyone in the conversation, edit and delete for its writer, and turning it into
+// work (SOW S12, R17, 2026-12-19): a mission for those who work missions, a private reminder for those who see them. Nothing is made until
+// the person saves; a mission links back to the message, which only the conversation's members can open.
 export function MessageItem({ message: x, me, members, archived, compact, hasNewReplies, onThread, onChanged }: Props) {
   const { t, lang } = useI18n();
   const m = t.messenger;
-  const [mode, setMode] = useState<"read" | "edit" | "remove">("read");
+  const { me: who } = useAuth();
+  const caps = who?.capabilities ?? [];
+  const canWork = caps.includes("work_missions");
+  const canRemind = caps.includes("view_missions");
+  const [mode, setMode] = useState<"read" | "edit" | "remove" | "remind">("read");
+  const [making, setMaking] = useState(false);
+  const [made, setMade] = useState<number | null>(null);
+  const [remText, setRemText] = useState("");
+  const [remWhen, setRemWhen] = useState("");
+  const [reminded, setReminded] = useState<string | null>(null);
   const [open, setOpen] = useState(false); // the actions on a touch screen, which has no hover
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -47,6 +64,23 @@ export function MessageItem({ message: x, me, members, archived, compact, hasNew
       setMode("read");
       setOpen(false);
       onChanged();
+    } catch {
+      setFailed(true);
+    }
+    setBusy(false);
+  }
+
+  async function remind(e: React.FormEvent) {
+    e.preventDefault();
+    const due_at = fromLocalInput(remWhen);
+    if (!due_at) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      const r = await apiFetch("/reminders", { method: "POST", body: JSON.stringify({ text: remText.trim(), due_at }) });
+      if (!r.ok) throw new Error(String(r.status));
+      setReminded(due_at);
+      setMode("read");
     } catch {
       setFailed(true);
     }
@@ -76,6 +110,27 @@ export function MessageItem({ message: x, me, members, archived, compact, hasNew
       ) : (
         <MessageText message={x} />
       )}
+      {mode === "remind" && (
+        <form className="mg-edit mg-remind" onSubmit={(e) => void remind(e)}>
+          <label className="field"><span>{m.remind.text}</span>
+            <input autoFocus dir="auto" maxLength={300} value={remText} onChange={(e) => setRemText(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); setMode("read"); } }} />
+          </label>
+          <label className="field"><span>{m.remind.when}</span>
+            <input type="datetime-local" value={remWhen} onChange={(e) => setRemWhen(e.target.value)} required />
+          </label>
+          <div className="row">
+            <button type="submit" className="btn" disabled={busy || !remText.trim() || !remWhen}>{m.remind.save}</button>
+            <button type="button" className="btn btn-quiet" onClick={() => setMode("read")}>{m.cancel}</button>
+          </div>
+        </form>
+      )}
+      {made !== null && <p role="status" className="small mg-made">{m.missionMade} <Link className="link" href={`/missions?m=${made}`}><bdi dir="ltr">{missionNo(made)}</bdi></Link></p>}
+      {reminded && <p role="status" className="small mg-made">{fill(m.remind.made, { when: formatDateTime(reminded, lang) })} <Link className="link" href="/missions">{m.remind.where}</Link></p>}
+      {making && (
+        <MissionForm draft={missionDraftOf(x, m.fromLine, writtenAt(x.created_at, lang))} onClose={() => setMaking(false)}
+          onSaved={(saved) => { setMade(saved.id); setMaking(false); }} />
+      )}
       {compact && x.pinned && <span className="pill sev-low">{m.pinned}</span>}
       {x.edited && !x.deleted && <small className="muted">({m.edited})</small>}
       {failed && <p className="error" role="alert">{m.actionFailed}</p>}
@@ -99,6 +154,10 @@ export function MessageItem({ message: x, me, members, archived, compact, hasNew
             <button type="button" disabled={busy} onClick={() => void act("/pin", x.pinned ? "DELETE" : "POST")}>{x.pinned ? m.unpin : m.pin}</button>
             {mine && !archived && <button type="button" onClick={() => { setText(x.body); setMode("edit"); }}>{m.edit}</button>}
             {mine && <button type="button" onClick={() => setMode("remove")}>{m.remove}</button>}
+            {canWork && <button type="button" onClick={() => { setOpen(false); setMaking(true); }}>{m.toMission}</button>}
+            {canRemind && (
+              <button type="button" onClick={() => { setOpen(false); setRemText(messageTitle(x.body)); setRemWhen(tomorrowAtNine()); setMode("remind"); }}>{m.remindMe}</button>
+            )}
           </div>
         </>
       )}

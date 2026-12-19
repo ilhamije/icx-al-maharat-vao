@@ -25,6 +25,16 @@ EVENT_NODE = {
     "thresholds_changed": "review",
     "question_asked": "analyst",  # Ask the Accountant: counts only, never the question text
     "question_failed": "analyst",
+    # routines (plans/routines-design.md, 2026-12-18): a run the scheduler made, and the people's acts on a routine; ids and counts only
+    "routine_run": "scheduler",
+    "routine_created": "scheduler",
+    "routine_updated": "scheduler",
+    "routine_approved": "scheduler",
+    "routine_paused": "scheduler",
+    "routine_resumed": "scheduler",
+    "routine_cancelled": "scheduler",
+    "routine_mode_changed": "scheduler",
+    "routine_run_now": "scheduler",
 }
 
 # The process an event belongs to: the screen shows "process > piece > steps" so every line says what was being done and by whom.
@@ -35,11 +45,16 @@ PROCESS_OF = {
     "finding_created": "review", "finding_acknowledged": "review", "finding_decided": "review",
     "proposal_edited": "review", "proposal_approved": "review", "proposal_rejected": "review",
     "rule_switched": "rules", "thresholds_changed": "rules",
+    "routine_run": "routine", "routine_created": "routine", "routine_updated": "routine", "routine_approved": "routine",
+    "routine_paused": "routine", "routine_resumed": "routine", "routine_cancelled": "routine", "routine_mode_changed": "routine",
+    "routine_run_now": "routine",
 }
 
 
 def audit_result(event: str, detail) -> str:
-    """The result word of an audit event. Only question events carry a real outcome; everything else stays neutral ("info")."""
+    """The result word of an audit event. Only question events and routine runs carry a real outcome; everything else stays neutral ("info")."""
+    if event == "routine_run" and isinstance(detail, dict):
+        return {"done": "ok", "failed": "failed"}.get(detail.get("state"), "info")  # a skipped run is neither
     if event == "question_failed":
         return "failed"
     if event == "question_asked":
@@ -52,11 +67,12 @@ def process_of(event_type: str) -> str | None:
 
 # (key, built). The specialists are listed one by one so the screen can say what is missing; the plan has 1 orchestrator + 7.
 # "analyst" is built since the chat exists (2026-11-29): the chat is ONE agent that answers from fixed metrics; the plan's orchestrator and the
-# other six specialists are still not built.
+# other six specialists are still not built. "scheduler" is built since routines exist (2026-12-18): the loop that runs approved routines at
+# their time (app/routines/runner.py); it calls no model.
 NODES: tuple[tuple[str, bool], ...] = (
     ("source", True), ("worker", True), ("mirror", True), ("proof", True), ("analytics", False), ("orchestrator", False),
     ("analyst", True), ("auditor", False), ("fraud_watch", False), ("compliance", False), ("advisor", False),
-    ("bookkeeper", False), ("visualiser", False), ("review", True), ("audit", True),
+    ("bookkeeper", False), ("visualiser", False), ("review", True), ("audit", True), ("scheduler", True),
 )
 
 STATES = ("running", "ok", "attention", "quiet", "off", "not_built")
@@ -77,6 +93,10 @@ class Signals:
     counts: dict[str, int]  # events per node within the window
     chat_ready: bool = False  # Ask the Accountant is switched on and configured
     last_question_failed: bool = False  # the newest question event was a failure
+    routines_ready: bool = False  # VO_ROUTINES_ENABLED and the mirror configured (the runner starts only then)
+    routines_alive: bool = False  # the runner's heartbeat is under 2 minutes old
+    routine_running: bool = False  # a routine run is in progress now
+    last_routine_failed: bool = False  # the newest routine run failed
 
 
 def node_states(sig: Signals) -> dict[str, str]:
@@ -121,6 +141,15 @@ def node_states(sig: Signals) -> dict[str, str]:
         out["analyst"] = "attention"
     else:
         out["analyst"] = "ok" if sig.counts.get("analyst", 0) else "quiet"
+
+    if not sig.routines_ready:
+        out["scheduler"] = "off"
+    elif not sig.routines_alive or sig.last_routine_failed:
+        out["scheduler"] = "attention"
+    elif sig.routine_running:
+        out["scheduler"] = "running"
+    else:
+        out["scheduler"] = "ok" if sig.counts.get("scheduler", 0) else "quiet"
     return out
 
 

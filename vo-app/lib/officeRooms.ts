@@ -7,7 +7,8 @@ import type { CardStatus } from "./officeState";
 // built piece is "planned" and never looks busy. Which pieces serve which room is decided here (2026-12-14), from what each piece does:
 //  - Strategy & BI: the Analyst (Ask the Accountant answers from fixed, proven metrics: the read-only start of that department);
 //  - Audit & Compliance (Odoo Guardian): the review of findings and the audit log;
-//  - IT & Odoo Steward: the sync worker, the mirror and the proof (platform health: is the copy of Odoo complete and equal to the source).
+//  - IT & Odoo Steward: the sync worker, the mirror and the proof (platform health: is the copy of Odoo complete and equal to the source);
+//  - Mission Office: the scheduler, which runs the approved routines on their days and times (plans/routines-design.md, 2026-12-18).
 // Every other room has no piece yet. When the API lists a new piece, it is added to its room here; a piece in no room still shows on the
 // System activity page (/activity), so nothing built is ever hidden.
 
@@ -41,7 +42,7 @@ export const ROOMS: readonly { id: RoomId; wing: Wing; icon: string; pieces: rea
   { id: "hr", icon: "users", wing: "plat", pieces: [] },
   { id: "legal", icon: "scale", wing: "plat", pieces: [] },
   { id: "it", icon: "server", wing: "plat", pieces: ["worker", "mirror", "proof"] },
-  { id: "pmo", icon: "board", wing: "plat", pieces: [] },
+  { id: "pmo", icon: "board", wing: "plat", pieces: ["scheduler"] },
 ];
 
 export type Room = {

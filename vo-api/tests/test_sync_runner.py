@@ -192,11 +192,11 @@ async def test_light_run_skips_masters_and_reconcile_triggers_restore_stored(ses
 
 async def test_only_one_run_at_a_time(sessionmaker):
     src, w = FakeSource(data()), FakeWriter()
-    runner._local_locks.add(runner.LOCK_KEY)
-    try:
+    # Another holder of the lock, taken through the same function: a real advisory lock on Postgres (VO_TEST_PG_URL), the in-process set on
+    # SQLite. Adding to _local_locks by hand only worked on SQLite (found 2026-12-18 running the suite on Postgres).
+    async with runner.advisory_lock(sessionmaker.kw["bind"]) as held:
+        assert held
         r = await run_sync(sessionmaker, src, w, kind="full")
-    finally:
-        runner._local_locks.discard(runner.LOCK_KEY)
     assert r.status == "already_running" and w.calls == []
     assert (await states(sessionmaker))[0] == []  # no run row for a refused start
     assert (await run_sync(sessionmaker, src, w, kind="full")).status == "ok"  # and the lock was released

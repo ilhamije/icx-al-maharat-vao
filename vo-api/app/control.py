@@ -1,8 +1,9 @@
 """The control tower (SOW S15: "the approvals queue, the autonomy level of every action type, spend caps per department, health indicators and a
 kill switch"), on what this office really does today. Nothing here is a sample: a part that is not built says so.
 
-The switch ("pause"): one app_settings row. While it is on, no paid model call starts (the chat answers 503 `paused`) and no alert email is sent
-(they wait, and expire as usual after VO_ALERTS_EXPIRE_HOURS). Findings, the sync and every read keep working.
+The switch ("pause"): one app_settings row. While it is on, no paid model call starts (the chat answers 503 `paused`), no alert email is sent
+(they wait, and expire as usual after VO_ALERTS_EXPIRE_HOURS) and no routine runs, not even one that calls no model (a slot that falls due is
+recorded as skipped "paused", and Run now answers 409; plans/routines-design.md, 2026-12-18). Findings, the sync and every read keep working.
 
 The autonomy table is fixed in code, because the levels are facts about what the code can do (for example: nothing here can write to Odoo).
 Changing a level from the screen is not built.
@@ -15,7 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import backups, spend
 from app.config import Settings
-from app.models import AlertNotice, AppSetting, AuditEvent, CostEntry, Finding, Proposal, SyncRun, User, as_utc
+from app.models import AlertNotice, AppSetting, AuditEvent, CostEntry, Finding, Mission, Proposal, Schedule, ScheduleRun, SyncRun, User, as_utc
+from app.routines import ALIVE_WITHIN, HEARTBEAT_KEY
 from app.sync.status import freshness
 
 PAUSE_KEY = "office_paused"
@@ -28,6 +30,12 @@ AUTONOMY: tuple[tuple[str, str], ...] = (
     # 2026-12-18 (plans/chat-actions-design.md): the chat prepares a mission or a reminder and only the asker's Confirm makes it; inside the
     # office only (no Odoo write, nothing sent, no money). "off" while the chat is off, or while VO_CHAT_ACTIONS_ENABLED=false.
     ("chat_actions", "approve_then_act"),
+    # 2026-12-18 (plans/routines-design.md): a routine a person set up and a manager approved runs by itself at its time (the briefing at 07:30)
+    # and delivers in the app only; no model, nothing sent, no Odoo write. "off" while VO_ROUTINES_ENABLED=false or the mirror is not configured.
+    ("run_routines", "act"),
+    # missions a routine opens by itself (the collections follow-up, S5): "shadow" (it only reports what it would make) until a manager
+    # switches an active collections routine to act; "off" like run_routines.
+    ("routine_missions", "shadow"),
     ("send_alerts", "act"),  # emails staff about stale data, a silent worker or a high finding; "off" until switched on
     ("write_odoo", "locked"),  # post, change or delete anything in Odoo: the office has no write path
     ("approve_money", "locked"),  # expenses, discounts, credit, refunds: humans only (SOW S15 "Never")
@@ -89,12 +97,20 @@ async def autonomy(session: AsyncSession, settings: Settings, now: dt.datetime) 
         select(AuditEvent.event, func.count(AuditEvent.id))
         .where(AuditEvent.event.in_(("chat_action_proposed", "chat_action_confirmed", "chat_action_dismissed")), AuditEvent.at >= since30)
         .group_by(AuditEvent.event))).all())
+    since7 = now - dt.timedelta(days=7)
+    runs = dict((await session.execute(
+        select(ScheduleRun.state, func.count(ScheduleRun.id)).where(ScheduleRun.started_at >= since7).group_by(ScheduleRun.state))).all())
+    made = await _count(session, select(func.count(Mission.id)).where(Mission.source == "routine", Mission.created_at >= since7))
+    acting = await _count(session, select(func.count(Schedule.id)).where(
+        Schedule.kind == "collections_followup", Schedule.state == "active", Schedule.mode == "act"))
     evidence = {
         "answer_questions": {"asked": asked, "answered": asked_ok, "since": month_start},
         "flag_findings": {"flagged": flagged, "decided": decided, "demo": demo, "since": since30},
         "propose_entries": {"approved": by_state.get("approved", 0), "rejected": by_state.get("rejected", 0), "waiting": by_state.get("draft", 0)},
         "chat_actions": {"confirmed": chat_acts.get("chat_action_confirmed", 0), "dismissed": chat_acts.get("chat_action_dismissed", 0),
                          "proposed": chat_acts.get("chat_action_proposed", 0), "since": since30},
+        "run_routines": {"done": runs.get("done", 0), "skipped": runs.get("skipped", 0), "failed": runs.get("failed", 0), "since": since7},
+        "routine_missions": {"made": made, "since": since7},
         "send_alerts": {"sent": sent, "since": since30},
         "write_odoo": {},
         "approve_money": {},
@@ -104,6 +120,10 @@ async def autonomy(session: AsyncSession, settings: Settings, now: dt.datetime) 
         if action in ("answer_questions", "chat_actions") and not settings.chat_ready:
             level = "off"
         if action == "chat_actions" and not settings.chat_actions_enabled:
+            level = "off"
+        if action == "routine_missions" and acting:
+            level = "act"
+        if action in ("run_routines", "routine_missions") and not settings.routines_ready:
             level = "off"
         if action == "send_alerts" and not settings.alerts_ready:
             level = "off"
@@ -146,4 +166,28 @@ async def health(session: AsyncSession, settings: Settings, now: dt.datetime) ->
         failed = await _count(session, select(func.count(AlertNotice.id)).where(AlertNotice.state == "failed"))
         pending = await _count(session, select(func.count(AlertNotice.id)).where(AlertNotice.state == "pending"))
         out.append({"key": "alerts", "state": "bad" if failed else "ok", "at": None, "value": pending})
+
+    out.append(await _routines_health(session, settings, now))
     return out
+
+
+async def _routines_health(session: AsyncSession, settings: Settings, now: dt.datetime) -> dict:
+    """The routine runner (app/routines/runner.py): off while switched off; bad when its heartbeat is missing or older than 2 minutes (it beats
+    every 30 s); warn when it is alive but a run failed in the last 24 hours (`at` is then that failure); else ok (`at` the last beat).
+    `value`: runs failed in the last 24 hours."""
+    if not settings.routines_ready:
+        return {"key": "routines", "state": "off", "at": None, "value": None}
+    row = await session.get(AppSetting, HEARTBEAT_KEY)
+    try:
+        beat = as_utc(dt.datetime.fromisoformat(row.value.get("at"))) if row is not None else None
+    except (AttributeError, TypeError, ValueError):
+        beat = None
+    since = now - dt.timedelta(hours=24)
+    failed = await _count(session, select(func.count(ScheduleRun.id)).where(ScheduleRun.state == "failed", ScheduleRun.started_at >= since))
+    if beat is None or now - beat > ALIVE_WITHIN:
+        return {"key": "routines", "state": "bad", "at": beat, "value": failed}
+    if failed:
+        last = (await session.execute(select(func.max(ScheduleRun.started_at)).where(
+            ScheduleRun.state == "failed", ScheduleRun.started_at >= since))).scalar_one()
+        return {"key": "routines", "state": "warn", "at": as_utc(last), "value": failed}
+    return {"key": "routines", "state": "ok", "at": beat, "value": 0}

@@ -40,6 +40,9 @@ export const BOX: Record<string, { x: number; y: number }> = {
   analytics: { x: 450, y: 170 },
   orchestrator: { x: 640, y: 170 },
   review: { x: 830, y: 170 },
+  // the routines' runner (2026-12-18): on the second row, left of the line from the mirror down to the specialist agents; no connector, since it
+  // only reads what the briefing reads and leaves reports in the app
+  scheduler: { x: 215, y: 170 },
 };
 // The seven specialist agents are drawn as chips in one box. Which of them is built is not decided here: the API says (see roster.ts).
 export const SPECIALISTS = ["analyst", "auditor", "fraud_watch", "compliance", "advisor", "bookkeeper", "visualiser"] as const;

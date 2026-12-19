@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { dictionaries } from "./i18n";
-import { dayLabel, firstUnread, follows, matchPeople, mentionAt, mentionsIn, merge, sections, segments, titleOf, type Conversation, type Message } from "./messenger";
+import { dayLabel, firstUnread, follows, matchPeople, mentionAt, mentionsIn, merge, messageTitle, missionDraftOf, sections, segments, titleOf, tomorrowAtNine, type Conversation, type Message } from "./messenger";
 
 const ALI = { id: "1", name: "Ali" }, HASSAN = { id: "2", name: "Ali Hassan" }, NORA = { id: "3", name: "نورة العتيبي" };
 const msg = (id: number, over: Partial<Message> = {}): Message => ({
@@ -94,4 +94,30 @@ it("message text is drawn as text: no component of the messenger puts HTML in th
   for (const f of ["Message", "Conversation", "Details", "View", "Composer", "Dialogs"]) {
     expect(readFileSync(new URL(`../components/Messenger${f}.tsx`, import.meta.url), "utf8")).not.toContain("dangerouslySetInnerHTML");
   }
+});
+
+describe("turning a message into work", () => {
+  const msg = { id: 42, author: { id: "u1", name: "Khalid" }, parent_id: null, body: "  Please call Al-Rawabi before Thursday.\nThey promised 12,000.  ",
+    mentions: [], pinned: false, edited: false, deleted: false, created_at: "2026-12-19T08:00:00Z", replies: 0, last_reply_id: null, rev: 1 };
+  it("fills the mission form from the message and links it, without the conversation's name", () => {
+    const d = missionDraftOf(msg, "From {name} in the messenger, {when}.", "19 Dec, 11:00");
+    expect(d).toEqual({
+      title: "Please call Al-Rawabi before Thursday.",
+      detail: "Please call Al-Rawabi before Thursday.\nThey promised 12,000.\n\nFrom Khalid in the messenger, 19 Dec, 11:00.",
+      source: "message", message_id: 42,
+    });
+  });
+  it("takes the first sentence as the title, in English and Arabic, and cuts a long one at a word", () => {
+    expect(messageTitle("Al-Rawabi promised to pay on Thursday. Someone needs to call them.")).toBe("Al-Rawabi promised to pay on Thursday.");
+    expect(messageTitle("هل وصلت الحاوية؟ أحتاج الجواب اليوم")).toBe("هل وصلت الحاوية؟");
+    expect(messageTitle("Pay 12.5 percent today")).toBe("Pay 12.5 percent today"); // a point inside a number ends nothing
+    expect(messageTitle("First line without a stop\nsecond line")).toBe("First line without a stop");
+    const long = messageTitle("word ".repeat(80));
+    expect(long.length).toBeLessThanOrEqual(100);
+    expect(long.endsWith("word…")).toBe(true);
+  });
+  it("suggests tomorrow at nine, on the person's clock", () => {
+    expect(tomorrowAtNine(new Date(2026, 11, 19, 22, 30))).toBe("2026-12-20T09:00");
+    expect(tomorrowAtNine(new Date(2026, 11, 31, 8, 0))).toBe("2027-01-01T09:00");
+  });
 });

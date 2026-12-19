@@ -4,7 +4,7 @@
 // ever differ, so a piece added on one side cannot be forgotten on the other.
 export const ROSTER = [
   "source", "worker", "mirror", "proof", "analytics", "orchestrator", "analyst", "auditor", "fraud_watch", "compliance", "advisor",
-  "bookkeeper", "visualiser", "review", "audit",
+  "bookkeeper", "visualiser", "review", "audit", "scheduler", // scheduler: the routines' runner (plans/routines-design.md, 2026-12-18)
 ] as const;
 export type PieceKey = (typeof ROSTER)[number];
 

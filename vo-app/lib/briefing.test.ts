@@ -47,7 +47,7 @@ describe("the daily briefing", () => {
     expect(footState({ ...B, proof: { checked_at: null, level: null, checks: [], models: null, tb_cells: null } })).toBe("unproven");
   });
 
-  it("claims only the page and printing as built delivery channels", () => {
-    expect(CHANNELS.filter((c) => c.built).map((c) => c.key)).toEqual(["page", "pdf"]);
+  it("claims only the page, printing and the morning routine (in the app, 2026-12-18) as built delivery channels", () => {
+    expect(CHANNELS.filter((c) => c.built).map((c) => c.key)).toEqual(["page", "pdf", "schedule"]);
   });
 });

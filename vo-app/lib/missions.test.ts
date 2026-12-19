@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COLUMNS, NO_FILTERS, STATUSES, filterMissions, filtering, fromLocalInput, moveNeeds, tally, titleFrom, toLocalInput, wingOf, type Mission } from "./missions";
+import { COLUMNS, NO_FILTERS, SOURCES, STATUSES, byPerson, filterMissions, filtering, fromLocalInput, moveNeeds, reopensRoutine, routineOf, tally, titleFrom, toLocalInput, wingOf, type Mission } from "./missions";
 import { dictionaries } from "./i18n";
 
 const m = (id: number, x: Partial<Mission> = {}): Mission => ({
@@ -18,6 +18,22 @@ describe("the board", () => {
   it("counts only open missions", () => {
     const items = [m(1, { clock: "overdue" }), m(2, { clock: "escalated", blocked_reason: "x" }), m(3, { status: "waiting" }), m(4, { status: "done" })];
     expect(tally(items)).toEqual({ open: 3, late: 2, blocked: 1, waiting: 1 });
+  });
+  it("knows where a mission came from, a routine and a messenger message included (2026-12-18, 2026-12-19)", () => {
+    expect(SOURCES).toEqual(["manual", "chat", "finding", "routine", "message"]);
+  });
+  it("names the routine that opened a mission only when it came from a routine that still exists", () => {
+    expect(routineOf(m(1, { source: "routine", schedule_id: 7 }))).toBe(7);
+    expect(routineOf(m(1, { source: "routine", schedule_id: null }))).toBeNull(); // its routine was deleted (ON DELETE SET NULL)
+    expect(routineOf(m(1, { source: "routine" }))).toBeNull(); // an API that does not send it yet
+    expect(routineOf(m(1, { source: "manual", schedule_id: 7 }))).toBeNull();
+  });
+  it("tells a reopened routine mission apart, whose refusal may mean a newer follow-up is open", () => {
+    expect(reopensRoutine({ source: "routine", status: "done" }, "in_progress")).toBe(true);
+    expect(reopensRoutine({ source: "routine", status: "cancelled" }, "inbox")).toBe(true);
+    expect(reopensRoutine({ source: "routine", status: "done" }, "cancelled")).toBe(false); // still closed
+    expect(reopensRoutine({ source: "routine", status: "in_progress" }, "waiting")).toBe(false);
+    expect(reopensRoutine({ source: "manual", status: "done" }, "in_progress")).toBe(false);
   });
   it("colours a department it does not know instead of failing", () => {
     expect(wingOf("coll")).toBe("rev");
@@ -62,7 +78,55 @@ describe("words", () => {
       const t = dictionaries[lang].missions;
       for (const s of STATUSES) expect(t.status[s]).toBeTruthy();
       for (const c of ["half", "overdue", "escalated"] as const) expect(t.clock[c]).toBeTruthy();
-      for (const s of ["manual", "chat", "finding"] as const) expect(t.source[s]).toBeTruthy();
+      for (const s of SOURCES) expect(t.source[s]).toBeTruthy();
+      expect(t.routineNote).toBeTruthy();
+      expect(t.reopenConflict).toBeTruthy();
     }
+  });
+});
+
+describe("missions by person", () => {
+  const khalid = { id: "u1", name: "Khalid" };
+  const faisal = { id: "u2", name: "Faisal" };
+  const amal = { id: "u3", name: "Amal" };
+  const gone = { id: "u9", name: "Former colleague" }; // owns a mission but is no longer in the people list
+
+  it("puts the person with the most overdue missions first and missions without an owner last", () => {
+    const { groups } = byPerson([
+      m(1, { owner: khalid }), m(2, { owner: khalid }), m(3, { owner: khalid }),
+      m(4, { owner: faisal, clock: "overdue" }),
+      m(5),
+    ], [khalid, faisal, amal]);
+    expect(groups.map((g) => g.person?.name ?? null)).toEqual(["Faisal", "Khalid", null]);
+    expect(groups[0]).toMatchObject({ late: 1, waiting: 0, blocked: 0 });
+  });
+  it("orders a person's open missions overdue first, then by due date, undated last", () => {
+    const { groups } = byPerson([
+      m(1, { owner: khalid }),
+      m(2, { owner: khalid, due_at: "2026-12-22T09:00:00Z", clock: "ok" }),
+      m(3, { owner: khalid, due_at: "2026-12-20T09:00:00Z", clock: "half" }),
+      m(4, { owner: khalid, due_at: "2026-12-25T09:00:00Z", clock: "escalated" }),
+      m(5, { owner: khalid, due_at: "2026-12-18T09:00:00Z", clock: "overdue" }),
+    ], [khalid]);
+    expect(groups[0].open.map((x) => x.id)).toEqual([4, 5, 3, 2, 1]);
+  });
+  it("keeps closed missions apart, newest first, and counts only open ones", () => {
+    const { groups, idle } = byPerson([
+      m(1, { owner: amal, status: "done", closed_at: "2026-12-10T09:00:00Z", clock: "overdue" }),
+      m(2, { owner: amal, status: "cancelled", closed_at: "2026-12-15T09:00:00Z" }),
+    ], [khalid, amal]);
+    expect(groups[0].open).toEqual([]);
+    expect(groups[0].closed.map((x) => x.id)).toEqual([2, 1]);
+    expect(groups[0].late).toBe(0);
+    expect(idle.map((p) => p.name)).toEqual(["Khalid", "Amal"]); // nothing open: both are free
+  });
+  it("gives an owner outside the people list a group, so no mission is hidden", () => {
+    const { groups, idle } = byPerson([m(1, { owner: gone, status: "waiting", blocked_reason: "x" })], [khalid]);
+    expect(groups.map((g) => g.person)).toEqual([gone]);
+    expect(groups[0]).toMatchObject({ waiting: 1, blocked: 1 });
+    expect(idle).toEqual([khalid]);
+  });
+  it("has no groups for an empty board", () => {
+    expect(byPerson([], [khalid])).toEqual({ groups: [], idle: [khalid] });
   });
 });

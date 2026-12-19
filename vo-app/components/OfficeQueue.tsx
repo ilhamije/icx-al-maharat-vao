@@ -13,15 +13,17 @@ import { countText, type Forms } from "@/lib/plural";
 import { formatRelative } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
 import { needsYou } from "@/lib/officeRooms";
+import { newestFirst, type Inbox } from "@/lib/schedules";
 
 const SHOWN = 4;
+export const QUEUE_SHOWN = SHOWN; // the unread reports the Dashboard reads for this list
 const REFRESH_MS = 15000;
 
 // "Needs you" (scope of work, S01): one list of cards, each with its kind (a pill), a title, one line under it and an Open button. The open
 // findings with the highest score come first (each opens itself in the queue or the findings list), then what the system itself needs (the copy of
-// Odoo is late, and so on). Between them, this person's missions that wait or run late and their due reminders (2026-12-16). Nothing can be
-// decided from here: Open goes to the page where it is decided.
-export function OfficeQueue({ attention, work }: { attention: Attention[]; work: Needs | null }) {
+// Odoo is late, and so on). Between them, this person's missions that wait or run late and their due reminders (2026-12-16), and the reports
+// routines delivered to them that they have not opened (2026-12-18). Nothing can be decided from here: Open goes to the page where it is decided.
+export function OfficeQueue({ attention, work, reports = null }: { attention: Attention[]; work: Needs | null; reports?: Inbox | null }) {
   const { t, lang } = useI18n();
   const { me } = useAuth();
   const o = t.office;
@@ -50,8 +52,9 @@ export function OfficeQueue({ attention, work }: { attention: Attention[]; work:
 
   const open = list ? list.open_counts.high + list.open_counts.medium + list.open_counts.low : 0;
   const tasks = work ? work.missions.length + work.reminders.length : 0;
-  const total = open + tasks + system.reduce((s, x) => s + (x.count ?? 1), 0);
-  const empty = tasks === 0 && system.length === 0 && (!list || list.items.length === 0);
+  const unread = reports?.unread ?? 0;
+  const total = open + tasks + unread + system.reduce((s, x) => s + (x.count ?? 1), 0);
+  const empty = tasks === 0 && unread === 0 && system.length === 0 && (!list || list.items.length === 0);
 
   return (
     <section className="card of-needs" aria-labelledby="of-needs-title">
@@ -96,6 +99,15 @@ export function OfficeQueue({ attention, work }: { attention: Attention[]; work:
             </li>
           ))}
           {tasks > 0 && (work!.missions.length > SHOWN || work!.reminders.length > SHOWN) && <li><Link className="link" href="/missions">{t.nav.missions}</Link></li>}
+          {reports && newestFirst(reports.items).slice(0, SHOWN).map((x) => (
+            <li key={`p${x.id}`} className="of-need">
+              <div className="of-need-top"><span className="pill sev-low">{o.kind.report}</span></div>
+              <strong dir="auto">{x.title}</strong>
+              <span className="of-need-sub">{formatRelative(x.created_at, lang)}</span>
+              <Link className="btn btn-quiet of-need-open" href={`/reports/${x.id}`}>{o.open}</Link>
+            </li>
+          ))}
+          {unread > SHOWN && <li><Link className="link" href="/reports">{t.nav.reports}</Link></li>}
           {system.map((x) => (
             <li key={x.key} className="of-need">
               <div className="of-need-top"><span className="pill sev-medium">{o.kind.system}</span></div>

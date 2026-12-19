@@ -72,6 +72,16 @@ C = Capability
         (Role.ICX_ADMIN, C.WORK_MISSIONS, True),
         (Role.MANAGEMENT, C.SWITCH_MESSENGER, False),  # the messenger's off switch is the ICX admin's alone (2026-12-17)
         (Role.ICX_ADMIN, C.SWITCH_MESSENGER, True),
+        (Role.MANAGEMENT, C.MANAGE_ROUTINES, True),  # routines (plans/routines-design.md, 2026-12-18): drafted by management or the ICX admin,
+        (Role.ICX_ADMIN, C.MANAGE_ROUTINES, True),
+        (Role.REVIEWER, C.MANAGE_ROUTINES, False),
+        (Role.AUDITOR, C.MANAGE_ROUTINES, False),
+        (Role.STAFF, C.MANAGE_ROUTINES, False),
+        (Role.MANAGEMENT, C.APPROVE_ROUTINES, True),  # ... approved, resumed, switched to act and run now by management only
+        (Role.ICX_ADMIN, C.APPROVE_ROUTINES, False),
+        (Role.REVIEWER, C.APPROVE_ROUTINES, False),
+        (Role.AUDITOR, C.APPROVE_ROUTINES, False),
+        (Role.STAFF, C.APPROVE_ROUTINES, False),
     ],
 )
 def test_role_matrix(role, cap, allowed):

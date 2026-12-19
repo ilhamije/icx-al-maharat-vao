@@ -320,6 +320,19 @@ def test_filters_build_the_right_domains():
     assert status_leaves("all") == []
 
 
+def test_partner_ids_filter_on_the_ids_and_refuse_a_bad_one():
+    """The collections routine's detail (app/routines/collections.py, 2026-12-18): by mirror id, each id once, never by name."""
+    m = FakeMirror()
+    docs.find_invoices(m, partner_ids=[11, 10, 11], status="overdue", order="oldest_due", limit=10, today=TODAY)
+    domain = m.calls[0][2]
+    assert ["partner_id", "in", [10, 11]] in domain and not any("ilike" in c for c in domain if isinstance(c, list))
+    for bad in ([], [0], ["10"], [True]):
+        m = FakeMirror()
+        with pytest.raises(docs.DocumentError, match="partner_ids"):
+            docs.find_invoices(m, partner_ids=bad, limit=10, today=TODAY)
+        assert m.calls == []
+
+
 def test_the_filters_pick_the_right_documents():
     def numbers(**kw):
         return sorted(r["number"] for r in docs.find_invoices(books(), limit=50, today=TODAY, **kw)["rows"])

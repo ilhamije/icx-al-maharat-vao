@@ -12,14 +12,15 @@ import { useAuth } from "@/lib/auth";
 import { fill } from "@/lib/findings";
 import { formatDateTime, formatRelative } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
-import { COLUMNS, MISSIONS_EVENT, NO_FILTERS, filterMissions, filtering, isClosed, isLate, missionNo, moveNeeds, tally, wingOf, type Board, type Filters, type Mission, type MissionStatus, type Reminder } from "@/lib/missions";
+import { COLUMNS, MISSIONS_EVENT, NO_FILTERS, byPerson, filterMissions, filtering, isClosed, isLate, missionNo, moveNeeds, reopensRoutine, tally, wingOf, type Board, type Filters, type Mission, type MissionStatus, type Reminder } from "@/lib/missions";
 import { ROOMS } from "@/lib/officeRooms";
+import { countText } from "@/lib/plural";
 import { usePolling } from "@/lib/polling";
 
 const POLL_MS = 30_000;
 
 // The mission board (the scope's S05, drawn as the Diwan handoff's S04): six columns, a card dragged from one to the next or moved from its
-// drawer (keyboard and phone), the same missions as a list, and the person's own reminders under it.
+// drawer (keyboard and phone), the same missions as a list or by person (each owner's missions), and the person's own reminders under it.
 export function MissionsView() {
   const { t, lang } = useI18n();
   const m = t.missions;
@@ -32,7 +33,7 @@ export function MissionsView() {
   const [board, setBoard] = useState<Board | null>(null);
   const [reminders, setReminders] = useState<Reminder[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [view, setView] = useState<"board" | "list">("board");
+  const [view, setView] = useState<"board" | "list" | "person">("board");
   const [f, setF] = useState<Filters>(NO_FILTERS);
   const [creating, setCreating] = useState(false);
   const [moveTo, setMoveTo] = useState<MissionStatus | null>(null);
@@ -77,7 +78,7 @@ export function MissionsView() {
     setBoard((b) => (b ? { ...b, items: b.items.map((i) => (i.id === x.id ? { ...i, status: to } : i)) } : b));
     try {
       const r = await apiFetch(`/missions/${x.id}/move`, { method: "POST", body: JSON.stringify({ from_status: x.status, to_status: to }) });
-      if (!r.ok) setMoveError(r.status === 409 ? m.conflict : m.saveFailed);
+      if (!r.ok) setMoveError(r.status === 409 ? (reopensRoutine(x, to) ? m.reopenConflict : m.conflict) : m.saveFailed);
     } catch {
       setMoveError(m.saveFailed);
     }
@@ -90,9 +91,9 @@ export function MissionsView() {
   const n = tally(board.items);
   const roomName = (d: string) => (t.office.rooms.list as Record<string, { name: string } | undefined>)[d]?.name ?? d;
 
-  const meta = (x: Mission) => (
+  const meta = (x: Mission, withOwner = true) => (
     <>
-      {x.owner ? <span className="ms-owner"><i aria-hidden="true">{x.owner.name.trim().charAt(0)}</i>{x.owner.name}</span> : <span className="ms-owner muted">{m.noOwner}</span>}
+      {!withOwner ? null : x.owner ? <span className="ms-owner"><i aria-hidden="true">{x.owner.name.trim().charAt(0)}</i>{x.owner.name}</span> : <span className="ms-owner muted">{m.noOwner}</span>}
       {x.due_at && !isClosed(x.status) && (
         <span className={isLate(x.clock) ? "ms-due ms-late" : x.clock === "half" ? "ms-due ms-half" : "ms-due"} title={formatDateTime(x.due_at, lang)}>
           <Icon name="clock" size={14} />
@@ -121,6 +122,19 @@ export function MissionsView() {
     </li>
   );
 
+  const row = (x: Mission, withOwner = true) => (
+    <li key={x.id}>
+      <button type="button" className="ms-row" onClick={() => open(x.id)}>
+        <bdi dir="ltr" className="num muted">{missionNo(x.id)}</bdi>
+        <span className="finding-main"><strong dir="auto">{x.title}</strong><small>{roomName(x.department)}{x.reference && <> · <bdi>{x.reference}</bdi></>}</small></span>
+        <span className="row"><span className="pill sev-low">{m.status[x.status]}</span>{x.blocked_reason && <span className="pill sev-high">{m.blocked}</span>}</span>
+        <span className="ms-meta">{meta(x, withOwner)}</span>
+      </button>
+    </li>
+  );
+
+  const { groups, idle } = byPerson(shown, board.people);
+
   return (
     <>
       <div className="page-head">
@@ -137,7 +151,7 @@ export function MissionsView() {
 
       <div className="filters ms-filters">
         <div className="chips" role="group" aria-label={m.viewLabel}>
-          {(["board", "list"] as const).map((v) => <button key={v} type="button" className="chip" aria-pressed={view === v} onClick={() => setView(v)}>{m.views[v]}</button>)}
+          {(["board", "list", "person"] as const).map((v) => <button key={v} type="button" className="chip" aria-pressed={view === v} onClick={() => setView(v)}>{m.views[v]}</button>)}
           <button type="button" className="chip" aria-pressed={f.late} onClick={() => setF({ ...f, late: !f.late })}>{m.lateOnly}</button>
         </div>
         <label className="field grow"><span className="sr-only">{m.search}</span><input type="search" value={f.q} placeholder={m.search} maxLength={200} onChange={(e) => setF({ ...f, q: e.target.value })} /></label>
@@ -187,19 +201,42 @@ export function MissionsView() {
             })}
           </div>
         </div>
+      ) : view === "person" ? (
+        <div className="ms-people" role="region" aria-label={m.person.label}>
+          {groups.map((g) => {
+            const key = g.person?.id ?? "none";
+            return (
+              <section key={key} className="ms-person" aria-labelledby={`ms-p-${key}`}>
+                <header className="ms-person-head">
+                  <h2>
+                    {g.person ? (
+                      <span className="ms-owner"><i aria-hidden="true">{g.person.name.trim().charAt(0)}</i><bdi id={`ms-p-${key}`}>{g.person.name}</bdi>{g.person.id === me?.id && <small>({m.person.you})</small>}</span>
+                    ) : <span id={`ms-p-${key}`} className="ms-owner muted">{m.noOwner}</span>}
+                  </h2>
+                  <ul className="ms-person-tally">
+                    <li><b className="num">{g.open.length}</b><span>{m.tally.open}</span></li>
+                    {(["late", "waiting", "blocked"] as const).filter((k) => g[k] > 0).map((k) => (
+                      <li key={k} data-bad={k !== "waiting" ? "true" : undefined}><b className="num">{g[k]}</b><span>{m.tally[k]}</span></li>
+                    ))}
+                  </ul>
+                </header>
+                {g.open.length > 0 ? <ul className="finding-rows ms-list">{g.open.map((x) => row(x, false))}</ul> : <p className="muted small">{m.person.nothingOpen}</p>}
+                {g.closed.length > 0 && (
+                  <details className="ms-person-closed">
+                    <summary>{countText(m.person.closed, g.closed.length, lang, { d: board.closed_days })}</summary>
+                    <ul className="finding-rows ms-list">{g.closed.map((x) => row(x, false))}</ul>
+                  </details>
+                )}
+              </section>
+            );
+          })}
+          {/* who has nothing open, so a manager sees who is free; only without filters, where it is the whole truth */}
+          {!filtering(f) && idle.length > 0 && (
+            <p className="muted small ms-idle">{m.person.idle} {new Intl.ListFormat(lang, { type: "conjunction" }).format(idle.map((p) => (p.id === me?.id ? `${p.name} (${m.person.you})` : p.name)))}</p>
+          )}
+        </div>
       ) : (
-        <ul className="finding-rows ms-list">
-          {shown.map((x) => (
-            <li key={x.id}>
-              <button type="button" className="ms-row" onClick={() => open(x.id)}>
-                <bdi dir="ltr" className="num muted">{missionNo(x.id)}</bdi>
-                <span className="finding-main"><strong dir="auto">{x.title}</strong><small>{roomName(x.department)}{x.reference && <> · <bdi>{x.reference}</bdi></>}</small></span>
-                <span className="row"><span className="pill sev-low">{m.status[x.status]}</span>{x.blocked_reason && <span className="pill sev-high">{m.blocked}</span>}</span>
-                <span className="ms-meta">{meta(x)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <ul className="finding-rows ms-list">{shown.map((x) => row(x))}</ul>
       )}
       <p className="muted small"><Nums text={fill(m.closedNote, { n: board.closed_days })} /></p>
 

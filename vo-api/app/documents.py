@@ -210,11 +210,13 @@ def _order(order: str, kind: Kind) -> str:
 
 def find_invoices(mirror: Mirror, *, kind: str = "customer", q: str | None = None, number: str | None = None, partner: str | None = None,
                   status: str = "all", date_from: str | None = None, date_to: str | None = None, order: str = "newest", limit: int,
-                  offset: int = 0, today: dt.date) -> dict[str, Any]:
+                  offset: int = 0, today: dt.date, partner_ids: list[int] | None = None) -> dict[str, Any]:
     """Posted invoices and credit notes (customer) or bills and refunds (supplier), one row per document. `q` matches the number OR the
     partner's name; `number` and `partner` filter on one of them each. A name matches the partner's own name or, for a document addressed to a
     contact, its company's (parent's) name: a contact's own name is only the person's ("Ahmed"), so "Madar" missed the invoices addressed to
-    "Madar, Ahmed" (2026-12-18, review). The period is on the invoice (or bill) date, the date each row shows."""
+    "Madar, Ahmed" (2026-12-18, review). The period is on the invoice (or bill) date, the date each row shows.
+    `partner_ids` (mirror ids, the collections routine's detail, app/routines/collections.py): only documents addressed to one of them; a
+    name is not exact enough there ("Madar" also matches "Madar Group"). Not offered to the chat or the screen."""
     k = KINDS[_choice(kind, KINDS, "kind", "customer")]
     status = _choice(status, STATUSES, "status", "all")
     order = _choice(order, ORDERS, "order", "newest")
@@ -222,6 +224,10 @@ def find_invoices(mirror: Mirror, *, kind: str = "customer", q: str | None = Non
     partner = _text(partner, "partner", min_len=2)
     start, end = _period(date_from, date_to)
     limit, offset = _whole(limit, "limit", 1), _whole(offset, "offset", 0)
+    if partner_ids is not None:
+        partner_ids = sorted({_whole(i, "partner_ids", 1) for i in partner_ids})
+        if not partner_ids:
+            raise DocumentError("partner_ids must name at least one partner")
 
     domain: list = [POSTED_MOVE, ["move_type", "in", list(k.move_types)]]
     if q:
@@ -230,6 +236,8 @@ def find_invoices(mirror: Mirror, *, kind: str = "customer", q: str | None = Non
         domain.append(["name", "ilike", number])
     if partner:
         domain += ["|", ["partner_id.name", "ilike", partner], ["partner_id.parent_id.name", "ilike", partner]]
+    if partner_ids:
+        domain.append(["partner_id", "in", partner_ids])
     domain += _status_filter(status, today)
     if start:
         domain.append(["invoice_date", ">=", start.isoformat()])

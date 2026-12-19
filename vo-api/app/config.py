@@ -85,6 +85,16 @@ class Settings(BaseSettings):
     alerts_expire_hours: int = 24  # a notice still unsent after this is dropped: old news is never sent
     alerts_backup_hours: int = 26  # the nightly backup (02:30 UTC) is overdue after this: one night plus two hours of slack (app/backups.py)
 
+    # Routines (app/routines, plans/routines-design.md, 2026-12-18): the morning briefing and other office work a manager approved, run by the
+    # api at their local time. Off by default: while false the scheduler does not start, nothing runs by itself and "Run now" answers 503.
+    # Setting up and approving routines works either way. Needs the mirror (VO_SYNC_MIRROR_*) as well. No model, no cost.
+    routines_enabled: bool = False
+
+    @property
+    def routines_ready(self) -> bool:
+        """The scheduler may run: switched on and the mirror can be read."""
+        return self.routines_enabled and self.mirror_ready
+
     @property
     def alerts_ready(self) -> bool:
         return self.alerts_enabled and bool(self.smtp_host and self.smtp_from)

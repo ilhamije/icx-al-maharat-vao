@@ -3,13 +3,15 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Drawer } from "@/components/Drawer";
+import { RecordNo } from "@/components/FillNodes";
 import { MissionForm } from "@/components/MissionForm";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fill } from "@/lib/findings";
 import { formatDateTime, formatRelative } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
-import { STATUSES, fromLocalInput, isClosed, missionNo, moveNeeds, type MissionDetail, type MissionEvent, type MissionStatus, type Person } from "@/lib/missions";
+import { STATUSES, fromLocalInput, isClosed, missionNo, moveNeeds, reopensRoutine, routineOf, type MissionDetail, type MissionEvent, type MissionStatus, type Person } from "@/lib/missions";
+import { routineNo } from "@/lib/schedules";
 import { canOpen } from "@/lib/screens";
 
 type Props = {
@@ -55,7 +57,8 @@ export function MissionDrawer({ id, moveTo, people, canWork, onClose, onChanged 
     try {
       const r = await apiFetch(`/missions/${id}/${path}`, { method: "POST", body: JSON.stringify(body) });
       if (r.status === 409) {
-        setError(m.conflict);
+        const reopen = path === "move" && x !== null && reopensRoutine(x, (body as { to_status: MissionStatus }).to_status);
+        setError(reopen ? m.reopenConflict : m.conflict);
         await load();
         onChanged();
         return false;
@@ -94,6 +97,10 @@ export function MissionDrawer({ id, moveTo, people, canWork, onClose, onChanged 
 
   const need = to ? moveNeeds(to) : null;
   const closed = isClosed(x.status);
+  // a mission a routine opened (the collections follow-up): its routine's number, a link to that routine's run history for those who may see
+  // the routines (management, the ICX admin)
+  const routine = routineOf(x);
+  const routineLink = routine !== null && (me?.capabilities.includes("manage_routines") ?? false);
   const what = (e: MissionEvent): string => {
     if (e.kind === "moved" && e.from_status && e.to_status) return fill(m.trail.moved, { from: m.status[e.from_status], to: m.status[e.to_status] });
     if (e.kind === "edited") return fill(m.trail.edited, { fields: (e.text ?? "").split(",").map((f) => (m.fields as Record<string, string>)[f] ?? f).join(lang === "ar" ? "، " : ", ") });
@@ -115,7 +122,16 @@ export function MissionDrawer({ id, moveTo, people, canWork, onClose, onChanged 
           <div><dt>{m.form.department}</dt><dd>{(t.office.rooms.list as Record<string, { name: string } | undefined>)[x.department]?.name ?? x.department}</dd></div>
           <div><dt>{m.form.owner}</dt><dd>{x.owner?.name ?? m.noOwner}</dd></div>
           <div><dt>{m.due}</dt><dd>{x.due_at ? formatDateTime(x.due_at, lang) : m.noDue}</dd></div>
-          <div><dt>{m.sourceLabel}</dt><dd>{m.source[x.source]}</dd></div>
+          <div>
+            <dt>{m.sourceLabel}</dt>
+            <dd>
+              {m.source[x.source] ?? x.source}
+              {x.source === "message" && (x.message
+                ? <> · <Link className="link" href={`/messenger?c=${x.message.conversation_id}`}>{m.openMessage}</Link></>
+                : <span className="muted small"> · {m.messageGone}</span>)}
+              {routine !== null && <> · {routineLink ? <Link className="link" href={`/reports/routines?r=${routine}`}><RecordNo text={routineNo(routine)} /></Link> : <RecordNo text={routineNo(routine)} />}</>}
+            </dd>
+          </div>
           {x.reference && (
             <div>
               <dt>{m.form.reference}</dt>
@@ -126,6 +142,7 @@ export function MissionDrawer({ id, moveTo, people, canWork, onClose, onChanged 
           {x.evidence && <div><dt>{m.evidence}</dt><dd className="ms-text" dir="auto">{x.evidence}</dd></div>}
         </dl>
 
+        {x.source === "routine" && <p className="muted small">{m.routineNote}</p>}
         {error && <p className="error" role="alert">{error}</p>}
 
         {canWork && (

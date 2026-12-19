@@ -62,12 +62,13 @@ export function footState(b: Pick<Briefing, "data" | "proof">): "reconciled" | "
   return b.data.state === "ok" && b.proof.checked_at ? "reconciled" : "unproven";
 }
 
-// The SOW's delivery channels and whether each exists today. Only the page itself and printing it are real.
+// The SOW's delivery channels and whether each exists today. The page, printing it, and (since 2026-12-18, plans/routines-design.md) a routine
+// that leaves a frozen copy in Reports every morning once a manager approved it. Nothing is sent outside the app.
 export const CHANNELS = [
   { key: "page", built: true },
   { key: "pdf", built: true },
   { key: "voice", built: false },
   { key: "messenger", built: false },
   { key: "whatsapp", built: false },
-  { key: "schedule", built: false },
+  { key: "schedule", built: true },
 ] as const;

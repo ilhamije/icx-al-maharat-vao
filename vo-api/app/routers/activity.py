@@ -13,8 +13,9 @@ from app.config import get_settings
 from app.db import get_session
 from app.deps import require_any
 from app.findings_logic import load_thresholds
-from app.models import AppSetting, AuditEvent, Finding, SyncError, SyncRun, User, as_utc, utcnow
+from app.models import AppSetting, AuditEvent, Finding, ScheduleRun, SyncError, SyncRun, User, as_utc, utcnow
 from app.permissions import Capability, Role, capabilities_for
+from app.routines import ALIVE_WITHIN as ROUTINES_ALIVE_WITHIN, HEARTBEAT_KEY as ROUTINES_HEARTBEAT_KEY
 from app.schemas import ActivityEventOut, ActivityNodeOut, ActivityOut, AttentionOut
 from app.sync.runner import SETTING_KEY
 from app.sync.status import freshness
@@ -92,12 +93,18 @@ async def read_activity(
         AuditEvent.event.in_(("question_asked", "question_failed"))).order_by(AuditEvent.id.desc()).limit(1))).scalar_one_or_none()
     last_question_failed = last_question == "question_failed"
 
+    routines_beat = await session.get(AppSetting, ROUTINES_HEARTBEAT_KEY)
+    routines_seen = _parse(routines_beat.value.get("at")) if routines_beat and isinstance(routines_beat.value, dict) else None
+    last_routine = (await session.execute(select(ScheduleRun.state).order_by(ScheduleRun.started_at.desc()).limit(1))).scalar_one_or_none()
+
     sig = Signals(
         worker_seen=seen is not None, worker_alive=alive, worker_state=wstate,
         last_run_status=last.status if last else None,
         last_run_recent=bool(last and as_utc(last.started_at) >= since), freshness=fresh.state,
         proof_recent=bool(last_proof and last_proof >= since), open_review=open_review, counts=counts,
-        chat_ready=get_settings().chat_ready, last_question_failed=last_question_failed)
+        chat_ready=get_settings().chat_ready, last_question_failed=last_question_failed,
+        routines_ready=get_settings().routines_ready, routines_alive=bool(routines_seen and now - routines_seen < ROUTINES_ALIVE_WITHIN),
+        routine_running=last_routine == "running", last_routine_failed=last_routine == "failed")
     states = node_states(sig)
     last_at: dict[str, dt.datetime] = {}
     for e in events:
@@ -112,7 +119,7 @@ async def read_activity(
 
     return ActivityOut(
         generated_at=now, window_hours=WINDOW_HOURS, detail=full,
-        running=bool(last and last.status == "running") or wstate == "running",
+        running=bool(last and last.status == "running") or wstate == "running",  # a sync only: the screen animates the sync's edges with it
         demo=get_settings().demo_mode,
         nodes=[ActivityNodeOut(key=k, built=b, state=states[k], last_at=last_at.get(k),
                                count=counts.get(k, 0) if b else 0) for k, b in NODES],

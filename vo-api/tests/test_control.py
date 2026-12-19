@@ -78,13 +78,17 @@ async def test_autonomy_is_the_real_level_of_each_action_with_counts(client, mak
         await s.commit()
     _, h = await signed_in(make_user, login)
     rows = {r["action"]: r for r in (await client.get("/control-tower", headers=h)).json()["autonomy"]}
-    assert list(rows) == ["answer_questions", "flag_findings", "propose_entries", "chat_actions", "send_alerts", "write_odoo", "approve_money"]
+    assert list(rows) == ["answer_questions", "flag_findings", "propose_entries", "chat_actions", "run_routines", "routine_missions", "send_alerts",
+                          "write_odoo", "approve_money"]
     assert rows["answer_questions"]["level"] == "off"  # the chat is not switched on in tests
     assert rows["answer_questions"]["evidence"]["asked"] == 2 and rows["answer_questions"]["evidence"]["answered"] == 1
     assert rows["flag_findings"]["evidence"]["flagged"] == 1 and rows["flag_findings"]["evidence"]["demo"] == 1  # demo findings are not evidence
     assert rows["propose_entries"]["level"] == "suggest" and rows["propose_entries"]["evidence"] == {"approved": 1, "rejected": 0, "waiting": 1}
     assert rows["chat_actions"]["level"] == "off"  # it lives inside the chat, which is off in tests (tests/test_chat_actions.py has it on)
     assert {k: v for k, v in rows["chat_actions"]["evidence"].items() if k != "since"} == {"confirmed": 0, "dismissed": 0, "proposed": 0}
+    assert rows["run_routines"]["level"] == "off" and rows["routine_missions"]["level"] == "off"  # VO_ROUTINES_ENABLED is false in tests
+    assert {k: v for k, v in rows["run_routines"]["evidence"].items() if k != "since"} == {"done": 0, "skipped": 0, "failed": 0}
+    assert {k: v for k, v in rows["routine_missions"]["evidence"].items() if k != "since"} == {"made": 0}
     assert rows["send_alerts"]["level"] == "off"
     assert rows["write_odoo"]["level"] == "locked" and rows["approve_money"]["level"] == "locked"
 
@@ -100,6 +104,7 @@ async def test_health_says_what_is_not_built_or_not_read(client, make_user, logi
     assert rows["model"]["state"] == "off"
     assert rows["fallback"]["state"] == "none" and rows["credit"]["state"] == "unknown"
     assert rows["alerts"]["state"] == "off"
+    assert rows["routines"]["state"] == "off"  # VO_ROUTINES_ENABLED is false in tests (tests/test_routines_runner.py has it on)
 
 
 async def test_the_tower_carries_the_spend_summary(client, make_user, login):

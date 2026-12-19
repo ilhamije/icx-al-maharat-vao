@@ -207,3 +207,76 @@ async def test_the_audit_log_holds_ids_and_never_the_text(client, sign_in, sessi
         rows = (await s.execute(select(AuditEvent).where(AuditEvent.event.like("mission%")).order_by(AuditEvent.id))).scalars().all()
     assert [r.event for r in rows] == ["mission_created", "mission_blocked", "mission_edited", "mission_moved"]
     assert "SECRET" not in json.dumps([r.detail for r in rows])
+
+
+# ---- a mission made from a messenger message (SOW S12 "convert a message into a task", R17; migration 0019, 2026-12-19) ----------------
+
+async def _group_with_message(client, h, *people, body="Please call Al-Rawabi before Thursday", parent=None) -> tuple[int, dict]:
+    r = await client.post("/messenger/conversations", headers=h, json={"kind": "group", "name": "Collections", "member_ids": [str(p.id) for p in people]})
+    assert r.status_code == 201, r.text
+    cid = r.json()["id"]
+    r = await client.post(f"/messenger/conversations/{cid}/messages", headers=h, json={"body": body, **({"parent_id": parent} if parent else {})})
+    assert r.status_code == 201, r.text
+    return cid, r.json()
+
+
+async def test_a_member_makes_a_mission_from_a_message_and_it_links_back(client, sign_in, sessionmaker):
+    boss, bh = await sign_in(Role.MANAGEMENT)
+    rev, rh = await sign_in(Role.REVIEWER)
+    cid, msg = await _group_with_message(client, bh, rev)
+    m = await new(client, rh, source="message", message_id=msg["id"], detail="Please call Al-Rawabi before Thursday")
+    assert m["source"] == "message"
+    assert m["message"] == {"id": msg["id"], "conversation_id": cid, "parent_id": None}
+    assert (await client.get("/missions", headers=bh)).json()["items"][0]["source"] == "message"
+    async with sessionmaker() as s:
+        detail = (await s.execute(select(AuditEvent.detail).where(AuditEvent.event == "mission_created"))).scalar_one()
+    assert detail == {"mission": m["id"], "department": "coll", "source": "message", "message": msg["id"]}  # ids only, never the text
+
+
+async def test_a_reply_in_a_thread_keeps_its_thread(client, sign_in):
+    _, bh = await sign_in(Role.MANAGEMENT)
+    cid, top = await _group_with_message(client, bh)
+    r = await client.post(f"/messenger/conversations/{cid}/messages", headers=bh, json={"body": "Done by Thursday?", "parent_id": top["id"]})
+    reply = r.json()
+    m = await new(client, bh, source="message", message_id=reply["id"])
+    assert m["message"] == {"id": reply["id"], "conversation_id": cid, "parent_id": top["id"]}
+
+
+async def test_a_message_the_person_cannot_read_does_not_exist(client, sign_in):
+    _, bh = await sign_in(Role.MANAGEMENT)
+    _, other = await sign_in(Role.MANAGEMENT, "outsider@example.com")  # may make missions, but is not in the group
+    _, msg = await _group_with_message(client, bh)
+    body = {"title": "x", "department": "coll", "source": "message"}
+    assert (await client.post("/missions", headers=other, json={**body, "message_id": msg["id"]})).status_code == 404
+    assert (await client.post("/missions", headers=bh, json={**body, "message_id": 999_999})).status_code == 404
+    assert (await client.delete(f"/messenger/messages/{msg['id']}", headers=bh)).status_code == 204
+    assert (await client.post("/missions", headers=bh, json={**body, "message_id": msg["id"]})).status_code == 404  # deleted: gone
+
+
+async def test_source_and_message_go_together(client, sign_in):
+    _, bh = await sign_in(Role.MANAGEMENT)
+    _, msg = await _group_with_message(client, bh)
+    body = {"title": "x", "department": "coll"}
+    assert (await client.post("/missions", headers=bh, json={**body, "source": "message"})).status_code == 422
+    assert (await client.post("/missions", headers=bh, json={**body, "message_id": msg["id"]})).status_code == 422
+
+
+async def test_staff_in_the_conversation_still_cannot_make_missions(client, sign_in):
+    _, bh = await sign_in(Role.MANAGEMENT)
+    staff, sh = await sign_in(Role.STAFF)
+    _, msg = await _group_with_message(client, bh, staff)
+    r = await client.post("/missions", headers=sh, json={"title": "x", "department": "coll", "source": "message", "message_id": msg["id"]})
+    assert r.status_code == 403
+
+
+async def test_the_mission_stays_when_the_purge_deletes_its_message(client, sign_in, sessionmaker):
+    _, bh = await sign_in(Role.MANAGEMENT)
+    _, msg = await _group_with_message(client, bh)
+    m = await new(client, bh, source="message", message_id=msg["id"])
+    async with sessionmaker() as s:  # what the retention purge does to an old message (app/messenger_logic.py)
+        from app.models import Message
+        await s.delete(await s.get(Message, msg["id"]))
+        await s.commit()
+    r = await client.get(f"/missions/{m['id']}", headers=bh)
+    assert r.status_code == 200 and r.json()["message"] is None and r.json()["source"] == "message"
+    assert (await client.get("/missions", headers=bh)).status_code == 200

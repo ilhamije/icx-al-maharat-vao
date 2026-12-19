@@ -1,7 +1,7 @@
 import uuid
 from datetime import UTC, date, datetime
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, Uuid, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -323,9 +323,14 @@ class CostEntry(Base):
 
 class Mission(Base):
     """One piece of work with an owner, a clock and evidence (SOW §07). The id is also its number on screen ("M-12"). Lives here, not in Odoo:
-    a mission never writes to the books. `reference` is what the person typed (a document number, a customer), not a checked link."""
+    a mission never writes to the books. `reference` is what the person typed (a document number, a customer), not a checked link.
+    A mission a routine opened (source "routine", migration 0018, plans/routines-design.md 2026-12-18) names its routine (`schedule_id`) and
+    carries `routine_key` ("coll:<routine id>:<the customer's source id>"): at most one OPEN mission per key, so the collections follow-up
+    never opens two follow-ups for the same customer, whatever two runs do at the same moment."""
 
     __tablename__ = "missions"
+    __table_args__ = (Index("ix_missions_open_routine_key", "routine_key", unique=True, postgresql_where=text("closed_at IS NULL"),
+                            sqlite_where=text("closed_at IS NULL")),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     title: Mapped[str] = mapped_column(String(200))
@@ -335,8 +340,17 @@ class Mission(Base):
     blocked_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)  # a side state: the mission keeps its column
     owner_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("users.id"), nullable=True, index=True)
     created_by: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"))
-    source: Mapped[str] = mapped_column(String(16), default="manual")  # manual | chat | finding
+    source: Mapped[str] = mapped_column(String(16), default="manual")  # manual | chat | finding | routine (never posted by a person)
     finding_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("findings.id"), nullable=True)
+    # the routine that opened it, null for any other source; ON DELETE SET NULL keeps the mission if a routine row is ever deleted (the app
+    # never deletes one, it cancels it)
+    schedule_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("schedules.id", ondelete="SET NULL", name="fk_missions_schedule_id_schedules"), nullable=True)
+    routine_key: Mapped[str | None] = mapped_column(String(64), nullable=True)  # see the class docstring; unique among open missions
+    # the messenger message it was made from (source "message", migration 0019, 2026-12-19; SOW S12/R17); ON DELETE SET NULL: the retention
+    # purge deletes old messages, and the mission stays
+    message_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("messages.id", ondelete="SET NULL", name="fk_missions_message_id_messages"), nullable=True)
     reference: Mapped[str | None] = mapped_column(String(200), nullable=True)
     evidence_needed: Mapped[str | None] = mapped_column(String(500), nullable=True)  # what will prove it is done
     evidence: Mapped[str | None] = mapped_column(Text, nullable=True)  # what did prove it; filled when it moves to done
@@ -373,6 +387,73 @@ class Reminder(Base):
     due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Schedule(Base):
+    """A routine (plans/routines-design.md, 2026-12-18): a piece of office work that runs by itself at a set local time on set weekdays, for
+    example the morning briefing at 07:30. The id is its number on screen ("R-3"). A person sets it up as a draft; it runs only after a
+    manager approves it (`approved_by`, re-checked at every run), and any change sends it back to draft. Everything it does stays inside the
+    office: it never sends anything outside the app and never writes to Odoo."""
+
+    __tablename__ = "schedules"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String(40))  # app/routines/registry.py KINDS
+    title: Mapped[str] = mapped_column(String(120))
+    params: Mapped[dict] = mapped_column(JSON, default=dict)  # the kind's own values, checked against its params
+    weekdays: Mapped[list] = mapped_column(JSON)  # Python weekday numbers, Mon=0 ... Sun=6
+    at_local: Mapped[str] = mapped_column(String(5))  # "HH:MM" in `tz`
+    tz: Mapped[str] = mapped_column(String(64))
+    recipients: Mapped[list] = mapped_column(JSON, default=list)  # user ids (strings) who get the report
+    mode: Mapped[str] = mapped_column(String(8), default="act")  # shadow | act (only kinds with a mode; the briefing is always act)
+    state: Mapped[str] = mapped_column(String(12), default="draft", index=True)  # draft | active | paused | cancelled
+    created_by: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"))
+    approved_by: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("users.id"), nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # set on approve and on resume: a slot before it never runs, so approving at 11:00 does not fire the 07:30 slot of the same day
+    active_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ScheduleRun(Base):
+    """One slot of a routine: run, skipped (and why) or failed (the error class only, never a message). The unique key makes a slot run once
+    even if two processes look at it; a manual run ("Run now") has its own slot, the current minute with trigger "manual", so it never takes a
+    scheduled slot (2026-12-18, Build notes in plans/routines-design.md). `counts` holds numbers only."""
+
+    __tablename__ = "schedule_runs"
+    __table_args__ = (UniqueConstraint("schedule_id", "slot_at", "trigger", name="uq_schedule_runs_slot"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    schedule_id: Mapped[int] = mapped_column(Integer, ForeignKey("schedules.id", ondelete="CASCADE"), index=True)
+    slot_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # the moment the run was due (UTC)
+    trigger: Mapped[str] = mapped_column(String(16))  # scheduled | manual ("scheduled" is 9 letters: String(8) failed on Postgres, 2026-12-18)
+    state: Mapped[str] = mapped_column(String(12), default="running", index=True)  # running | done | skipped | failed
+    reason: Mapped[str | None] = mapped_column(String(40), nullable=True)  # why skipped: paused | missed | approver_not_allowed | ...
+    error_class: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    counts: Mapped[dict] = mapped_column(JSON, default=dict)
+    job_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    started_by: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)  # the person who pressed Run now; none for a scheduled run
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class InboxItem(Base):
+    """A report a routine delivered to one person, frozen as it was at run time (Reports > Delivered). Private to that person: everybody else
+    gets 404. Deleted by the routine runner after 90 days."""
+
+    __tablename__ = "inbox_items"
+    __table_args__ = (UniqueConstraint("user_id", "run_id", name="uq_inbox_items_user_id_run_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    run_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("schedule_runs.id", ondelete="CASCADE"), index=True)
+    schedule_id: Mapped[int] = mapped_column(Integer)  # a copy, for the link to the routine
+    kind: Mapped[str] = mapped_column(String(40))
+    title: Mapped[str] = mapped_column(String(200))
+    payload: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Conversation(Base):

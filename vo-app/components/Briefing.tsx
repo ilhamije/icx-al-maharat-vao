@@ -16,14 +16,22 @@ import { countText } from "@/lib/plural";
 
 type Failure = "failed" | "noData" | "notOn";
 
+type Props = {
+  // A stored copy: a routine's delivered report (plans/routines-design.md, 2026-12-18). It is drawn and printed exactly as the live page, but
+  // nothing is read and there is no refresh, so the figures stay as they were when the routine ran. Left out: GET /briefing is read on opening.
+  data?: Data;
+  title?: string; // the heading over the sheet; the live page's own when left out
+  note?: React.ReactNode; // a line under the heading (who delivered the copy, and when); not printed
+};
+
 // The daily executive briefing (SOW S17): one page in the SOW's document layout, built from GET /briefing when it is opened. Figures only; the
 // headlines are filled in from the figures by code. It prints (or saves as PDF) on its own, in the language the page is in.
-export function Briefing() {
+export function Briefing({ data: given, title, note }: Props = {}) {
   const { t, lang } = useI18n();
   const b = t.briefing;
   const { me } = useAuth();
-  const [data, setData] = useState<Data | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<Data | null>(given ?? null);
+  const [loading, setLoading] = useState(!given);
   const [failure, setFailure] = useState<Failure | null>(null);
 
   const load = useCallback(async () => {
@@ -43,8 +51,13 @@ export function Briefing() {
     }
   }, []);
   useEffect(() => {
+    if (given) {
+      setData(given);
+      setLoading(false);
+      return;
+    }
     void load();
-  }, [load]);
+  }, [load, given]);
 
   // a figure inside a translated sentence is isolated, so "SAR 7,500.00" keeps its order in an Arabic sentence
   const iso = (s: string) => `⁨${s}⁩`;
@@ -55,7 +68,7 @@ export function Briefing() {
   if (!data) {
     return (
       <div className="br">
-        <h1 className="br-h1">{b.title}</h1>
+        <h1 className="br-h1">{title ?? b.title}</h1>
         {failure ? <p className={failure === "failed" ? "error" : "muted"} role={failure === "failed" ? "alert" : "status"}>{b[failure]}</p>
           : <p className="muted" role="status">{b.loading}</p>}
       </div>
@@ -96,12 +109,13 @@ export function Briefing() {
   return (
     <div className="br">
       <div className="br-bar">
-        <h1 className="br-h1">{b.title}</h1>
+        <h1 className="br-h1">{title ?? b.title}</h1>
         <div className="br-actions">
-          <button type="button" className="btn btn-quiet" disabled={loading} onClick={() => void load()}>{t.overview.money.refresh}</button>
+          {!given && <button type="button" className="btn btn-quiet" disabled={loading} onClick={() => void load()}>{t.overview.money.refresh}</button>}
           <button type="button" className="btn" onClick={() => window.print()}>{b.print}</button>
         </div>
       </div>
+      {note && <div className="br-frozen">{note}</div>}
       {failure === "failed" && <p className="error" role="alert">{b.failed}</p>}
 
       <div className="br-wrap">

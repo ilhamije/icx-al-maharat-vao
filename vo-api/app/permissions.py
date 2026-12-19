@@ -35,6 +35,9 @@ class Capability(StrEnum):
     WORK_MISSIONS = "work_missions"  # create, change, move and own missions. Management, the reviewer and the ICX admin (Ilham, 2026-12-16; SOW §09 would keep the platform admin out of business data); the auditor only reads
     USE_MESSENGER = "use_messenger"  # the team messenger (SOW S12). Every role (Ilham, 2026-12-17); a conversation is still open to its members only, and the ICX admin cannot join an open channel by itself
     SWITCH_MESSENGER = "switch_messenger"  # switch the messenger off and on for everybody: the ICX admin (to be renamed superadmin) only, decided 2026-12-17
+    # Routines (plans/routines-design.md, 2026-12-18; SOW R03 / P1 "it must not just run on its own"): a person drafts a routine, a manager approves it.
+    MANAGE_ROUTINES = "manage_routines"  # list routines and their runs, draft, edit, pause, cancel. Management and the ICX admin
+    APPROVE_ROUTINES = "approve_routines"  # approve, resume, switch shadow/act, Run now. Management only: the platform admin never starts a business routine alone
 
 
 C = Capability
@@ -44,7 +47,7 @@ C = Capability
 ROLE_CAPABILITIES: dict[Role, frozenset[Capability]] = {
     Role.MANAGEMENT: frozenset(
         {C.VIEW_DASHBOARDS, C.VIEW_FINDINGS, C.DRAFT_ENTRIES, C.READ_AUDIT_SUMMARY, C.VIEW_CONTROL, C.PAUSE_OFFICE, C.VIEW_PERMISSIONS,
-         C.VIEW_MISSIONS, C.WORK_MISSIONS, C.USE_MESSENGER}
+         C.VIEW_MISSIONS, C.WORK_MISSIONS, C.USE_MESSENGER, C.MANAGE_ROUTINES, C.APPROVE_ROUTINES}
     ),
     Role.REVIEWER: frozenset(
         {
@@ -66,7 +69,7 @@ ROLE_CAPABILITIES: dict[Role, frozenset[Capability]] = {
     # grants support access"; that grant is still not built, so this is a standing decision by the product owner, not a per-client switch.
     Role.ICX_ADMIN: frozenset(
         {C.VIEW_DASHBOARDS, C.VIEW_RULES, C.CHANGE_RULES, C.READ_AUDIT_LOG, C.READ_AUDIT_EMAILS, C.MANAGE_USERS, C.VIEW_AUTOMATION, C.VIEW_CONTROL, C.PAUSE_OFFICE,
-         C.VIEW_PERMISSIONS, C.VIEW_MISSIONS, C.WORK_MISSIONS, C.USE_MESSENGER, C.SWITCH_MESSENGER}
+         C.VIEW_PERMISSIONS, C.VIEW_MISSIONS, C.WORK_MISSIONS, C.USE_MESSENGER, C.SWITCH_MESSENGER, C.MANAGE_ROUTINES}
     ),
 }
 

@@ -61,7 +61,7 @@ export function MissionForm({ mission, draft = {}, people: given, onClose, onSav
     try {
       const r = mission
         ? await apiFetch(`/missions/${mission.id}`, { method: "PATCH", body: JSON.stringify(body) })
-        : await apiFetch("/missions", { method: "POST", body: JSON.stringify({ ...body, source: draft.source ?? "manual", finding_id: draft.finding_id ?? null }) });
+        : await apiFetch("/missions", { method: "POST", body: JSON.stringify({ ...body, source: draft.source ?? "manual", finding_id: draft.finding_id ?? null, message_id: draft.message_id ?? null }) });
       if (!r.ok) throw new Error(String(r.status));
       onSaved?.((await r.json()) as MissionDetail);
       return;
@@ -81,6 +81,7 @@ export function MissionForm({ mission, draft = {}, people: given, onClose, onSav
       <form onSubmit={submit}>
         <h2 id="mission-form-title">{mission ? m.form.editTitle : m.form.newTitle}</h2>
         {draft.source === "chat" && <p className="muted small">{m.form.fromChat}</p>}
+        {draft.source === "message" && <p className="muted small">{m.form.fromMessage}</p>}
         <label className="field">
           <span>{m.form.title}</span>
           <input required maxLength={TITLE_MAX} value={title} dir="auto" onChange={(e) => setTitle(e.target.value)} />

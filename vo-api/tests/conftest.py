@@ -10,7 +10,7 @@ os.environ["VO_COOKIE_SECURE"] = "false"
 for _key in ("VO_SYNC_SOURCE_URL", "VO_SYNC_SOURCE_DB", "VO_SYNC_SOURCE_KEY", "VO_SYNC_MIRROR_URL", "VO_SYNC_MIRROR_DB", "VO_SYNC_MIRROR_KEY",
              "VO_ANTHROPIC_API_KEY", "VO_SMTP_HOST"):
     os.environ[_key] = ""
-for _key in ("VO_CHAT_ENABLED", "VO_CHAT_DOCUMENTS_ENABLED", "VO_ALERTS_ENABLED"):
+for _key in ("VO_CHAT_ENABLED", "VO_CHAT_DOCUMENTS_ENABLED", "VO_ALERTS_ENABLED", "VO_ROUTINES_ENABLED"):
     os.environ[_key] = "false"
 
 import socket  # noqa: E402
@@ -18,7 +18,7 @@ import socket  # noqa: E402
 import httpx  # noqa: E402
 import pytest  # noqa: E402
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine  # noqa: E402
-from sqlalchemy.pool import StaticPool  # noqa: E402
+from sqlalchemy.pool import NullPool, StaticPool  # noqa: E402
 
 from app.db import Base, get_session  # noqa: E402
 from app.main import app  # noqa: E402
@@ -51,13 +51,26 @@ def _no_network(monkeypatch):
     monkeypatch.setattr(socket.socket, "connect_ex", connect_ex)
 
 
+# Opt-in, for a developer only (2026-12-18): VO_TEST_PG_URL runs the database tests on a THROWAWAY Postgres instead of SQLite, because
+# SQLite lets through what production refuses (a run's "scheduled" did not fit String(8); savepoints and time zones differ too). Every test
+# drops and recreates all tables, so never point it at a database you care about. Use a Unix socket, e.g.
+# postgresql+asyncpg://vo@/vo?host=/path/to/socket/dir : the network guard above blocks TCP, also to 127.0.0.1.
+TEST_PG_URL = os.environ.get("VO_TEST_PG_URL", "")
+
+
 @pytest.fixture
 async def sessionmaker():
-    engine = create_async_engine(
-        "sqlite+aiosqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
-    )
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    if TEST_PG_URL:
+        engine = create_async_engine(TEST_PG_URL, poolclass=NullPool)
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.drop_all)
+            await conn.run_sync(Base.metadata.create_all)
+    else:
+        engine = create_async_engine(
+            "sqlite+aiosqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
+        )
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
     sm = async_sessionmaker(engine, expire_on_commit=False)
 
     async def _override():

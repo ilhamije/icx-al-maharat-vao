@@ -655,7 +655,7 @@ html[lang="en"] .br-paper h3 { letter-spacing: .14em; text-transform: uppercase;
 .mg-msg header { display: flex; align-items: center; gap: var(--sp-2); padding-inline-end: var(--sp-8); }
 .mg-msg header i[data-mine="true"] { background: var(--grad); color: var(--brand-contrast); }
 .mg-msg time { color: var(--muted); font-size: var(--fs-xs); }
-.mg-msg > :not(header, .mg-actions, .mg-more) { margin-inline-start: 34px; }
+.mg-msg > :not(header, .mg-actions, .mg-more, dialog) { margin-inline-start: 34px; } /* dialog: the mission form, centred in the top layer */
 .mg-text { margin-block: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-md); text-align: start; }
 .mg-mention { color: var(--brand); background: var(--accent-bg); border-radius: var(--radius-xs); padding-inline: 2px; }
 .mg-replies { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 32px; padding: 0; background: none; border: 0; color: var(--brand); font-size: var(--fs-sm); font-weight: 600; }
@@ -677,6 +677,12 @@ html[lang="en"] .br-paper h3 { letter-spacing: .14em; text-transform: uppercase;
 .mg-edit { display: grid; gap: var(--sp-2); }
 .mg-edit textarea, .mg-write textarea { width: 100%; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-subtle); font-size: var(--fs-md); line-height: var(--lh-snug); resize: none; }
 .mg-ask { padding-block: var(--sp-2); }
+/* a message turned into work (S12, R17): the reminder form under the message, and the line that says what was made */
+.mg-remind { grid-template-columns: minmax(0, 1fr) auto; align-items: end; max-width: 640px; padding-block: var(--sp-2); }
+.mg-remind .field { margin: 0; }
+.mg-remind .row { grid-column: 1 / -1; }
+.mg-made { margin-block: var(--sp-1) 0; color: var(--muted); }
+@container content (max-width: 560px) { .mg-remind { grid-template-columns: minmax(0, 1fr); } }
 .mg-form { position: relative; flex: none; padding: var(--sp-3) var(--sp-4); border-block-start: 1px solid var(--border); }
 .mg-form .error { margin-block-end: var(--sp-2); }
 .mg-write { display: flex; align-items: flex-end; gap: var(--sp-2); }
@@ -722,3 +728,88 @@ html[lang="en"] .br-paper h3 { letter-spacing: .14em; text-transform: uppercase;
   .main:has(.mg) > .content { padding: 0; }
   .mg { border-width: 1px 0 0; border-radius: 0; }
 }
+
+/* ---- Reports and routines (plans/routines-design.md, 2026-12-18): Delivered, the routine list, its form and run history ---- */
+.rp-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-3); margin-block-end: var(--sp-3); }
+.rp-note { margin: 0 0 var(--sp-3); max-inline-size: var(--measure); }
+.rp-back { margin: 0 0 var(--sp-3); font-size: var(--fs-sm); }
+.rp-meta { margin: var(--sp-1) 0 0; line-height: var(--lh-snug); }
+.br-frozen { margin-block-start: calc(-1 * var(--sp-2)); }
+/* Delivered: one row per report, the unread ones bold */
+.rp-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.rp-list li + li { border-block-start: 1px solid var(--border); }
+.rp-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--sp-1) var(--sp-3); padding: var(--sp-3) var(--sp-2); color: var(--text); text-decoration: none; border-radius: var(--radius-sm); }
+.rp-item:hover, .rp-item:focus-visible { background: var(--accent-bg); }
+.rp-item-main { display: grid; gap: 2px; min-width: 0; }
+.rp-item-main strong { font-weight: 500; overflow-wrap: anywhere; }
+.rp-item[data-unread="true"] .rp-item-main strong { font-weight: 700; }
+.rp-item-time { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
+/* the routine list: one block per routine, its buttons under it, the question of a button in place of the buttons */
+.rp-routines { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); }
+.rp-routine { display: grid; gap: var(--sp-2); padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-subtle); min-width: 0; }
+.rp-routine[data-state="cancelled"] { background: transparent; border-style: dashed; }
+.rp-r-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.rp-r-top strong { font-size: var(--fs-md); overflow-wrap: anywhere; }
+.rp-r-line, .rp-r-who, .rp-r-runs, .rp-r-warn { margin: 0; line-height: var(--lh-snug); overflow-wrap: anywhere; }
+.rp-r-who, .rp-r-runs { color: var(--muted); font-size: var(--fs-sm); }
+.rp-r-runs { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); }
+.rp-r-warn, .rp-warn { color: var(--sev-med-text); font-size: var(--fs-sm); }
+.rp-r-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.rp-r-actions .rp-cancel { color: var(--danger); }
+.card.rp-confirm { padding: var(--sp-3) var(--sp-4); box-shadow: none; }
+/* the form */
+.rp-fieldset { border: 0; padding: 0; margin: 0 0 var(--sp-4); min-width: 0; }
+.rp-fieldset legend { padding: 0; margin-block-end: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); font-weight: 500; }
+.rp-fieldset .muted.small { margin: 0 0 var(--sp-2); }
+.rp-kind-text { margin: calc(-1 * var(--sp-3)) 0 var(--sp-4); }
+.rp-hint { display: block; margin-block-start: var(--sp-1); }
+.rp-people { list-style: none; margin: 0; padding: 0; max-block-size: 240px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.rp-person { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); min-height: 44px; padding: var(--sp-1) var(--sp-3); cursor: pointer; }
+.rp-person:hover { background: var(--accent-bg); }
+.rp-person input { width: 18px; height: 18px; accent-color: var(--brand); }
+.rp-person small { margin-inline-start: auto; }
+/* the run history, in the details drawer */
+.rp-h-title { margin: 0 0 var(--sp-1); font-weight: 600; overflow-wrap: anywhere; }
+.rp-runs { list-style: none; margin: var(--sp-3) 0 0; padding: 0; display: grid; gap: var(--sp-3); }
+.rp-run { display: grid; gap: var(--sp-2); padding-block-end: var(--sp-3); border-block-end: 1px solid var(--border); }
+.rp-run:last-child { border-block-end: 0; }
+.rp-run-top { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.rp-run-facts { margin: 0; display: grid; gap: var(--sp-1); font-size: var(--fs-sm); }
+.rp-run-facts > div { display: grid; grid-template-columns: minmax(0, 6rem) minmax(0, 1fr); gap: var(--sp-2); }
+.rp-run-facts dt { color: var(--muted); }
+.rp-run-facts dd { margin: 0; overflow-wrap: anywhere; }
+.rp-run-why { margin: 0; font-size: var(--fs-sm); line-height: var(--lh-snug); }
+/* a kind's settings in the form (S5): the number and its unit on one line, then its default and the source of that default */
+.field > .rp-param-row { display: flex; align-items: center; gap: var(--sp-2); margin: 0; color: var(--text); font-size: var(--fs-base); font-weight: 400; }
+.field .rp-param-row input { inline-size: 9rem; flex: 0 0 auto; }
+.rp-src { line-height: var(--lh-snug); overflow-wrap: anywhere; }
+/* the delivered collections follow-up (S5): the summary, the "nothing was sent" line, then one row per customer */
+.rp-coll-sum { margin: var(--sp-4) 0 var(--sp-1); font-size: var(--fs-md); line-height: var(--lh-snug); }
+.rp-coll-sent { margin: 0 0 var(--sp-2); padding: var(--sp-2) var(--sp-3); border-inline-start: 3px solid var(--ok); background: var(--surface-subtle); font-weight: 600; }
+.rp-coll-table { margin-block-start: var(--sp-3); }
+.rp-coll-table td { white-space: nowrap; }
+.rp-coll-table td.rp-coll-who { white-space: normal; min-inline-size: 12rem; overflow-wrap: anywhere; font-weight: 600; }
+.rp-coll-due { display: block; }
+.rp-coll-open .link + .link { margin-inline-start: var(--sp-3); }
+@container content (max-width: 520px) { .rp-item { grid-template-columns: minmax(0, 1fr) auto; } .rp-item-time { grid-column: 1 / -1; } }
+@media print { .rp-back, .br-frozen { display: none !important; } .rp-coll-table td { white-space: normal; } }
+
+/* Missions by person (the brief: "for each person, what his tasks are"): one card per owner, its open missions, the closed ones folded */
+.ms-people { display: grid; gap: var(--sp-4); margin-block-end: var(--sp-3); }
+.ms-person { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.ms-person-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-4); padding: var(--sp-3) var(--sp-4); background: var(--surface-subtle); border-block-end: 1px solid var(--border); }
+.ms-person-head h2 { margin: 0; font-size: var(--fs-md); line-height: var(--lh-tight); min-width: 0; }
+.ms-person-head .ms-owner { gap: var(--sp-2); overflow-wrap: anywhere; }
+.ms-person-head .ms-owner i { width: 28px; height: 28px; font-size: var(--fs-sm); }
+.ms-person-head small { color: var(--muted); font-weight: 400; font-size: var(--fs-sm); }
+.ms-person-tally { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); font-size: var(--fs-sm); color: var(--muted); }
+.ms-person-tally li { display: inline-flex; align-items: baseline; gap: 4px; } /* a gap, not a margin: .num is always left to right */
+.ms-person-tally b { color: var(--text); }
+.ms-person-tally li[data-bad="true"] b, .ms-person-tally li[data-bad="true"] span { color: var(--danger); }
+.ms-person .ms-list { margin: 0; border: 0; border-radius: 0; background: transparent; }
+.ms-person > p { margin: 0; padding: var(--sp-3) var(--sp-4); }
+.ms-person-closed { border-block-start: 1px solid var(--border); }
+.ms-person-closed summary { padding: var(--sp-2) var(--sp-4); color: var(--muted); font-size: var(--fs-sm); cursor: pointer; }
+.ms-person-closed summary:hover { color: var(--text); }
+.ms-person-closed[open] summary { border-block-end: 1px solid var(--border); }
+.ms-idle { margin: 0; }

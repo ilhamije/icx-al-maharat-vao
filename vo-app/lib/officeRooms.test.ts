@@ -74,6 +74,7 @@ describe("the room of a piece", () => {
     expect(roomOf("mirror")).toEqual({ id: "it", wing: "plat" });
     expect(roomOf("analyst")).toEqual({ id: "bi", wing: "cmd" });
     expect(roomOf("audit")).toEqual({ id: "audit", wing: "fin" });
+    expect(roomOf("scheduler")).toEqual({ id: "pmo", wing: "plat" }); // the routines' runner lights the Mission Office (2026-12-18)
     expect(roomOf("source")).toBeNull();
   });
 });

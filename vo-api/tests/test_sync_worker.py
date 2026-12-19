@@ -137,11 +137,9 @@ async def test_recovery_leaves_a_run_alone_while_another_worker_holds_the_lock(s
     async with sessionmaker() as s:
         s.add(SyncRun(kind="full", status="running"))
         await s.commit()
-    runner._local_locks.add(runner.LOCK_KEY)  # another worker is mid-run
-    try:
+    async with runner.advisory_lock(sessionmaker.kw["bind"]) as held:  # another worker is mid-run (a real lock on Postgres, the set on SQLite)
+        assert held
         assert await recover_orphans(sessionmaker) == 0
-    finally:
-        runner._local_locks.discard(runner.LOCK_KEY)
     assert (await runs(sessionmaker))[0].status == "running"
 
 

@@ -1,7 +1,9 @@
 import type { Messages } from "./i18n";
 import type { Lang } from "./i18n";
 import { apiFetch } from "./api";
-import { browserZone, formatDate } from "./format";
+import { TIME_ZONE, browserZone, formatDate } from "./format";
+import { fill } from "./findings";
+import { toLocalInput, type MissionDraft } from "./missions";
 
 // GET /messenger and friends (vo-api app/routers/messenger.py), the team messenger of the scope's section 12.
 export type Person = { id: string; name: string };
@@ -156,4 +158,35 @@ export function follows(prev: Message | undefined, m: Message): boolean {
 // Where the "New" line goes: before the first message after my mark that somebody else wrote.
 export function firstUnread(list: readonly Message[], mark: number, me: string): number | null {
   return list.find((m) => m.id > mark && m.author.id !== me && !m.deleted)?.id ?? null;
+}
+
+// A short title from a message: its first sentence (or first line), cut at a word when it is long. A message is often several sentences, and a
+// mission's or a reminder's title is read on a card.
+export const MESSAGE_TITLE_MAX = 100;
+export function messageTitle(body: string): string {
+  const one = body.trim().split(/\n/)[0].replace(/\s+/g, " ").trim();
+  const sentence = one.match(/^.+?[.!?؟](?=\s|$)/u)?.[0] ?? one;
+  if (sentence.length <= MESSAGE_TITLE_MAX) return sentence;
+  const cut = sentence.slice(0, MESSAGE_TITLE_MAX - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${space > MESSAGE_TITLE_MAX / 2 ? cut.slice(0, space) : cut}…`;
+}
+
+// When a message was written, for a mission's detail: the office's day and time (Riyadh), one zone for every reader of the mission.
+export const writtenAt = (iso: string, lang: Lang): string => `${formatDate(iso, lang)} ${timeOf(iso, TIME_ZONE)}`;
+
+// A message turned into work (SOW S12 "convert a message into a task", R17; 2026-12-19). The form opens filled in and the person decides what
+// stays: the title is the message's first sentence, the detail is the whole text with who wrote it and when. The conversation's name is left
+// out on purpose: a mission is read by everyone who sees missions, a conversation only by its members.
+export function missionDraftOf(x: Message, fromLine: string, when: string): MissionDraft {
+  const line = fill(fromLine, { name: x.author.name, when });
+  return { title: messageTitle(x.body), detail: `${x.body.trim()}\n\n${line}`, source: "message", message_id: x.id };
+}
+
+// A reminder's first time: tomorrow at 09:00, the person's own clock (the start of a working day; the person can change it).
+export function tomorrowAtNine(now = new Date()): string {
+  const d = new Date(now);
+  d.setDate(d.getDate() + 1);
+  d.setHours(9, 0, 0, 0);
+  return toLocalInput(d.toISOString());
 }

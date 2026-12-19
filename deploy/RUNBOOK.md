@@ -193,19 +193,51 @@ Migrations 0007 (chat tables) and 0008 (users.theme) only add, so rolling back t
 - Going back to v0.1.12: section 11, "a release with a migration", downgrade to 0015. It drops only the `chat_actions` table: every card
   (waiting, confirmed or dismissed) is lost, but the missions and reminders already made from cards stay.
 
+### Routines (added 2026-12-18, the release after v0.1.13, migrations 0017 and 0018)
+- A routine is office work that runs by itself at its local time, for example the morning briefing at 07:30 (Saturday to Thursday). It is
+  delivered in the app only (Reports > Delivered and "Needs you"): no model, no cost, nothing sent outside the app, nothing written to Odoo.
+- Every routine starts as a draft. Management or the ICX admin sets it up; only a **management** account can approve it, resume it or press
+  Run now. Before the first routine can be approved, create the management accounts for the people who will approve (Admin screen, or
+  section 7's command with `--role management`): production has none until then.
+- **Switch on:** put `VO_ROUTINES_ENABLED=true` in `.env` (the `VO_SYNC_MIRROR_*` values must be set too), then
+  `docker compose up -d --force-recreate api`. Within a minute the control tower shows "Routines" as ok (the scheduler writes a heartbeat
+  every 30 seconds) and the autonomy row "Run routines" says act. While it is false nothing runs by itself and Run now answers "switched off";
+  drafting and approving still work.
+- **Pause:** the control tower's switch stops every routine run, also the ones that call no model. A slot that falls due while paused is
+  recorded as skipped "paused" (it is not run later), and Run now answers "paused". One routine alone: Pause on Reports > Routines.
+- A slot missed by more than 6 hours (the api was down) is recorded as skipped "missed" and not run. A deploy that restarts the api in the
+  middle of a run marks that run failed ("Interrupted") at start; the next slot runs as usual.
+- **Collections follow-up** (the second kind, 09:30 by default): it reads the customers more than 30 days overdue (at least 200 SAR, held
+  back when a payment of 200 SAR or more seems unmatched) and opens one follow-up mission per customer for the owner named on it, at most
+  10 a run. It is created in **shadow** mode: it only reports what it would make. A management account switches it to act on Reports >
+  Routines; the control tower's "Routine missions" row then says act and counts the missions made in 7 days. Nothing is ever sent to a
+  customer. A customer never has two open follow-ups of one routine: reopening an old one while a newer one is open is refused ("an open
+  follow-up for this customer already exists"). An owner who may no longer own missions sends the routine back to draft at its next run.
+  While the copy of Odoo is stale (its latest proof failed), an act run is recorded as skipped "data_stale" and opens nothing; a shadow run
+  still reports. The guard is per routine: a second collections routine, or a new one set up after a cancel, does not see the follow-ups
+  the first one left open.
+- A run is checked again just before it keeps anything: a pause pressed, the routine paused or cancelled, or its approver or owner
+  switched off while it was reading Odoo ends it as skipped ("paused", "not_active", "approver_not_allowed", "owner_not_allowed"), and it
+  delivers and makes nothing. Run now works inside the request: on a slow mirror it may take minutes to answer (the heartbeat goes on).
+- **Switch off:** `VO_ROUTINES_ENABLED=false` and recreate the api. The routines and the delivered reports stay.
+- Going back to v0.1.13: section 11, "a release with a migration", downgrade to 0016, then `./scripts/deploy.sh v0.1.13`. The downgrade
+  DELETES every routine, its run history and every delivered report; the missions a routine made stay, as manual ones.
+
 ## 11. Rollback
 
 Look at `DEPLOYED` for the previous tag. Then on the server, in `/opt/vao/deploy`:
 
 **No migration between the two tags:** `./scripts/deploy.sh <old tag>`. That is all.
 
-**A release with a migration** (v0.1.7 brought 0012, v0.1.9 brought 0013, v0.1.13 brought 0016): the older code CANNOT start on the newer
+**A release with a migration** (v0.1.7 brought 0012, v0.1.9 brought 0013, v0.1.13 brought 0016, the routines release brought 0017 and 0018): the older code CANNOT start on the newer
 database (its `migrate` step fails and the api never starts). Undo the migration first, while the newer tag is still
 checked out, in this order:
 
     VO_BACKUP_DIR=/home/deploy/backups/vo ./scripts/backup.sh       # the downgrade deletes data; must say "backup written"
     docker compose stop api worker                                   # nothing may hold the tables the downgrade drops
-    docker compose run --rm migrate alembic downgrade <revision>     # v0.1.13 -> 0015 (deletes the chat's cards; missions and reminders stay)
+    docker compose run --rm migrate alembic downgrade <revision>     # routines release -> 0016 (deletes routines, runs and delivered reports;
+                                                                     #   the routine's missions stay, as manual)
+                                                                     # v0.1.13 -> 0015 (deletes the chat's cards; missions and reminders stay)
                                                                      # v0.1.9 -> 0012 (deletes all messages)
                                                                      # v0.1.7 -> 0011 (deletes all missions and reminders)
     ./scripts/deploy.sh <old tag>

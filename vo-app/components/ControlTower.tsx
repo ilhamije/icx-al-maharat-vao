@@ -230,7 +230,10 @@ export function ControlTower() {
     if (h.key === "source" && h.state !== "off" && !h.at) return hc.source_none;
     if (h.key === "model" && h.state === "ok" && !h.at) return hc.model_ready;
     if (h.key === "backup" && h.state === "bad" && !h.at) return hc.backup_missing;
+    if (h.key === "routines" && h.state === "bad" && !h.at) return hc.routines_silent;
     const text = hc[`${h.key}_${h.state}`];
-    return text ? fill(text, { time }) : `${h.key} · ${h.state}`;
+    const line = text ? fill(text, { time }) : `${h.key} · ${h.state}`;
+    // the routines' line also counts the runs that failed in the last 24 h, when there were any (plans/routines-design.md, 2026-12-18)
+    return h.key === "routines" && h.state !== "off" && h.value ? `${line} · ${countText(c.routinesFailed, h.value, lang)}` : line;
   }
 }
