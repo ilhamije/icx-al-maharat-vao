@@ -91,7 +91,7 @@ def test_the_model_sees_the_new_tools_and_no_longer_hears_aging_is_missing():
     names = [t["name"] for t in agent.tool_definitions()]
     assert "receivables_aging" in names and "payables_aging" in names
     assert not any("aging" in x for x in NOT_AVAILABLE)
-    assert "aging" not in agent.SYSTEM.split("Cannot be answered yet")[1].split("\n")[0]
+    assert "aging" not in agent.system_prompt("2026-12-18", documents=False).split("Cannot be answered yet")[1].split("\n")[0]
 
 
 def test_collections_customer_payments_received():

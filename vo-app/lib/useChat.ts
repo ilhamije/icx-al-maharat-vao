@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
-import { OPEN_SPEND, spendRefusal, turnsFrom, type ChatReply, type SessionDetail, type SessionSummary, type SpendState, type Turn } from "@/lib/chat";
+import { OPEN_SPEND, spendRefusal, turnsFrom, withAction, type ChatReply, type ProposedAction, type SessionDetail, type SessionSummary, type SpendState, type Turn } from "@/lib/chat";
 import { useI18n } from "@/lib/i18n/provider";
 import type { PageContext } from "@/lib/pageContext";
 
@@ -119,6 +119,9 @@ export function useChat() {
     [active, busy, loadList, t],
   );
 
+  // A proposal's card after a confirm or a dismiss: its new state is kept with the turns, so it survives the chat body being drawn again.
+  const updateAction = useCallback((a: ProposedAction) => setTurns((p) => withAction(p, a)), []);
+
   const remove = useCallback(async () => {
     if (!active || busy) return;
     try {
@@ -135,5 +138,5 @@ export function useChat() {
     }
   }, [active, busy, loadList, t]);
 
-  return { turns, busy, available, retention, sessions, active, note, spend, paused, open, send, remove };
+  return { turns, busy, available, retention, sessions, active, note, spend, paused, open, send, remove, updateAction };
 }

@@ -35,10 +35,34 @@ export type Board = { items: Mission[]; people: Person[]; closed_days: number; t
 export type Reminder = { id: number; text: string; due_at: string; due: boolean; mission_id: number | null };
 export type Needs = { missions: Mission[]; reminders: Reminder[] };
 
-// What a new mission starts with when it comes from somewhere else (a chat answer, a finding).
-export type MissionDraft = { title?: string; detail?: string; department?: RoomId; source?: Mission["source"]; finding_id?: string; reference?: string };
+// What a new mission starts with when it comes from somewhere else (a chat answer, a finding, a mission the chat prepared). The owner comes with
+// the name, so the form can show the person before it has read the list of people who may own missions.
+export type MissionDraft = {
+  title?: string;
+  detail?: string;
+  department?: RoomId;
+  source?: Mission["source"];
+  finding_id?: string;
+  reference?: string;
+  owner?: Person;
+  due_at?: string;
+  evidence_needed?: string;
+};
+// What the mission form sends (POST /missions, PATCH /missions/{id}, and the edits of a chat proposal's confirm).
+export type MissionValues = {
+  title: string;
+  department: string;
+  owner_id: string | null;
+  due_at: string | null;
+  detail: string;
+  reference: string;
+  evidence_needed: string;
+};
 
 export const TITLE_MAX = 200;
+// Fired on the window when a mission or a reminder was made somewhere else (a confirmed chat proposal, 2026-12-18): the board and the Office's
+// "Needs you" read theirs again at once instead of at their next poll.
+export const MISSIONS_EVENT = "vo:missions-changed";
 export const missionNo = (id: number): string => `M-${id}`;
 export const isClosed = (s: MissionStatus): boolean => s === "done" || s === "cancelled";
 export const isLate = (c: Clock): boolean => c === "overdue" || c === "escalated";

@@ -452,6 +452,89 @@ html[lang="en"] .br-paper h3 { letter-spacing: .14em; text-transform: uppercase;
   .br-head { border-block-end-color: #000; }
 }
 
+/* ---- Invoices and statements (plans/invoices-design.md, 2026-12-18): the list, one invoice, the statement, and the chat's document cards ---- */
+.iv-tabs { display: flex; gap: var(--sp-1); border-block-end: 1px solid var(--border); }
+.iv-tabs a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 var(--sp-4); margin-block-end: -1px; border-block-end: 2px solid transparent; color: var(--muted); font-size: var(--fs-base); font-weight: 600; }
+.iv-tabs a:hover { color: var(--text); }
+.iv-tabs a[aria-current="page"] { color: var(--brand); border-block-end-color: var(--brand); }
+.iv-controls { display: grid; gap: var(--sp-3); }
+.iv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.iv-search { flex: 1 1 220px; min-width: 0; }
+.iv-search input { width: 100%; }
+.iv-dates { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.iv input[type="date"] { min-height: 40px; padding: var(--sp-1) var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-subtle); color: var(--text); font-size: var(--fs-sm); }
+.iv .card { margin: 0; }
+.iv [aria-busy="true"] { opacity: .6; }
+.iv-row { cursor: pointer; }
+.iv-table td { white-space: nowrap; }
+.iv-table td:nth-child(2) { white-space: normal; min-inline-size: 10rem; }
+.iv-num { font-weight: 600; color: var(--brand); text-decoration: underline; text-underline-offset: 3px; }
+.iv-type { display: block; font-size: var(--fs-xs); }
+.iv-late { color: var(--danger); font-size: var(--fs-xs); font-weight: 600; }
+.iv-table .iv-late { display: block; }
+.iv-back { justify-self: start; font-size: var(--fs-sm); }
+/* one invoice: the facts beside the four figures, then the lines and the payments full width */
+.iv-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: var(--sp-4); align-items: start; }
+.iv-facts { margin: 0; display: grid; gap: var(--sp-2); }
+.iv-facts > div { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: var(--sp-3); align-items: baseline; padding-block-end: var(--sp-2); border-block-end: 1px solid var(--border); }
+.iv-facts > div:last-child { padding-block-end: 0; border-block-end: 0; }
+.iv-facts dt { color: var(--muted); font-size: var(--fs-sm); }
+.iv-facts dd { margin: 0; overflow-wrap: anywhere; }
+.iv-figs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
+.card.of-kcard.iv-k { padding: var(--sp-3) var(--sp-4); }
+.card.of-kcard.iv-k[class*="ct-tone-"] { border-inline-end: 3px solid var(--tone); }
+.iv-k-fig { font-size: var(--fs-xl); font-weight: 700; line-height: var(--lh-tight); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.iv-k-fig small { margin-inline-start: var(--sp-1); color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
+.iv-lines .iv-desc, .iv-st .iv-desc { min-inline-size: 14rem; overflow-wrap: anywhere; }
+.iv-section th { padding: var(--sp-2); background: var(--surface-subtle); color: var(--text); font-size: var(--fs-sm); font-weight: 700; text-align: start; }
+.iv-note td { color: var(--muted); font-style: italic; }
+.iv-text { margin: var(--sp-2) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-sm); line-height: var(--lh-snug); }
+/* the statement: the partner picker, then the sheet that prints */
+.iv-chosen { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: 0; }
+.iv-picks { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-block-size: 18rem; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.iv-picks button { width: 100%; min-height: 40px; padding: var(--sp-2) var(--sp-3); background: transparent; border: 0; text-align: start; color: var(--text); }
+.iv-picks button:hover, .iv-picks button:focus-visible { background: var(--accent-bg); }
+.iv-paper { padding: var(--sp-5) var(--sp-6); line-height: var(--lh-snug); }
+.iv-paper-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--sp-3); padding-block-end: var(--sp-3); border-block-end: 2px solid var(--text); }
+.iv-paper-who { display: grid; gap: 2px; min-width: 0; }
+.iv-paper-who h2 { margin: 0; font-size: var(--fs-xl); line-height: var(--lh-tight); }
+.iv-paper-who p { margin: 0; overflow-wrap: anywhere; }
+.iv-paper-period { margin: 0; font-size: var(--fs-sm); white-space: nowrap; }
+.iv-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2); margin-block: var(--sp-4) var(--sp-1); }
+.iv-sum > div { display: grid; gap: 2px; align-content: start; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-sm); min-width: 0; }
+.iv-sum small, .iv-sum .muted { color: var(--muted); font-size: var(--fs-xs); }
+.iv-sum b { font-size: var(--fs-lg); line-height: var(--lh-tight); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.iv-st { margin-block-start: var(--sp-3); }
+.iv-st td { white-space: nowrap; }
+.iv-st td.iv-desc { white-space: normal; }
+.iv-st-edge td { background: var(--surface-subtle); font-weight: 600; }
+.iv-printed { text-align: end; }
+/* the chat's document cards: compact, for the 400 px pane */
+.card.iv-chat-card { display: grid; gap: var(--sp-2); justify-items: start; margin-block-start: .5rem; padding: var(--sp-3) var(--sp-4); }
+.iv-chat-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.iv-chat-sub { margin: 0; }
+.iv-chat-figs { margin: 0; inline-size: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2) var(--sp-3); }
+.iv-chat-figs dt { color: var(--muted); font-size: var(--fs-xs); }
+.iv-chat-figs dd { margin: 0; font-size: var(--fs-sm); font-weight: 600; }
+.iv-chat-pays { list-style: none; margin: 0; padding: 0; inline-size: 100%; display: grid; gap: var(--sp-1); font-size: var(--fs-sm); }
+.iv-chat-pays li { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); align-items: baseline; padding-block-start: var(--sp-1); border-block-start: 1px solid var(--border); }
+.iv-chat-pays .num { margin-inline-start: auto; }
+.iv-chat-link { margin: .5rem 0 0; }
+@container content (max-width: 840px) { .iv-grid { grid-template-columns: minmax(0, 1fr); } .iv-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container content (max-width: 520px) { .iv-facts > div { grid-template-columns: minmax(0, 1fr); gap: 2px; } .iv-paper { padding: var(--sp-4); } }
+
+/* Printing the statement: only the sheet, on white, in the light look's colours (the rules above for the briefing already hide the menu,
+   the header and the chat). */
+@media print {
+  .iv-noprint, .iv-tabs, .iv-back { display: none !important; }
+  .iv-paper { --text: #12162e; --muted: #555c85; --border: #dadef0; --surface-subtle: #f5f6fc; --brand: #5b49d6; --danger: #c42a4a; --ok: #0a7553;
+    border: 0; box-shadow: none; background: #fff; color: var(--text); padding: 0; }
+  .iv-paper a { color: inherit; text-decoration: none; }
+  .iv-paper-head { border-block-end-color: #000; }
+  .iv-st td, .iv-st th { white-space: normal; }
+  .iv-paper .rc-scroll { overflow: visible; }
+}
+
 /* ---- Missions (scope S05, drawn as the Diwan handoff's S04) ---- */
 .ms-sub { margin: var(--sp-1) 0 0; }
 .ms-tally { list-style: none; margin: 0 0 var(--sp-4); padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }

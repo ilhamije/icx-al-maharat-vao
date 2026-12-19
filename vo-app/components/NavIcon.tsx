@@ -11,6 +11,7 @@ const PATHS: Record<ScreenKey, string[]> = {
   kpis: ["M9 11l3 3 8-8", "M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"],
   boards: ["M3 3v18h18", "M7 15l4-4 3 3 5-6"],
   receivables: ["M2 6h20v12H2z", "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", "M6 12h.01", "M18 12h.01"],
+  invoices: ["M5 2h14v20l-3-2-2 2-2-2-2 2-2-2-3 2z", "M9 7h6", "M9 11h6", "M9 15h4"], // a receipt with a torn edge (2026-12-18)
   briefing: ["M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z", "M15 2v5h5", "M8 12h8", "M8 16h5"],
   ask: ["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"],
   dashboards: ["M18 20V10", "M12 20V4", "M6 20v-6"],

@@ -65,6 +65,9 @@ RULES: dict[str, object] = {
     "GET /chat/sessions/{session_id}": C.VIEW_DASHBOARDS,
     "DELETE /chat/sessions/{session_id}": C.VIEW_DASHBOARDS,
     "POST /chat": C.VIEW_DASHBOARDS,
+    # The asker's own proposals (404 for anybody else); confirming re-checks work_missions (a mission) or view_missions (a reminder) inside.
+    "POST /chat/actions/{action_id}/confirm": C.VIEW_DASHBOARDS,
+    "POST /chat/actions/{action_id}/dismiss": C.VIEW_DASHBOARDS,
     "GET /dashboards/overview": C.VIEW_DASHBOARDS,
     "GET /dashboards/overview/breakdown": C.VIEW_DASHBOARDS,
     "GET /dashboards/executive": C.VIEW_DASHBOARDS,
@@ -72,6 +75,11 @@ RULES: dict[str, object] = {
     "GET /boards/sales": C.VIEW_DASHBOARDS,
     "GET /briefing": C.VIEW_DASHBOARDS,
     "GET /receivables": C.VIEW_DASHBOARDS,
+    # single invoices and statements (plans/invoices-design.md, 2026-12-18): the same people as Accounting & collections
+    "GET /invoices": C.VIEW_DASHBOARDS,
+    "GET /invoices/{invoice_id}": C.VIEW_DASHBOARDS,
+    "GET /partners": C.VIEW_DASHBOARDS,
+    "GET /statements": C.VIEW_DASHBOARDS,
     "GET /spend": C.VIEW_CONTROL,
     "GET /control-tower": C.VIEW_CONTROL,
     "GET /kpis": C.VIEW_CONTROL,

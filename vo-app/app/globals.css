@@ -430,6 +430,18 @@ html[lang="en"] .nav-group-label { font-family: var(--font-mono); font-weight: 5
 .chat-form textarea { width: 100%; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-subtle); resize: none; font: inherit; font-size: var(--fs-md); line-height: var(--lh-snug); }
 .chat-context { display: inline-flex; align-items: center; gap: var(--sp-1); justify-self: start; padding: 1px 2px 1px var(--sp-3); border-radius: 999px; background: var(--accent-bg); color: var(--brand); font-size: var(--fs-sm); }
 [dir="rtl"] .chat-context { padding: 1px var(--sp-3) 1px 2px; }
+/* A mission or a reminder the chat prepared (2026-12-18): a card under the answer; nothing exists until the person confirms it. */
+.ca-card { display: grid; gap: var(--sp-2); justify-items: start; margin-block: var(--sp-3) 0; padding: var(--sp-3); border: 1px solid var(--ai-border); border-radius: var(--radius-sm); background: var(--surface); }
+.ca-card > strong { font-weight: 600; overflow-wrap: anywhere; }
+.ca-fields { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); margin: 0; font-size: var(--fs-sm); line-height: var(--lh-snug); }
+.ca-fields dt { color: var(--muted); }
+.ca-fields dd { margin: 0; overflow-wrap: anywhere; }
+.ca-text { white-space: pre-wrap; }
+.ca-note { margin: 0; color: var(--muted); font-size: var(--fs-sm); line-height: var(--lh-snug); }
+.ca-done { margin: 0; color: var(--ok); font-weight: 600; }
+.ca-card .error { margin: 0; }
+.ca-form { width: 100%; display: grid; gap: var(--sp-2); }
+.ca-form .field { margin: 0; }
 
 /* ---------- 6. Findings (Alerts and Review) ---------- */
 .findings { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--sp-4); align-items: start; }

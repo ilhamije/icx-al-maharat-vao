@@ -1,6 +1,7 @@
 """The metrics the chat may use (plan: "the agent chooses from defined metrics and tested query templates first").
 Each metric is a fixed query over the mirror. The model picks a metric and its parameters; it never writes a query.
 Every result carries the exact query (`source`) so the screen can show where a number came from.
+Since 2026-12-18 three tools read single documents (find_invoices, invoice, statement; app/documents.py) instead of totals.
 
 NOT YET PROVEN against Odoo data: the sign convention of the *_signed amounts (vendor bills are negative in Odoo) is
 applied here from Odoo's documented behaviour and covered by tests with fake rows. Check it once on the local Odoo
@@ -9,6 +10,7 @@ dev stack or the first real mirror (progress note)."""
 import datetime as dt
 import re
 from dataclasses import dataclass
+from collections.abc import Collection
 from typing import Any, Callable
 
 from app.chat.mirror import Mirror, live_only
@@ -32,9 +34,13 @@ class Metric:
     description: str
     properties: dict[str, Any]
     run: Callable[[Mirror, dict[str, Any]], dict[str, Any]]
+    required: tuple[str, ...] = ()  # parameters the model must give (the invoice's number, the statement's partner)
 
     def tool_schema(self) -> dict[str, Any]:
-        return {"type": "object", "properties": self.properties, "additionalProperties": False}
+        schema: dict[str, Any] = {"type": "object", "properties": self.properties, "additionalProperties": False}
+        if self.required:
+            schema["required"] = list(self.required)
+        return schema
 
 
 _PERIOD = {
@@ -293,6 +299,78 @@ def _cash(mirror: Mirror, params: dict) -> dict[str, Any]:
 
 _P = {**_PERIOD, "group_by": _GROUP, "partner": _PARTNER, "limit": _LIMIT}
 
+
+# Single documents (plans/invoices-design.md, 2026-12-18): find invoices or bills, open one with its lines and payments, read a statement.
+# The logic is app/documents.py, shared with the Invoices screen, so the chat and the screen show the same document. It is imported inside
+# the tools, not at the top: app/documents.py uses this module's helpers. A bad parameter, an ambiguous name or a document that is not
+# there comes back to the model as a MetricError, so it can fix its call or say so. The enums below are app/documents.py's (a test holds them equal).
+MAX_DOCUMENT_LINES = 60  # lines of one invoice or of a statement given to the model; the totals always include every line
+
+
+def _documents_call(fn: Callable[[Any], dict[str, Any]]) -> dict[str, Any]:
+    from app import documents as docs
+
+    try:
+        return fn(docs)
+    except (docs.DocumentError, docs.DocumentNotFound) as exc:
+        raise MetricError(str(exc)) from None
+
+
+def _find_invoices(mirror: Mirror, params: dict) -> dict[str, Any]:
+    limit = _limit(params)
+    out = _documents_call(lambda docs: docs.find_invoices(
+        mirror, kind=params.get("kind", "customer"), q=params.get("q"), number=params.get("number"), partner=params.get("partner"),
+        status=params.get("status", "all"), date_from=params.get("date_from"), date_to=params.get("date_to"),
+        order=params.get("order", "newest"), limit=limit, offset=0, today=docs.local_today()))
+    return {"metric": "find_invoices", "rows": out["rows"], "note": out["note"], "truncated": out["truncated"], "source": out["source"],
+            "total": out["total"]}
+
+
+def _invoice(mirror: Mirror, params: dict) -> dict[str, Any]:
+    out = _documents_call(lambda docs: docs.get_invoice(mirror, number=params.get("number"), today=docs.local_today()))
+    lines, note = out["lines"], out["note"]
+    if len(lines) > MAX_DOCUMENT_LINES:
+        note += f" Only the first {MAX_DOCUMENT_LINES} of {len(lines)} lines are listed here; the header's totals include every line."
+    # No narration in the chat (2026-12-18, review): Odoo's terms-and-notes HTML can be a long pasted text. The chat's invoice card does not
+    # show it and the stored conversation need not keep it; the Invoices screen (GET /invoices/{id}) still shows it in full.
+    header = {k: v for k, v in out["header"].items() if k != "narration"}
+    return {"metric": "invoice", "rows": lines[:MAX_DOCUMENT_LINES], "note": note, "truncated": len(lines) > MAX_DOCUMENT_LINES,
+            "source": out["source"], "header": header, "payments": out["payments"]}
+
+
+def _statement(mirror: Mirror, params: dict) -> dict[str, Any]:
+    out = _documents_call(lambda docs: docs.statement(
+        mirror, partner=params.get("partner"), kind=params.get("kind", "customer"), date_from=params.get("date_from"),
+        date_to=params.get("date_to"), limit=MAX_DOCUMENT_LINES, today=docs.local_today()))
+    # the period too: when the model gave none, the default one (1 January to today) is what it must name
+    return {"metric": "statement", "rows": out["rows"], "note": out["note"], "truncated": out["truncated"], "source": out["source"],
+            **{k: out[k] for k in ("partner", "kind", "date_from", "date_to", "opening", "closing", "debit", "credit")}}
+
+
+_KIND = {"type": "string", "enum": ["customer", "supplier"],
+         "description": "customer = customer invoices and credit notes (default); supplier = vendor bills and refunds."}
+_FIND_P = {
+    "kind": _KIND,
+    "q": {"type": "string", "maxLength": 100, "description": "Part of the document number OR of the customer's or supplier's name. Optional."},
+    "number": {"type": "string", "maxLength": 64, "description": "Part of the document number, for example \"INV/2026/0012\". Optional."},
+    "partner": _PARTNER,
+    "status": {"type": "string", "enum": ["all", "open", "overdue", "paid"],
+               "description": "all (default); open = not fully paid; overdue = open and past its due date; paid = nothing left open."},
+    "date_from": {"type": "string", "description": "First invoice (or bill) date, YYYY-MM-DD (inclusive). Optional."},
+    "date_to": {"type": "string", "description": "Last invoice (or bill) date, YYYY-MM-DD (inclusive). Optional."},
+    "order": {"type": "string", "enum": ["newest", "oldest_due", "largest_open", "largest_total"],
+              "description": "newest first (default), oldest due date first, largest open amount first, or largest total first."},
+    "limit": _LIMIT,
+}
+_INVOICE_P = {"number": {"type": "string", "minLength": 1, "maxLength": 64,
+                         "description": "The document number, for example \"INV/2026/00012\" (a unique part of it is enough)."}}
+_STATEMENT_P = {
+    "partner": {**_PARTNER, "description": "The customer or supplier: its name or a unique part of it, any case."},
+    "kind": {**_KIND, "description": "customer = the customer's statement, receivable accounts (default); supplier = the supplier's, payable accounts."},
+    "date_from": {"type": "string", "description": "First day, YYYY-MM-DD (inclusive). Optional, default 1 January of this year."},
+    "date_to": {"type": "string", "description": "Last day, YYYY-MM-DD (inclusive). Optional, default today."},
+}
+
 METRICS: dict[str, Metric] = {m.id: m for m in [
     Metric("sales", "Sales (customer invoices less credit notes)",
            "Posted customer invoices minus credit notes, by invoice date, in the company currency. Use group_by=partner for top customers.",
@@ -327,19 +405,103 @@ METRICS: dict[str, Metric] = {m.id: m for m in [
            _P, _collections),
     Metric("cash_and_bank", "Cash and bank balances",
            "Debit, credit and balance per cash or bank account.", dict(_PERIOD), _cash),
+    Metric("find_invoices", "Invoices and bills (one row per document)",
+           "Posted customer invoices and credit notes (kind=customer) or vendor bills and refunds (kind=supplier), one row per document: "
+           "number, customer or supplier, invoice and due dates, days overdue, total and open amount (company currency; a credit note or "
+           "refund is negative). Filter by q (number or name), number, partner, status (open, overdue, paid) and invoice date; total is how "
+           "many match. Answers 'which invoices of X are open', 'largest overdue bills', 'find invoice 123'.",
+           _FIND_P, _find_invoices),
+    Metric("invoice", "One invoice or bill with its lines and payments",
+           "One posted customer invoice, credit note, vendor bill or refund by its number: header (customer or supplier, dates, before tax, "
+           "tax, total, open amount), its lines (rows: description, quantity, unit price, amount before tax, taxes) and the payments and "
+           "credit notes matched to it (payments). Answers 'what is on invoice X', 'was invoice X paid, when'.",
+           _INVOICE_P, _invoice, ("number",)),
+    Metric("statement", "Statement of account of one customer or supplier",
+           "The statement of one customer (receivable accounts) or supplier (payable accounts) over a period, default 1 January of this "
+           "year to today: opening balance, each posted line (rows: date, number, description, debit, credit, running balance), closing "
+           f"balance. The partner and its contacts are counted together. At most {MAX_DOCUMENT_LINES} lines are listed, oldest first; the "
+           "opening, debit, credit and closing always include every line.",
+           _STATEMENT_P, _statement, ("partner",)),
 ]}
 
+# The document tools are offered only while VO_CHAT_DOCUMENTS_ENABLED is on (app/config.py, decided 2026-12-18 after the review).
+DOCUMENT_TOOLS = ("find_invoices", "invoice", "statement")
+
+
+def offered(documents: bool) -> list[Metric]:
+    """The tools the model may use: every metric, the document tools only while the setting is on."""
+    return [m for m in METRICS.values() if documents or m.id not in DOCUMENT_TOOLS]
+
+
 # What the mirror cannot answer yet. The model is told so it says it instead of improvising.
-NOT_AVAILABLE = ("profit, gross margin and cost of goods sold (no stand-in such as sales less purchases)", "inventory and stock levels", "VAT and Zakat returns", "a list of single invoices or entries (only totals)", "budgets", "branch or salesperson splits")
+# 2026-12-18: single invoices, bills and statements can be read now (find_invoices, invoice, statement); other entries only as statement lines.
+# Payments and vouchers have no tool of their own (review, 2026-12-18): they are seen only as what was matched to an invoice or as statement
+# lines, so a "show payment X" is said to be not available instead of an "invoice not found" that reads as "that payment does not exist".
+NOT_AVAILABLE = ("profit, gross margin and cost of goods sold (no stand-in such as sales less purchases)", "inventory and stock levels", "VAT and Zakat returns", "journal entries that are not invoices or bills (manual entries), except as lines of a statement", "single payments or vouchers found by their number or listed, except as payments matched to an invoice or as lines of a statement", "budgets", "branch or salesperson splits")
+# While the document tools are off the model hears what it heard before 2026-12-18.
+NOT_AVAILABLE_WITHOUT_DOCUMENTS = ("profit, gross margin and cost of goods sold (no stand-in such as sales less purchases)", "inventory and stock levels", "VAT and Zakat returns", "a list of single invoices or entries (only totals)", "budgets", "branch or salesperson splits")
 
 
-def run_metric(mirror: Mirror, metric_id: str, params: dict[str, Any]) -> dict[str, Any]:
+def not_available(documents: bool) -> tuple[str, ...]:
+    return NOT_AVAILABLE if documents else NOT_AVAILABLE_WITHOUT_DOCUMENTS
+
+
+# What the model receives from a document tool (2026-12-18, review; plans/close-owner-gap-plan.md "What the model receives"). The whole result
+# stays the evidence on the screen; the model gets a whitelist: no internal ids, no `ref` (a customer's own reference, free text), no
+# narration, no partner code, no query. Every text is one line and bounded, and the payments of one invoice are capped. Record text is data:
+# bounding it keeps a long pasted text from costing thousands of tokens on every step of the turn.
+MAX_MODEL_TEXT = 200  # characters of one name, description or journal given to the model
+MAX_DOCUMENT_PAYMENTS = 20  # payments and credit notes of one invoice given to the model
+_ROW_KEYS = ("number", "type", "partner", "invoice_date", "due_date", "days_overdue", "total", "open_amount", "payment_state")
+_HEADER_KEYS = (*_ROW_KEYS, "untaxed", "tax", "currency", "currency_total", "journal")
+_LINE_KEYS = ("description", "type", "quantity", "unit_price", "discount", "amount", "taxes")
+_PAYMENT_KEYS = ("date", "number", "kind", "amount", "journal")
+_STATEMENT_ROW_KEYS = ("date", "number", "description", "debit", "credit", "balance")
+
+
+def _one_line(value: Any) -> Any:
+    if not isinstance(value, str):
+        return value
+    text = " ".join(value.split())
+    return text if len(text) <= MAX_MODEL_TEXT else text[: MAX_MODEL_TEXT - 1] + "…"
+
+
+def _pick(record: dict[str, Any], keys: tuple[str, ...]) -> dict[str, Any]:
+    return {k: _one_line(record[k]) for k in keys if k in record}
+
+
+def for_model(metric_id: str, result: dict[str, Any]) -> dict[str, Any]:
+    """The part of a tool result that is sent to the model. The figure metrics go as they are (grouped totals); the document tools through
+    the whitelist above."""
+    if metric_id == "find_invoices":
+        return {"metric": metric_id, "rows": [_pick(r, _ROW_KEYS) for r in result["rows"]], "total": result["total"],
+                "truncated": result["truncated"], "note": result["note"]}
+    if metric_id == "invoice":
+        payments, note = result["payments"], result["note"]
+        if len(payments) > MAX_DOCUMENT_PAYMENTS:
+            note += f" Only the first {MAX_DOCUMENT_PAYMENTS} of {len(payments)} payments are listed here; the open amount includes all of them."
+        return {"metric": metric_id, "header": _pick(result["header"], _HEADER_KEYS), "rows": [_pick(r, _LINE_KEYS) for r in result["rows"]],
+                "payments": [_pick(p, _PAYMENT_KEYS) for p in payments[:MAX_DOCUMENT_PAYMENTS]], "truncated": result["truncated"], "note": note}
+    if metric_id == "statement":
+        return {"metric": metric_id, "partner": _one_line(result["partner"]["name"]),
+                **{k: result[k] for k in ("kind", "date_from", "date_to", "opening", "debit", "credit", "closing", "truncated", "note")},
+                "rows": [_pick(r, _STATEMENT_ROW_KEYS) for r in result["rows"]]}
+    return result
+
+
+def run_metric(mirror: Mirror, metric_id: str, params: dict[str, Any], *, allowed: Collection[str] | None = None) -> dict[str, Any]:
+    """`allowed`: the tools offered to the model this turn (the chat passes them, so a tool that was not offered is refused even if the
+    model names it); none = every metric (the dashboards)."""
     metric = METRICS.get(metric_id)
-    if metric is None:
-        raise MetricError(f"unknown metric {metric_id!r}; the metrics are: {', '.join(METRICS)}")
+    if metric is None or (allowed is not None and metric_id not in allowed):
+        names = METRICS if allowed is None else allowed
+        raise MetricError(f"unknown metric {metric_id!r}; the metrics are: {', '.join(names)}")
     if not isinstance(params, dict):
         raise MetricError("parameters must be an object")
     extra = set(params) - set(metric.properties)
     if extra:
         raise MetricError(f"unknown parameter(s): {', '.join(sorted(extra))}")
+    missing = [k for k in metric.required if params.get(k) in (None, "")]
+    if missing:
+        raise MetricError(f"missing parameter(s): {', '.join(missing)}")
     return metric.run(mirror, params)

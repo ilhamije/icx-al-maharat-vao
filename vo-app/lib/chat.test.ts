@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { columnsOf, dataNote, formatSeconds, groupKind, OPEN_SPEND, periodOf, sessionLabel, sourceText, spendMessageKey, spendRefusal, toolTarget, turnsFrom, type Evidence, type Turn } from "./chat";
+import { columnsOf, dataNote, formatSeconds, groupKind, OPEN_SPEND, periodOf, sessionLabel, sourceText, spendMessageKey, spendRefusal, toolTarget, turnsFrom, withAction, type Evidence, type ProposedAction, type Turn } from "./chat";
 
 describe("a stored conversation", () => {
   const data = { state: "ok" as const, data_time: null };
@@ -91,6 +91,20 @@ describe("aging results", () => {
   it("prints a plain query unchanged", () => {
     expect(sourceText({ model: "m", domain: [], groupby: [], aggregates: ["x:sum"] })).toBe("m\nfilter: []\ngroup by: -\nsum: x:sum");
   });
+
+  it("prints a document read (no grouping, no sums) with whatever else it names", () => {
+    expect(sourceText({ model: "account.move", domain: [["id", "=", 12]], fields: ["name", "amount_total_signed"], order: "invoice_date desc" }))
+      .toBe('account.move\nfilter: [["id","=",12]]\nfields: ["name","amount_total_signed"]\norder: invoice_date desc');
+  });
+});
+
+describe("columns of the document tools", () => {
+  it("hides the ids that are only there for the links and the model", () => {
+    const row = { id: 12, number: "INV/1", partner: "Nour", partner_id: 3, total: 10 };
+    expect(columnsOf([row], "find_invoices")).toEqual(["number", "partner", "total"]);
+    expect(columnsOf([row])).toEqual(["id", "number", "partner", "partner_id", "total"]);
+    expect(columnsOf([{ date: "2026-01-02", number: "INV/1", move_id: 12, balance: 5 }], "statement")).toEqual(["date", "number", "balance"]);
+  });
 });
 
 describe("the spend caps", () => {
@@ -140,5 +154,38 @@ describe("tool rows", () => {
     expect(t.reply?.department).toBe("bi");
     const [old] = turnsFrom([{ role: "assistant", content: "x", reply: { evidence: [], complete: true, data }, at: "" }]);
     expect(old.reply).toEqual({ answer: "x", complete: true, evidence: [], data });
+  });
+});
+
+describe("missions and reminders the chat prepared", () => {
+  const data = { state: "ok" as const, data_time: null };
+  const mission: ProposedAction = {
+    id: 7, kind: "mission", state: "proposed", result_ref: null, expires_at: "2026-12-25T09:00:00Z",
+    summary: { title: "Call Gulf Builders about the overdue invoices", department: "coll", owner: "Ahmed Saleh", owner_id: "u-1", due_at: "2026-12-20T14:00:00Z" },
+  };
+  const reminder: ProposedAction = { id: 8, kind: "reminder", state: "confirmed", result_ref: "R-5", expires_at: "2026-12-25T09:00:00Z", summary: { text: "Check the bank", due_at: "2026-12-19T07:00:00Z" } };
+
+  it("come back with a stored answer, each with the state the server read for it", () => {
+    const [t] = turnsFrom([{ role: "assistant", content: "Ready to confirm.", reply: { evidence: [], complete: true, actions: [mission, reminder], data }, at: "" }]);
+    expect(t.reply?.actions).toEqual([mission, reminder]);
+  });
+  it("leave an answer stored before them as it was", () => {
+    const [old] = turnsFrom([{ role: "assistant", content: "x", reply: { evidence: [], complete: true, data }, at: "" }]);
+    expect(old.reply).toEqual({ answer: "x", complete: true, evidence: [], data });
+    expect(old.reply && "actions" in old.reply).toBe(false);
+  });
+  it("keep a card's new state in the turns, and leave every other turn and card untouched", () => {
+    const turns: Turn[] = [
+      { role: "user", content: "make a task for Ahmed" },
+      { role: "assistant", content: "a", reply: { answer: "a", complete: true, actions: [mission, reminder], evidence: [], data } },
+      { role: "assistant", content: "b", reply: { answer: "b", complete: true, evidence: [], data } },
+    ];
+    const confirmed: ProposedAction = { ...mission, state: "confirmed", result_ref: "M-12" };
+    const after = withAction(turns, confirmed);
+    expect(after[1].reply?.actions).toEqual([confirmed, reminder]);
+    expect(after[0]).toBe(turns[0]);
+    expect(after[2]).toBe(turns[2]);
+    expect(turns[1].reply?.actions?.[0].state).toBe("proposed"); // the old turns are not changed in place
+    expect(withAction(turns, { ...mission, id: 99 })).toEqual(turns); // an action that is not there changes nothing
   });
 });

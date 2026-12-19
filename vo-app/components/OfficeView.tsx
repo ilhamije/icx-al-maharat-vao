@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { OfficeFeed } from "@/components/OfficeFeed";
 import { OfficeHead } from "@/components/OfficeHead";
 import { OfficeMoney } from "@/components/OfficeMoney";
@@ -12,7 +12,7 @@ import type { Activity } from "@/lib/activity";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n/provider";
-import type { Needs } from "@/lib/missions";
+import { MISSIONS_EVENT, type Needs } from "@/lib/missions";
 import { needsCount, needsYou } from "@/lib/officeRooms";
 import { syncView } from "@/lib/officeState";
 import { usePolling } from "@/lib/polling";
@@ -62,8 +62,9 @@ export function OfficeView() {
     }
   }, FRESH_MS);
 
-  // My missions that wait, are late or due within a day, and my due reminders (management: also every mission at twice its time).
-  usePolling(async () => {
+  // My missions that wait, are late or due within a day, and my due reminders (management: also every mission at twice its time). Read again at
+  // once when the chat pane confirmed a mission or a reminder (2026-12-18), not a minute later.
+  const readWork = useCallback(async (): Promise<boolean> => {
     if (!seesMissions) return true;
     try {
       const r = await apiFetch("/missions/needs");
@@ -72,7 +73,13 @@ export function OfficeView() {
     } catch {
       return false;
     }
-  }, FRESH_MS);
+  }, [seesMissions]);
+  usePolling(readWork, FRESH_MS);
+  useEffect(() => {
+    const on = () => void readWork();
+    window.addEventListener(MISSIONS_EVENT, on);
+    return () => window.removeEventListener(MISSIONS_EVENT, on);
+  }, [readWork]);
 
   if (failed && !data) return <p role="alert">{o.failedLoad}</p>;
   if (!data) return <p className="muted">{t.shell.loading}</p>;

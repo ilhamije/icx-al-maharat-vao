@@ -45,6 +45,7 @@ export const SCREENS: Screen[] = [
   { key: "dashboards", path: "/dashboards", anyOf: ["view_dashboards"], built: true }, // the executive dashboard (the design handoff's S20), 2026-12-14
   { key: "boards", path: "/boards", anyOf: ["view_dashboards"], built: true }, // the insight board (SOW S13), 2026-12-14
   { key: "receivables", path: "/receivables", anyOf: ["view_dashboards"], built: true }, // accounting & collections (the design handoff's S17), 2026-12-14
+  { key: "invoices", path: "/invoices", anyOf: ["view_dashboards"], built: true }, // single invoices and statements (plans/invoices-design.md), the same people, 2026-12-18
   { key: "control", path: "/control", anyOf: ["view_control"], built: true },
   { key: "kpis", path: "/kpis", anyOf: ["view_control"], built: true }, // acceptance & KPIs (SOW section 20), same people as the control tower, 2026-12-18
   { key: "review", path: "/review", anyOf: ["decide_findings"], built: true },
@@ -66,7 +67,7 @@ export const SCREENS: Screen[] = [
 // The menu groups: what you do every day, the automation an operator watches, what an administrator keeps.
 export type MenuGroup = "work" | "automation" | "admin";
 const GROUP_OF: Record<ScreenKey, MenuGroup> = {
-  dashboard: "work", missions: "work", messenger: "work", briefing: "work", boards: "work", receivables: "work", control: "work", kpis: "work", dashboards: "work", review: "work", alerts: "work", reports: "work", office: "work", overview: "work", ask: "work",
+  dashboard: "work", missions: "work", messenger: "work", briefing: "work", boards: "work", receivables: "work", invoices: "work", control: "work", kpis: "work", dashboards: "work", review: "work", alerts: "work", reports: "work", office: "work", overview: "work", ask: "work",
   agents: "automation", tools: "automation", queues: "automation", jobs: "automation", activity: "automation",
   rules: "admin", audit: "admin", permissions: "admin", admin: "admin", sync: "admin", settings: "admin",
 };
@@ -85,6 +86,12 @@ export function canOpen(capabilities: readonly string[], path: string): boolean 
   return screensFor(capabilities).some((s) => s.path === base);
 }
 
+// Is this menu item the page being shown? Its own address, or a page under it: an invoice (/invoices/12) and the statement
+// (/invoices/statement) keep "Invoices" marked (2026-12-18). "/dashboard" does not mark itself on "/dashboards".
+export function isCurrent(pathname: string, path: string): boolean {
+  return pathname === path || pathname.startsWith(`${path}/`);
+}
+
 export function screenByPath(path: string): Screen | undefined {
   return SCREENS.find((s) => s.path === path);
 }
@@ -97,10 +104,10 @@ export function landingFor(capabilities: readonly string[]): string {
 }
 
 // The first real screen of a role that has no Overview, and where a missing page sends people back to. The Overview, the Dashboard and the
-// missions, the control tower, acceptance & KPIs, the briefing, the executive dashboard, the insight board and accounting & collections are in the menu but are never this
-// fallback, so adding them did not change where anyone falls back to.
+// missions, the control tower, acceptance & KPIs, the briefing, the executive dashboard, the insight board, accounting & collections and the invoices are in the menu
+// but are never this fallback, so adding them did not change where anyone falls back to.
 export function homeFor(capabilities: readonly string[]): string {
-  const list = screensFor(capabilities).filter((s) => !["settings", "dashboard", "overview", "missions", "messenger", "control", "kpis", "boards", "briefing", "receivables", "dashboards"].includes(s.key));
+  const list = screensFor(capabilities).filter((s) => !["settings", "dashboard", "overview", "missions", "messenger", "control", "kpis", "boards", "briefing", "receivables", "invoices", "dashboards"].includes(s.key));
   if (list.length === 0 && capabilities.includes("use_messenger")) return "/messenger"; // staff: it is all they have
   return (list[0] ?? SCREENS[SCREENS.length - 1]).path;
 }

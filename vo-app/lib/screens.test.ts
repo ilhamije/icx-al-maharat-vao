@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backTarget, canOpen, groupOf, homeFor, landingFor, MENU_GROUPS, screensFor } from "./screens";
+import { backTarget, canOpen, groupOf, homeFor, isCurrent, landingFor, MENU_GROUPS, screensFor } from "./screens";
 
 // Capability lists as vo-api returns them for each role (app/permissions.py).
 const ROLES = {
@@ -21,16 +21,16 @@ describe("menu by role", () => {
     }
   });
   it("management: dashboard, overview, the insight board, the control tower, findings and the audit summary (Reports is not built, so not listed)", () => {
-    expect(keys(ROLES.management)).toEqual(["dashboard", "overview", "missions", "messenger", "briefing", "dashboards", "boards", "receivables", "control", "kpis", "alerts", "audit", "permissions", "settings"]);
+    expect(keys(ROLES.management)).toEqual(["dashboard", "overview", "missions", "messenger", "briefing", "dashboards", "boards", "receivables", "invoices", "control", "kpis", "alerts", "audit", "permissions", "settings"]);
   });
   it("reviewer: dashboard, overview, the insight board, My queue, findings and rules; no Automation group, no admin, no control tower", () => {
-    expect(keys(ROLES.reviewer)).toEqual(["dashboard", "overview", "missions", "messenger", "briefing", "dashboards", "boards", "receivables", "review", "alerts", "rules", "audit", "settings"]);
+    expect(keys(ROLES.reviewer)).toEqual(["dashboard", "overview", "missions", "messenger", "briefing", "dashboards", "boards", "receivables", "invoices", "review", "alerts", "rules", "audit", "settings"]);
   });
   it("auditor: read-only screens", () => {
-    expect(keys(ROLES.auditor)).toEqual(["dashboard", "overview", "missions", "messenger", "briefing", "dashboards", "boards", "receivables", "alerts", "rules", "audit", "permissions", "settings"]);
+    expect(keys(ROLES.auditor)).toEqual(["dashboard", "overview", "missions", "messenger", "briefing", "dashboards", "boards", "receivables", "invoices", "alerts", "rules", "audit", "permissions", "settings"]);
   });
   it("icx admin: the Dashboard, the insight board (it has view_dashboards, decided 2026-12-06), the control tower, the Automation group, rules, audit, admin, sync status and settings (no Overview: that needs findings)", () => {
-    expect(keys(ROLES.icx_admin)).toEqual(["dashboard", "missions", "messenger", "briefing", "dashboards", "boards", "receivables", "control", "kpis", "agents", "tools", "queues", "jobs", "activity", "rules", "audit", "permissions", "admin", "sync", "settings"]);
+    expect(keys(ROLES.icx_admin)).toEqual(["dashboard", "missions", "messenger", "briefing", "dashboards", "boards", "receivables", "invoices", "control", "kpis", "agents", "tools", "queues", "jobs", "activity", "rules", "audit", "permissions", "admin", "sync", "settings"]);
   });
   it("the Dashboard is always the first item of the menu, for every role that has it", () => {
     for (const caps of Object.values(ROLES)) expect(keys(caps)[0]).toBe("dashboard");
@@ -102,5 +102,24 @@ describe("which paths a role can open", () => {
     expect(canOpen(ROLES.management, "/review")).toBe(false);
     expect(canOpen(ROLES.reviewer, "/review?x=1")).toBe(true);
     expect(canOpen(ROLES.reviewer, "/nowhere")).toBe(false);
+  });
+});
+
+describe("the menu item of the page being shown", () => {
+  it("stays marked on the pages under it (an invoice, the statement), and a longer address that only starts the same is another item", () => {
+    expect(isCurrent("/invoices", "/invoices")).toBe(true);
+    expect(isCurrent("/invoices/12", "/invoices")).toBe(true);
+    expect(isCurrent("/invoices/statement", "/invoices")).toBe(true);
+    expect(isCurrent("/dashboards", "/dashboard")).toBe(false);
+    expect(isCurrent("/receivables", "/invoices")).toBe(false);
+  });
+  it("puts Invoices right after Accounting & collections, for the same people (view_dashboards), and never as the fallback screen", () => {
+    for (const caps of Object.values(ROLES)) {
+      const k = keys(caps);
+      expect(k.indexOf("invoices")).toBe(k.indexOf("receivables") + 1);
+      expect(homeFor(caps)).not.toBe("/invoices");
+    }
+    expect(keys(STAFF)).not.toContain("invoices");
+    expect(groupOf("invoices")).toBe("work");
   });
 });

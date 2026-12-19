@@ -37,11 +37,20 @@ class Settings(BaseSettings):
     sync_activities: bool = False  # also copy the to-dos (mail.activity) on contacts, entries and payments; needs vo_core with import_activities
 
     # Ask the Accountant (app/chat). Off until a key is set AND chat_enabled is true. It reads the mirror only (VO_SYNC_MIRROR_*),
-    # through read-only methods, and sends the question and the metric results (never raw ledger lines) to the model.
+    # through read-only methods, and sends the question and the metric results to the model: grouped totals, and while
+    # chat_documents_enabled is on also single documents (invoices and bills with their lines and payments, statement lines).
     chat_enabled: bool = False
+    # The chat's document tools (find_invoices, invoice, statement; plans/invoices-design.md). Off by default (2026-12-18, review): they send
+    # customer and supplier names, amounts and line descriptions to the model provider, which plans/close-owner-gap-plan.md S2 keeps off until
+    # Ilham records his yes. While off the three tools are not offered and the model is told single invoices cannot be answered yet. The
+    # Invoices screen does not depend on it: it uses no model.
+    chat_documents_enabled: bool = False
     anthropic_api_key: SecretStr = SecretStr("")
     chat_model: str = "claude-sonnet-5-5"
     chat_max_steps: int = 6  # model calls per question
+    # The chat's missions and reminders (app/chat/actions.py, 2026-12-18). Off: the propose tools are not offered and a card still on a screen
+    # cannot be confirmed (dismissing one still works), while the chat itself keeps answering. Read by the api only.
+    chat_actions_enabled: bool = True
     chat_max_tokens: int = 1500
     chat_timeout_seconds: float = 60.0
     demo_mode: bool = False  # a DEMO instance: the Office floor may animate clearly labelled sample activity. Never set on an instance with real data.

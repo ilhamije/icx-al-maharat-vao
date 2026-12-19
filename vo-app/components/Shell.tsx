@@ -14,7 +14,7 @@ import { ChatToggle } from "./ChatToggle";
 import { PageContextProvider } from "@/lib/pageContext";
 import { countText } from "@/lib/plural";
 import { usePolling } from "@/lib/polling";
-import { groupOf, MENU_GROUPS, screensFor, type Screen, type ScreenKey } from "@/lib/screens";
+import { groupOf, isCurrent, MENU_GROUPS, screensFor, type Screen, type ScreenKey } from "@/lib/screens";
 import { UNREAD_EVENT } from "@/lib/messenger";
 import { FreshnessBanner } from "./FreshnessBanner";
 import { LanguageSwitcher } from "./LanguageSwitcher";
@@ -113,7 +113,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         href={s.path}
         className="nav-link"
         title={collapsed ? (b ? `${t.nav[s.key]} · ${b.text}` : t.nav[s.key]) : undefined}
-        aria-current={pathname === s.path ? "page" : undefined}
+        aria-current={isCurrent(pathname, s.path) ? "page" : undefined}
         onClick={() => setOpen(false)}
       >
         <NavIcon name={s.key} />

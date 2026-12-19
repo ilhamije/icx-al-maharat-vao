@@ -50,6 +50,8 @@ services:
       VO_ANTHROPIC_API_KEY: ${VO_ANTHROPIC_API_KEY:-}
       VO_CHAT_MODEL: ${VO_CHAT_MODEL:-claude-sonnet-5-5}
       VO_CHAT_RETENTION_DAYS: ${VO_CHAT_RETENTION_DAYS:-90}
+      VO_CHAT_ACTIONS_ENABLED: ${VO_CHAT_ACTIONS_ENABLED:-true}  # false: the chat proposes no mission or reminder and no card can be confirmed
+      VO_CHAT_DOCUMENTS_ENABLED: ${VO_CHAT_DOCUMENTS_ENABLED:-false}  # true: the chat answers single invoices and statements (their details go to the model)
       VO_MESSENGER_RETENTION_DAYS: ${VO_MESSENGER_RETENTION_DAYS:-365}  # shown on the screen; keep it the same as the worker's
       VO_DEMO_MODE: ${VO_DEMO_MODE:-false}
       VO_ALERTS_ENABLED: ${VO_ALERTS_ENABLED:-false}

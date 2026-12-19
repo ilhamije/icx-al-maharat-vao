@@ -232,6 +232,29 @@ class ChatMessage(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class ChatAction(Base):
+    """A mission or a reminder the chat prepared for its asker (plans/chat-actions-design.md). Nothing exists until the asker confirms it; then
+    the mission or reminder is made by the same code as POST /missions and POST /reminders, and `result_ref` names it ("M-12", "R-5").
+    Private like the conversation it came from: only the asker sees or decides it, and it is deleted with its conversation. The mission it
+    made stays, with source "chat" and no link back to the conversation (decided 2026-12-16).
+    `session_id` is empty only inside the question that proposed it (a first question's conversation is made after the answer exists); a
+    question that fails deletes its proposals, so a stored row always has its conversation."""
+
+    __tablename__ = "chat_actions"
+    __table_args__ = (Index("ix_chat_actions_user_id_state", "user_id", "state"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("chat_sessions.id"), nullable=True, index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"))  # the asker: the only person who may confirm or dismiss it
+    kind: Mapped[str] = mapped_column(String(12))  # mission | reminder
+    payload: Mapped[dict] = mapped_column(JSON)  # the checked proposal as the card shows it; on confirm, the values really used
+    state: Mapped[str] = mapped_column(String(12), default="proposed")  # proposed | confirmed | dismissed | expired | failed
+    result_ref: Mapped[str | None] = mapped_column(String(32), nullable=True)  # "M-12" or "R-5" once confirmed
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # confirmed or dismissed by the asker
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class Job(Base):
     """One piece of work an agent or the worker did or is doing (office-design.md step 2). The Office floor and the queues read ONLY this.
     Rules: `step` and `error` are technical words (a model name, an error class), never a record, a name, an amount or a question;

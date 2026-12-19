@@ -136,7 +136,7 @@ export function ChatWidget() {
             {chat.turns.map((m, i) => (
               <div key={i} className={`chat-msg chat-${m.role}`} aria-label={m.role === "user" ? t.ask.you : t.ask.assistant}>
                 {m.error ? <p className="error" role="alert" style={{ margin: 0 }}>{m.error}</p>
-                  : m.reply ? <ChatAnswer reply={m.reply} question={chat.turns[i - 1]?.role === "user" ? chat.turns[i - 1].content : undefined} />
+                  : m.reply ? <ChatAnswer reply={m.reply} question={chat.turns[i - 1]?.role === "user" ? chat.turns[i - 1].content : undefined} onAction={chat.updateAction} />
                   : <p dir="auto" style={{ whiteSpace: "pre-wrap", margin: 0 }}>{m.content}</p>}
               </div>
             ))}

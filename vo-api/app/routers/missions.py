@@ -15,8 +15,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import get_session
 from app.deps import audit, require
 from app.missions_logic import CLOSED, CLOSED_DAYS, SOON, Clock, Department, Status, clock, move_error
-from app.models import Finding, Mission, MissionEvent, Reminder, User, as_utc, utcnow
-from app.permissions import ROLE_CAPABILITIES, Capability, Role, capabilities_for
+from app.missions_service import check_owner as _check_owner, clean as _clean, create_mission, create_reminder, get_mission as _get
+from app.models import Mission, MissionEvent, Reminder, User, as_utc, utcnow
+from app.permissions import ROLE_CAPABILITIES, Capability, Role
 
 router = APIRouter(tags=["missions"])
 VIEW, WORK = require(Capability.VIEW_MISSIONS), require(Capability.WORK_MISSIONS)
@@ -157,26 +158,6 @@ async def _detail(session: AsyncSession, m: Mission) -> MissionDetailOut:
     )
 
 
-async def _get(session: AsyncSession, mission_id: int, *, lock: bool = False) -> Mission:
-    m = await session.get(Mission, mission_id, with_for_update=lock or None)
-    if m is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Mission not found")
-    return m
-
-
-async def _check_owner(session: AsyncSession, owner_id: uuid.UUID | None) -> None:
-    if owner_id is None:
-        return
-    u = await session.get(User, owner_id)
-    if u is None or not u.is_active or Capability.WORK_MISSIONS not in capabilities_for(Role(u.role)):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "This person cannot own a mission")
-
-
-def _clean(value):
-    """An empty box is no value."""
-    return (value.strip() or None) if isinstance(value, str) else value
-
-
 @router.get("/missions", response_model=BoardOut)
 async def board(_: User = Depends(VIEW), session: AsyncSession = Depends(get_session)) -> BoardOut:
     """Every open mission, and those closed in the last 14 days. The screen filters: a board is small."""
@@ -217,23 +198,10 @@ async def needs(user: User = Depends(VIEW), session: AsyncSession = Depends(get_
 
 @router.post("/missions", response_model=MissionDetailOut, status_code=status.HTTP_201_CREATED)
 async def create(body: MissionIn, request: Request, user: User = Depends(WORK), session: AsyncSession = Depends(get_session)) -> MissionDetailOut:
-    await _check_owner(session, body.owner_id)
-    reference = _clean(body.reference)
-    if (body.source == "finding") != (body.finding_id is not None):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A mission from a finding names the finding, and only then")
-    if body.finding_id is not None:
-        f = await session.get(Finding, body.finding_id)
-        if f is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Finding not found")
-        reference = f.reference
-    now = utcnow()
-    m = Mission(title=body.title, department=body.department, detail=_clean(body.detail), owner_id=body.owner_id, due_at=body.due_at, status="inbox",
-                reference=reference, evidence_needed=_clean(body.evidence_needed), source=body.source, finding_id=body.finding_id,
-                created_by=user.id, created_at=now, updated_at=now)
-    session.add(m)
-    await session.flush()
-    session.add(MissionEvent(mission_id=m.id, user_id=user.id, at=now, kind="created", to_status="inbox"))
-    audit(session, "mission_created", user=user, request=request, detail={"mission": m.id, "department": m.department, "source": m.source})
+    # the checks, the trail and the audit event live in app/missions_service.py: the chat's confirm step makes missions with the same code
+    m = await create_mission(session, actor=user, title=body.title, detail=body.detail, department=body.department, owner_id=body.owner_id,
+                             due_at=body.due_at, reference=body.reference, evidence_needed=body.evidence_needed, source=body.source,
+                             finding_id=body.finding_id, request=request)
     await session.commit()
     return await _detail(session, m)
 
@@ -341,10 +309,7 @@ async def my_reminders(user: User = Depends(VIEW), session: AsyncSession = Depen
 
 @router.post("/reminders", response_model=ReminderOut, status_code=status.HTTP_201_CREATED)
 async def add_reminder(body: ReminderIn, user: User = Depends(VIEW), session: AsyncSession = Depends(get_session)) -> ReminderOut:
-    if body.mission_id is not None:
-        await _get(session, body.mission_id)
-    r = Reminder(user_id=user.id, mission_id=body.mission_id, text=body.text, due_at=body.due_at)
-    session.add(r)
+    r = await create_reminder(session, user=user, text=body.text, due_at=body.due_at, mission_id=body.mission_id)
     await session.commit()
     return _reminder(r, utcnow())
 

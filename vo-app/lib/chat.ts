@@ -1,5 +1,10 @@
 // `buckets`: the aging metrics run one query per age bucket; each bucket is the base filter (`domain`) plus its own due-date filter.
-export type Source = { model: string; domain: unknown[]; groupby: string[]; aggregates: string[]; buckets?: Record<string, unknown[]> };
+// A document read (find_invoices, invoice, statement; 2026-12-18) has no grouping and no sums, and may name other things (fields, an order):
+// those keys are printed as they came.
+export type Source = { model: string; domain: unknown[]; groupby?: string[]; aggregates?: string[]; buckets?: Record<string, unknown[]>; [other: string]: unknown };
+// The document tools (plans/invoices-design.md, 2026-12-18) send more beside the rows: the invoice tool its `header` and `payments`, the
+// statement tool its `partner`, `kind`, the period it used and the four totals, find_invoices the `total` count. Read with the guards in
+// lib/invoices.ts: an answer stored before them, or an API that leaves them out, has none of these.
 export type Evidence = {
   metric: string;
   title: string;
@@ -8,6 +13,17 @@ export type Evidence = {
   truncated: boolean;
   rows: Record<string, string | number>[];
   source: Source;
+  total?: unknown;
+  header?: unknown;
+  payments?: unknown;
+  partner?: unknown;
+  kind?: unknown;
+  date_from?: unknown;
+  date_to?: unknown;
+  opening?: unknown;
+  closing?: unknown;
+  debit?: unknown;
+  credit?: unknown;
 };
 export type DataTime = { state: "no_data" | "unproven" | "ok" | "stale"; data_time: string | null };
 // What the screen shows for one answer. The server also stores it with the message, so an old conversation shows its figures again.
@@ -15,8 +31,34 @@ export type DataTime = { state: "no_data" | "unproven" | "ok" | "stale"; data_ti
 export type Stopped = "steps" | "spend";
 // One tool call of an answer (the scope's S02 "tool rows"), failed ones too. `evidence` points at its result; none when it failed.
 export type ToolCall = { tool: string; ok: boolean; ms: number; rows: number | null; evidence: number | null };
-// `department`: the room that answered (the routing line). `calls`: absent on answers stored before 2026-12-14.
-export type Reply = { answer: string; complete: boolean; stopped?: Stopped | null; department?: string; calls?: ToolCall[]; evidence: Evidence[]; data: DataTime };
+// A mission or a reminder the chat prepared because the person asked for one (plans/chat-actions-design.md, 2026-12-18). Nothing exists until
+// the person confirms it on its card. `summary` holds the fields the server resolved (the owner's full name, the due moment); `result_ref` is
+// "M-12" or "R-5" once confirmed. A stored conversation reads each state from the server again, so a card confirmed yesterday says so today.
+export type ActionKind = "mission" | "reminder";
+export type ActionState = "proposed" | "confirmed" | "dismissed" | "expired" | "failed";
+export type ActionSummary = {
+  title?: string;
+  text?: string;
+  department?: string;
+  owner?: string;
+  owner_id?: string;
+  due_at?: string;
+  details?: string;
+  reference?: string;
+  proof_needed?: string;
+};
+export type ProposedAction = { id: number; kind: ActionKind; state: ActionState; summary: ActionSummary; result_ref: string | null; expires_at: string };
+// `department`: the room that answered (the routing line). `calls`: absent on answers stored before 2026-12-14. `actions`: absent before 2026-12-18.
+export type Reply = {
+  answer: string;
+  complete: boolean;
+  stopped?: Stopped | null;
+  department?: string;
+  calls?: ToolCall[];
+  actions?: ProposedAction[];
+  evidence: Evidence[];
+  data: DataTime;
+};
 export type ChatReply = Reply & { session_id: string; title: string };
 export type Turn = { role: "user" | "assistant"; content: string; reply?: Reply; error?: string };
 
@@ -26,7 +68,15 @@ export type SessionSummary = { id: string; title: string; created_at: string; up
 export type StoredMessage = {
   role: "user" | "assistant";
   content: string;
-  reply: { evidence: Evidence[]; complete: boolean; stopped?: Stopped | null; department?: string; calls?: ToolCall[]; data: DataTime } | null;
+  reply: {
+    evidence: Evidence[];
+    complete: boolean;
+    stopped?: Stopped | null;
+    department?: string;
+    calls?: ToolCall[];
+    actions?: ProposedAction[];
+    data: DataTime;
+  } | null;
   at: string;
 };
 export type SessionDetail = SessionSummary & { messages: StoredMessage[] };
@@ -44,11 +94,22 @@ export function turnsFrom(messages: StoredMessage[]): Turn[] {
             ...(m.reply.stopped ? { stopped: m.reply.stopped } : {}),
             ...(m.reply.department ? { department: m.reply.department } : {}),
             ...(m.reply.calls ? { calls: m.reply.calls } : {}),
+            ...(m.reply.actions ? { actions: m.reply.actions } : {}),
             evidence: m.reply.evidence,
             data: m.reply.data,
           },
         }
       : { role: m.role, content: m.content },
+  );
+}
+
+// The turns with one action replaced by its newer copy (after a confirm or a dismiss), so the card keeps its state when the chat body is
+// drawn again (the history view unmounts it). Turns without that action are returned as they were.
+export function withAction(turns: Turn[], action: ProposedAction): Turn[] {
+  return turns.map((t) =>
+    t.reply?.actions?.some((a) => a.id === action.id)
+      ? { ...t, reply: { ...t.reply, actions: t.reply.actions.map((a) => (a.id === action.id ? action : a)) } }
+      : t,
   );
 }
 
@@ -60,10 +121,14 @@ export function sessionLabel(s: SessionSummary, untitled: string): string {
 // The columns of an evidence table, in the order the rows list them (the group column first).
 // Fields written for the model, not for the table: "direction" says in English which way an open balance goes (the screen shows the sign and the note).
 const MODEL_ONLY = ["direction"];
+// Per tool, the ids that are there for links and for the model (2026-12-18): find_invoices' document and partner ids (its number links to the
+// invoice instead) and a statement line's entry id.
+const HIDDEN_BY_METRIC: Record<string, string[]> = { find_invoices: ["id", "partner_id"], statement: ["move_id"] };
 
-export function columnsOf(rows: Record<string, string | number>[]): string[] {
+export function columnsOf(rows: Record<string, string | number>[], metric?: string): string[] {
+  const hidden = [...MODEL_ONLY, ...(metric ? HIDDEN_BY_METRIC[metric] ?? [] : [])];
   const seen: string[] = [];
-  for (const r of rows) for (const k of Object.keys(r)) if (!seen.includes(k) && !MODEL_ONLY.includes(k)) seen.push(k);
+  for (const r of rows) for (const k of Object.keys(r)) if (!seen.includes(k) && !hidden.includes(k)) seen.push(k);
   return seen.sort((a, b) => (a === "group" ? -1 : b === "group" ? 1 : 0));
 }
 
@@ -89,9 +154,14 @@ export function groupKind(value: string | number, by: string | undefined): Group
   return "text"; // a customer, a supplier, anything else: shown exactly as it came
 }
 
-// The query as the plain text a person can read and copy.
+// The query as the plain text a person can read and copy. A document read has no grouping and no sums: its other keys follow, as they came.
+const SOURCE_KEYS = ["model", "domain", "groupby", "aggregates", "buckets"];
 export function sourceText(s: Source): string {
-  const base = `${s.model}\nfilter: ${JSON.stringify(s.domain)}\ngroup by: ${s.groupby.join(", ") || "-"}\nsum: ${s.aggregates.join(", ")}`;
+  const lines = [String(s.model ?? "-"), `filter: ${JSON.stringify(s.domain ?? [])}`];
+  if (Array.isArray(s.groupby)) lines.push(`group by: ${s.groupby.join(", ") || "-"}`);
+  if (Array.isArray(s.aggregates) && s.aggregates.length > 0) lines.push(`sum: ${s.aggregates.join(", ")}`); // a document read sends none
+  for (const [k, v] of Object.entries(s)) if (!SOURCE_KEYS.includes(k) && v !== undefined) lines.push(`${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`);
+  const base = lines.join("\n");
   const parts = Object.entries(s.buckets ?? {}).map(([k, d]) => `  ${k}: filter + ${JSON.stringify(d)}`);
   return parts.length ? `${base}\none query per bucket:\n${parts.join("\n")}` : base;
 }

@@ -29,7 +29,7 @@ describe("screens a role opens", () => {
     ],
   };
   it("is the menu that role gets, without My settings", () => {
-    expect(screensOfRole(p, "reviewer").map((s) => s.key)).toEqual(["dashboard", "overview", "briefing", "dashboards", "boards", "receivables", "review", "alerts", "rules", "audit"]);
+    expect(screensOfRole(p, "reviewer").map((s) => s.key)).toEqual(["dashboard", "overview", "briefing", "dashboards", "boards", "receivables", "invoices", "review", "alerts", "rules", "audit"]);
     expect(screensOfRole(p, "management").map((s) => s.key)).toContain("permissions");
     expect(screensOfRole(p, "reviewer").map((s) => s.key)).not.toContain("permissions");
   });

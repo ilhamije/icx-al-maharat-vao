@@ -176,16 +176,21 @@ def test_history_is_plain_text_alternating_and_cannot_carry_tool_results():
 
 
 def test_system_prompt_names_what_is_not_available():
-    assert "inventory" in agent.SYSTEM and "Never estimate" in agent.SYSTEM
+    on, off = agent.system_prompt("2026-12-18", documents=True), agent.system_prompt("2026-12-18", documents=False)
+    assert "inventory" in on and "Never estimate" in on and "inventory" in off
+    # 2026-12-18: single invoices and statements can be read (find_invoices, invoice, statement) while VO_CHAT_DOCUMENTS_ENABLED is on;
+    # only other entries are missing. While it is off the model hears what it heard before.
+    assert "single invoices" not in on and "journal entries that are not invoices or bills" in on
+    assert "a list of single invoices or entries (only totals)" in off
 
 
 def test_system_prompt_refuses_a_margin_without_a_stand_in_and_keeps_the_question_language():
     # 2026-12-18 test: question 15 offered "sales less purchases" as a margin, question 10 (English) was answered in Arabic.
-    not_yet = agent.SYSTEM.split("Cannot be answered yet")[1]
+    prompt = agent.system_prompt("2026-12-18", documents=False)  # also: no stray braces
+    not_yet = prompt.split("Cannot be answered yet")[1]
     assert "gross margin" in not_yet and "no stand-in" in not_yet
-    assert "latest question" in agent.SYSTEM and "names in another language do not change it" in agent.SYSTEM
-    assert "Never call a negative balance money owed" in agent.SYSTEM
-    agent.SYSTEM.format(today="2026-12-18")  # no stray braces
+    assert "latest question" in prompt and "names in another language do not change it" in prompt
+    assert "Never call a negative balance money owed" in prompt and "Today's date is 2026-12-18." in prompt
 
 
 # ---- the endpoint --------------------------------------------------------------------------------------------------

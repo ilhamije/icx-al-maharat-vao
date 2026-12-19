@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { MissionDrawer } from "@/components/MissionDrawer";
 import { MissionForm } from "@/components/MissionForm";
@@ -12,7 +12,7 @@ import { useAuth } from "@/lib/auth";
 import { fill } from "@/lib/findings";
 import { formatDateTime, formatRelative } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
-import { COLUMNS, NO_FILTERS, filterMissions, filtering, isClosed, isLate, missionNo, moveNeeds, tally, wingOf, type Board, type Filters, type Mission, type MissionStatus, type Reminder } from "@/lib/missions";
+import { COLUMNS, MISSIONS_EVENT, NO_FILTERS, filterMissions, filtering, isClosed, isLate, missionNo, moveNeeds, tally, wingOf, type Board, type Filters, type Mission, type MissionStatus, type Reminder } from "@/lib/missions";
 import { ROOMS } from "@/lib/officeRooms";
 import { usePolling } from "@/lib/polling";
 
@@ -54,6 +54,12 @@ export function MissionsView() {
     }
   }, []);
   usePolling(load, POLL_MS);
+  // a mission or a reminder confirmed in the chat pane beside the board (2026-12-18) shows at once, not at the next poll
+  useEffect(() => {
+    const on = () => void load();
+    window.addEventListener(MISSIONS_EVENT, on);
+    return () => window.removeEventListener(MISSIONS_EVENT, on);
+  }, [load]);
 
   const open = (id: number | null, to: MissionStatus | null = null) => {
     setMoveTo(to);

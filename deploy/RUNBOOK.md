@@ -181,19 +181,32 @@ Migrations 0007 (chat tables) and 0008 (users.theme) only add, so rolling back t
 - Going back to the release before it: section 11, "a release with a migration". The downgrade to 0012 DELETES ALL MESSAGES and switches every account with the
   role "staff" off (the older version does not know that role; they become switched-off auditors, so give each one the right role before switching it on again).
 
+### Chat actions (added 2026-12-18, v0.1.13, migration 0016)
+- The chat may PROPOSE a mission or a reminder; only the person's Confirm on the card makes it. Nothing is written to Odoo or sent.
+- `VO_CHAT_ACTIONS_ENABLED` (default true) is the off switch for this alone: when false the chat still answers, but it is offered no
+  propose tool, and a card still on a screen cannot be confirmed (the person sees "switched off"; dismissing still works). The control
+  tower row "Create missions and reminders from the chat" then says off. It is read by the api only; after changing it recreate the api
+  (`docker compose up -d --force-recreate api`, and the worker too if you changed anything else in `.env`).
+- The control tower's pause and `VO_CHAT_ENABLED=false` stop NEW proposals (no question is answered), but they do NOT stop a person
+  confirming a card already on the screen (up to 7 days old). That is by design (a confirm is a person's act, not a paid call); use
+  `VO_CHAT_ACTIONS_ENABLED=false` to stop confirms too.
+- Going back to v0.1.12: section 11, "a release with a migration", downgrade to 0015. It drops only the `chat_actions` table: every card
+  (waiting, confirmed or dismissed) is lost, but the missions and reminders already made from cards stay.
+
 ## 11. Rollback
 
 Look at `DEPLOYED` for the previous tag. Then on the server, in `/opt/vao/deploy`:
 
 **No migration between the two tags:** `./scripts/deploy.sh <old tag>`. That is all.
 
-**A release with a migration** (v0.1.7 brought 0012, v0.1.9 brought 0013): the older code CANNOT start on the newer
+**A release with a migration** (v0.1.7 brought 0012, v0.1.9 brought 0013, v0.1.13 brought 0016): the older code CANNOT start on the newer
 database (its `migrate` step fails and the api never starts). Undo the migration first, while the newer tag is still
 checked out, in this order:
 
     VO_BACKUP_DIR=/home/deploy/backups/vo ./scripts/backup.sh       # the downgrade deletes data; must say "backup written"
     docker compose stop api worker                                   # nothing may hold the tables the downgrade drops
-    docker compose run --rm migrate alembic downgrade <revision>     # v0.1.9 -> 0012 (deletes all messages)
+    docker compose run --rm migrate alembic downgrade <revision>     # v0.1.13 -> 0015 (deletes the chat's cards; missions and reminders stay)
+                                                                     # v0.1.9 -> 0012 (deletes all messages)
                                                                      # v0.1.7 -> 0011 (deletes all missions and reminders)
     ./scripts/deploy.sh <old tag>
     docker compose run --rm migrate alembic current                  # must show the old tag's revision

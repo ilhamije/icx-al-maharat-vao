@@ -25,6 +25,9 @@ AUTONOMY: tuple[tuple[str, str], ...] = (
     ("answer_questions", "act"),  # reads the mirror and answers; writes nothing
     ("flag_findings", "act"),  # runs the checks and lists what looks wrong; writes nothing to Odoo
     ("propose_entries", "suggest"),  # a reviewer approves or rejects; even an approved entry is not written to Odoo (export not built)
+    # 2026-12-18 (plans/chat-actions-design.md): the chat prepares a mission or a reminder and only the asker's Confirm makes it; inside the
+    # office only (no Odoo write, nothing sent, no money). "off" while the chat is off, or while VO_CHAT_ACTIONS_ENABLED=false.
+    ("chat_actions", "approve_then_act"),
     ("send_alerts", "act"),  # emails staff about stale data, a silent worker or a high finding; "off" until switched on
     ("write_odoo", "locked"),  # post, change or delete anything in Odoo: the office has no write path
     ("approve_money", "locked"),  # expenses, discounts, credit, refunds: humans only (SOW S15 "Never")
@@ -81,17 +84,26 @@ async def autonomy(session: AsyncSession, settings: Settings, now: dt.datetime) 
     demo = await _count(session, select(func.count(Finding.id)).where(Finding.source == "demo"))
     by_state = dict((await session.execute(select(Proposal.state, func.count(Proposal.id)).group_by(Proposal.state))).all())
     sent = await _count(session, select(func.count(AlertNotice.id)).where(AlertNotice.state == "sent", AlertNotice.sent_at >= since30))
+    # Counted from the audit log, not from chat_actions: a card is deleted with its conversation, the record that it was confirmed is not.
+    chat_acts = dict((await session.execute(
+        select(AuditEvent.event, func.count(AuditEvent.id))
+        .where(AuditEvent.event.in_(("chat_action_proposed", "chat_action_confirmed", "chat_action_dismissed")), AuditEvent.at >= since30)
+        .group_by(AuditEvent.event))).all())
     evidence = {
         "answer_questions": {"asked": asked, "answered": asked_ok, "since": month_start},
         "flag_findings": {"flagged": flagged, "decided": decided, "demo": demo, "since": since30},
         "propose_entries": {"approved": by_state.get("approved", 0), "rejected": by_state.get("rejected", 0), "waiting": by_state.get("draft", 0)},
+        "chat_actions": {"confirmed": chat_acts.get("chat_action_confirmed", 0), "dismissed": chat_acts.get("chat_action_dismissed", 0),
+                         "proposed": chat_acts.get("chat_action_proposed", 0), "since": since30},
         "send_alerts": {"sent": sent, "since": since30},
         "write_odoo": {},
         "approve_money": {},
     }
     out = []
     for action, level in AUTONOMY:
-        if action == "answer_questions" and not settings.chat_ready:
+        if action in ("answer_questions", "chat_actions") and not settings.chat_ready:
+            level = "off"
+        if action == "chat_actions" and not settings.chat_actions_enabled:
             level = "off"
         if action == "send_alerts" and not settings.alerts_ready:
             level = "off"
