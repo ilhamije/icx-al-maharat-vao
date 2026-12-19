@@ -22,7 +22,7 @@ from app.config import get_settings
 from app.db import get_session
 from app.deps import audit, require
 from app.models import Conversation, ConversationMember, Message, User, as_utc, utcnow
-from app.permissions import ROLE_CAPABILITIES, Capability, Role, capabilities_for
+from app.permissions import ROLE_CAPABILITIES, Capability, Role, capabilities_for, is_management
 
 router = APIRouter(prefix="/messenger", tags=["messenger"])
 USE, SWITCH = require(Capability.USE_MESSENGER), require(Capability.SWITCH_MESSENGER)
@@ -191,7 +191,7 @@ def _refuse(code: str, http: int = status.HTTP_409_CONFLICT) -> HTTPException:
 
 
 def _is_boss(user: User) -> bool:
-    return Role(user.role) == Role.MANAGEMENT
+    return is_management(user.role)
 
 
 def _may_join(user: User) -> bool:

@@ -21,7 +21,7 @@ from app.deps import audit, require
 from app.missions_logic import CLOSED, CLOSED_DAYS, SOON, Clock, Department, Status, clock, move_error
 from app.missions_service import check_owner as _check_owner, clean as _clean, create_mission, create_reminder, get_mission as _get
 from app.models import Message, Mission, MissionEvent, Reminder, User, as_utc, utcnow
-from app.permissions import ROLE_CAPABILITIES, Capability, Role
+from app.permissions import ROLE_CAPABILITIES, Capability, Role, is_management
 
 router = APIRouter(tags=["missions"])
 VIEW, WORK = require(Capability.VIEW_MISSIONS), require(Capability.WORK_MISSIONS)
@@ -207,7 +207,7 @@ async def needs(user: User = Depends(VIEW), session: AsyncSession = Depends(get_
         .order_by(Mission.due_at.is_(None), Mission.due_at, Mission.id))).scalars().all()
     names = await _names(session, {m.owner_id for m in rows})
     items = [MissionOut(**_fields(m, names, now)) for m in rows]
-    boss = Role(user.role) == Role.MANAGEMENT
+    boss = is_management(user.role)
 
     def mine(x: MissionOut) -> bool:
         return x.owner is not None and x.owner.id == user.id and (x.status == "waiting" or (x.due_at is not None and x.due_at <= now + SOON))

@@ -8,6 +8,7 @@ from enum import StrEnum
 
 
 class Role(StrEnum):
+    OWNER = "owner"  # management and the ICX admin in one account: the owners and Ilham (decided by Ilham 2026-12-19); see OWNER_ROLES below
     MANAGEMENT = "management"
     REVIEWER = "reviewer"
     AUDITOR = "auditor"
@@ -72,6 +73,22 @@ ROLE_CAPABILITIES: dict[Role, frozenset[Capability]] = {
          C.VIEW_PERMISSIONS, C.VIEW_MISSIONS, C.WORK_MISSIONS, C.USE_MESSENGER, C.SWITCH_MESSENGER, C.MANAGE_ROUTINES}
     ),
 }
+
+
+# The owner (2026-12-19, Ilham: "all 4 accounts are admin + management"): everything management may do and everything the ICX admin may do.
+# It gives up the split those two roles keep (a routine drafted and approved by one person, the rules changed by the people they check);
+# the audit log still names who did what. It is refused nowhere management and the ICX admin are both let in, and still refused the reviewer's
+# decisions on findings and proposals.
+ROLE_CAPABILITIES[Role.OWNER] = ROLE_CAPABILITIES[Role.MANAGEMENT] | ROLE_CAPABILITIES[Role.ICX_ADMIN]
+
+# Where a rule names a role rather than a capability (the messenger's channels, the missions at twice their time, who alerts go to), the owner
+# counts as both.
+MANAGEMENT_ROLES = frozenset({Role.MANAGEMENT, Role.OWNER})
+ADMIN_ROLES = frozenset({Role.ICX_ADMIN, Role.OWNER})
+
+
+def is_management(role: str | Role) -> bool:
+    return Role(role) in MANAGEMENT_ROLES
 
 
 def capabilities_for(role: Role) -> frozenset[Capability]:

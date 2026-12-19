@@ -8,6 +8,8 @@ const ROLES = {
   auditor: ["view_dashboards", "view_findings", "view_rules", "read_audit_log", "read_audit_emails", "view_permissions", "view_missions", "use_messenger"],
   icx_admin: ["view_dashboards", "view_rules", "change_rules", "read_audit_log", "read_audit_emails", "manage_users", "view_automation", "view_control", "pause_office", "view_permissions", "view_missions", "work_missions", "use_messenger", "switch_messenger", "manage_routines"],
 };
+// The owner (2026-12-19): management and the ICX admin in one account, as app/permissions.py builds it.
+const OWNER = [...new Set([...ROLES.management, ...ROLES.icx_admin])];
 const STAFF = ["use_messenger"];
 const AUTOMATION = ["agents", "tools", "queues", "jobs", "activity"];
 
@@ -31,6 +33,12 @@ describe("menu by role", () => {
   });
   it("icx admin: the Dashboard, the insight board (it has view_dashboards, decided 2026-12-06), the control tower, the Automation group, rules, audit, admin, sync status and settings (no Overview: that needs findings)", () => {
     expect(keys(ROLES.icx_admin)).toEqual(["dashboard", "missions", "messenger", "briefing", "dashboards", "boards", "receivables", "invoices", "control", "kpis", "reports", "agents", "tools", "queues", "jobs", "activity", "rules", "audit", "permissions", "admin", "sync", "settings"]);
+  });
+  it("owner: every screen management and the ICX admin have, and nothing more; lands on the Overview", () => {
+    const both = new Set([...keys(ROLES.management), ...keys(ROLES.icx_admin)]);
+    expect(new Set(keys(OWNER))).toEqual(both);
+    expect(keys(OWNER)).not.toContain("review");
+    expect(landingFor(OWNER)).toBe("/overview");
   });
   it("the Dashboard is always the first item of the menu, for every role that has it", () => {
     for (const caps of Object.values(ROLES)) expect(keys(caps)[0]).toBe("dashboard");

@@ -116,6 +116,7 @@ export const ar: Messages = {
   },
 
   roles: {
+    owner: "المالك",
     management: "الإدارة",
     reviewer: "المراجع",
     auditor: "المدقق",

@@ -215,13 +215,13 @@ async def test_ensure_fresh_refuses_only_while_stale(sessionmaker):
 
 
 # ------------------------------------------------------------------------------------------ the API
-async def test_freshness_is_open_to_every_role_and_status_only_to_the_icx_admin(client, make_user, login, sessionmaker):
+async def test_freshness_is_open_to_every_role_and_status_only_to_the_icx_admin_and_the_owner(client, make_user, login, sessionmaker):
     users = {role: await make_user(role) for role in Role}
     for role in Role:
         h = bearer(await login(users[role].email))
         r = await client.get("/sync/freshness", headers=h)
         assert r.status_code == 200 and r.json()["state"] == "no_data"
-        assert (await client.get("/sync/status", headers=h)).status_code == (200 if role is Role.ICX_ADMIN else 403)
+        assert (await client.get("/sync/status", headers=h)).status_code == (200 if role in (Role.ICX_ADMIN, Role.OWNER) else 403)
     assert (await client.get("/sync/freshness")).status_code == 401
 
 

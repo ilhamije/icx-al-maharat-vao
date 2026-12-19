@@ -16,10 +16,10 @@ from app.permissions import Role
 FINDING_FRESH_HOURS = 24
 
 AUDIENCE: dict[str, tuple[Role, ...]] = {
-    "stale": (Role.ICX_ADMIN,),
-    "worker_silent": (Role.ICX_ADMIN,),
-    "finding_high": (Role.MANAGEMENT, Role.REVIEWER),
-    "backup_stale": (Role.ICX_ADMIN,),
+    "stale": (Role.ICX_ADMIN, Role.OWNER),  # the owner is management and the ICX admin in one (2026-12-19): it gets what both get
+    "worker_silent": (Role.ICX_ADMIN, Role.OWNER),
+    "finding_high": (Role.MANAGEMENT, Role.OWNER, Role.REVIEWER),
+    "backup_stale": (Role.ICX_ADMIN, Role.OWNER),
 }
 PATH = {"stale": "/sync", "worker_silent": "/sync", "finding_high": "/alerts", "backup_stale": "/control"}
 

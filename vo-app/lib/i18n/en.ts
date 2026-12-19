@@ -114,6 +114,7 @@ export const en = {
   },
 
   roles: {
+    owner: "Owner", // management and the ICX admin in one account (2026-12-19)
     management: "Management",
     reviewer: "Reviewer",
     auditor: "Auditor",

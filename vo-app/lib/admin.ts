@@ -1,6 +1,6 @@
 import type { Messages } from "./i18n";
 
-export const ROLES = ["management", "reviewer", "auditor", "icx_admin", "staff"] as const;
+export const ROLES = ["owner", "management", "reviewer", "auditor", "icx_admin", "staff"] as const;
 export type RoleKey = (typeof ROLES)[number];
 
 export type AdminUser = {
