@@ -407,7 +407,9 @@ html[lang="en"] .nav-group-label { font-family: var(--font-mono); font-weight: 5
 .chat-chip { border: 1px solid var(--border); background: var(--surface-subtle); border-radius: var(--radius-sm); padding: var(--sp-2) var(--sp-3); text-align: start; font-size: var(--fs-sm); line-height: var(--lh-snug); }
 .chat-chip:hover:not(:disabled) { border-color: var(--brand); background: var(--accent-bg); }
 .chat-chip:disabled, .chat-form textarea:disabled { color: var(--muted); cursor: not-allowed; }
-.chat-msg { max-width: 94%; padding: var(--sp-3) var(--sp-4); border-radius: var(--radius); background: var(--surface-subtle); border: 1px solid var(--border); overflow-x: auto; }
+/* flex-shrink 0: overflow-x makes each bubble a scroll box, and a scroll box in the .chat-body column may shrink below its content, so after a few
+   questions every answer got squashed into its own small scroller (found 19 Dec 2026). The column scrolls instead; wide tables still scroll sideways. */
+.chat-msg { max-width: 94%; padding: var(--sp-3) var(--sp-4); border-radius: var(--radius); background: var(--surface-subtle); border: 1px solid var(--border); overflow-x: auto; flex-shrink: 0; }
 .chat-msg p:last-child { margin-block-end: 0; }
 .chat-user { align-self: flex-end; background: var(--grad); color: var(--brand-contrast); border: 0; }
 .chat-assistant { align-self: flex-start; }
