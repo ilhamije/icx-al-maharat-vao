@@ -520,3 +520,28 @@ class DailyOpen(Base):
     day: Mapped[date] = mapped_column(Date, index=True)
     first_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     last_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Decision(Base):
+    """One entry of the decision log (SOW S06, "who decided what, when"; 2026-12-19). The id is its number on screen ("D-12"). Never edited:
+    a decision that no longer holds is withdrawn, with who, when and why, and both stay readable, so the log stays a durable answer.
+    `decided_by` is the person who took the decision (often the Owner), `recorded_by` the one who wrote it down. It may link to the mission
+    it concerns and to the messenger message it came from (ON DELETE SET NULL: the mission or the message can go, the decision stays)."""
+
+    __tablename__ = "decisions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    text: Mapped[str] = mapped_column(String(500))
+    decided_by: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"))
+    decided_on: Mapped[date] = mapped_column(Date, index=True)  # the office's day (Riyadh), never in the future
+    standing: Mapped[bool] = mapped_column(Boolean, default=False)  # a standing rule ("cash expense requests need no VAT handling")
+    context: Mapped[str | None] = mapped_column(String(120), nullable=True)  # where it was taken: "Weekly commercial review", typed text
+    mission_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("missions.id", ondelete="SET NULL", name="fk_decisions_mission_id_missions"), nullable=True, index=True)
+    message_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("messages.id", ondelete="SET NULL", name="fk_decisions_message_id_messages"), nullable=True)
+    recorded_by: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"))
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    withdrawn_by: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("users.id"), nullable=True)
+    withdrawn_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)

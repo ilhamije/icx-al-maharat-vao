@@ -42,6 +42,7 @@ export const SCREENS: Screen[] = [
   { key: "dashboard", path: "/dashboard", anyOf: ["view_dashboards"], built: true }, // the animated office (floor, list, sample office): always the first item
   { key: "overview", path: "/overview", anyOf: ["view_findings"], built: true },
   { key: "missions", path: "/missions", anyOf: ["view_missions"], built: true }, // the mission board (SOW S05), 2026-12-16
+  { key: "decisions", path: "/decisions", anyOf: ["view_missions"], built: true }, // the decision log (SOW S06), 2026-12-19: who decided what, when
   { key: "messenger", path: "/messenger", anyOf: ["use_messenger"], built: true }, // the team messenger (SOW S12), 2026-12-17; the menu hides it while it is switched off
   { key: "briefing", path: "/briefing", anyOf: ["view_dashboards"], built: true }, // the daily executive briefing (SOW S17), 2026-12-14
   { key: "dashboards", path: "/dashboards", anyOf: ["view_dashboards"], built: true }, // the executive dashboard (the design handoff's S20), 2026-12-14
@@ -69,7 +70,7 @@ export const SCREENS: Screen[] = [
 // The menu groups: what you do every day, the automation an operator watches, what an administrator keeps.
 export type MenuGroup = "work" | "automation" | "admin";
 const GROUP_OF: Record<ScreenKey, MenuGroup> = {
-  dashboard: "work", missions: "work", messenger: "work", briefing: "work", boards: "work", receivables: "work", invoices: "work", control: "work", kpis: "work", dashboards: "work", review: "work", alerts: "work", reports: "work", office: "work", overview: "work", ask: "work",
+  dashboard: "work", missions: "work", decisions: "work", messenger: "work", briefing: "work", boards: "work", receivables: "work", invoices: "work", control: "work", kpis: "work", dashboards: "work", review: "work", alerts: "work", reports: "work", office: "work", overview: "work", ask: "work",
   agents: "automation", tools: "automation", queues: "automation", jobs: "automation", activity: "automation",
   rules: "admin", audit: "admin", permissions: "admin", admin: "admin", sync: "admin", settings: "admin",
 };
@@ -106,10 +107,10 @@ export function landingFor(capabilities: readonly string[]): string {
 }
 
 // The first real screen of a role that has no Overview, and where a missing page sends people back to. The Overview, the Dashboard and the
-// missions, the control tower, acceptance & KPIs, the briefing, the executive dashboard, the insight board, accounting & collections, the invoices and
+// missions, the decision log, the control tower, acceptance & KPIs, the briefing, the executive dashboard, the insight board, accounting & collections, the invoices and
 // the reports are in the menu but are never this fallback, so adding them did not change where anyone falls back to.
 export function homeFor(capabilities: readonly string[]): string {
-  const list = screensFor(capabilities).filter((s) => !["settings", "dashboard", "overview", "missions", "messenger", "control", "kpis", "boards", "briefing", "receivables", "invoices", "reports", "dashboards"].includes(s.key));
+  const list = screensFor(capabilities).filter((s) => !["settings", "dashboard", "overview", "missions", "decisions", "messenger", "control", "kpis", "boards", "briefing", "receivables", "invoices", "reports", "dashboards"].includes(s.key));
   if (list.length === 0 && capabilities.includes("use_messenger")) return "/messenger"; // staff: it is all they have
   return (list[0] ?? SCREENS[SCREENS.length - 1]).path;
 }

@@ -24,6 +24,16 @@ def clean(value):
     return (value.strip() or None) if isinstance(value, str) else value
 
 
+async def readable_message(session: AsyncSession, actor: User, message_id: int) -> Message:
+    """A messenger message the person can read: a member of its conversation, and not deleted. To anybody else it does not exist (404), as in
+    the messenger itself, so a mission or a decision cannot be used to learn that a message is there. Shared by missions and decisions."""
+    msg = await session.get(Message, message_id)
+    member = await session.get(ConversationMember, (msg.conversation_id, actor.id)) if msg is not None else None
+    if msg is None or member is None or msg.deleted_at is not None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Message not found")
+    return msg
+
+
 async def get_mission(session: AsyncSession, mission_id: int, *, lock: bool = False) -> Mission:
     m = await session.get(Mission, mission_id, with_for_update=lock or None)
     if m is None:
@@ -55,12 +65,7 @@ async def create_mission(session: AsyncSession, *, actor: User, title: str, deta
     if (source == "message") != (message_id is not None):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A mission from a message names the message, and only then")
     if message_id is not None:
-        # only a message the person can read: a member of its conversation, and not deleted. To anybody else it does not exist (404), as in
-        # the messenger itself, so a mission cannot be used to learn that a message is there
-        msg = await session.get(Message, message_id)
-        member = await session.get(ConversationMember, (msg.conversation_id, actor.id)) if msg is not None else None
-        if msg is None or member is None or msg.deleted_at is not None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Message not found")
+        await readable_message(session, actor, message_id)
     if finding_id is not None:
         f = await session.get(Finding, finding_id)
         if f is None:

@@ -92,6 +92,9 @@ RULES: dict[str, object] = {
     "POST /reminders": C.VIEW_MISSIONS,  # one's own private reminders: the auditor too
     "POST /reminders/{reminder_id}/done": C.VIEW_MISSIONS,
     "POST /missions": C.WORK_MISSIONS,
+    "GET /decisions": C.VIEW_MISSIONS,  # the decision log (SOW S06, 2026-12-19): read by everyone who sees missions
+    "POST /decisions": C.WORK_MISSIONS,
+    "POST /decisions/{decision_id}/withdraw": C.WORK_MISSIONS,
     "PATCH /missions/{mission_id}": C.WORK_MISSIONS,
     "POST /missions/{mission_id}/move": C.WORK_MISSIONS,
     "POST /missions/{mission_id}/block": C.WORK_MISSIONS,

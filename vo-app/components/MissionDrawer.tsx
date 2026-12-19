@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { DecisionForm } from "@/components/DecisionForm";
 import { Drawer } from "@/components/Drawer";
 import { RecordNo } from "@/components/FillNodes";
 import { MissionForm } from "@/components/MissionForm";
 import { apiFetch } from "@/lib/api";
+import { decisionNo, type Decision, type Log } from "@/lib/decisions";
 import { useAuth } from "@/lib/auth";
 import { fill } from "@/lib/findings";
-import { formatDateTime, formatRelative } from "@/lib/format";
+import { formatDate, formatDateTime, formatRelative } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
 import { STATUSES, fromLocalInput, isClosed, missionNo, moveNeeds, reopensRoutine, routineOf, type MissionDetail, type MissionEvent, type MissionStatus, type Person } from "@/lib/missions";
 import { routineNo } from "@/lib/schedules";
@@ -38,6 +40,8 @@ export function MissionDrawer({ id, moveTo, people, canWork, onClose, onChanged 
   const [note, setNote] = useState("");
   const [remindAt, setRemindAt] = useState<string | null>(null);
   const [reminded, setReminded] = useState(false);
+  const [decisions, setDecisions] = useState<Decision[] | null>(null); // the decisions about this mission (the decision log, 2026-12-19)
+  const [deciding, setDeciding] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -49,6 +53,15 @@ export function MissionDrawer({ id, moveTo, people, canWork, onClose, onChanged 
     }
   }, [id]);
   useEffect(() => { void load(); }, [load]);
+  const loadDecisions = useCallback(async () => {
+    try {
+      const r = await apiFetch(`/decisions?mission_id=${id}`);
+      if (r.ok) setDecisions(((await r.json()) as Log).items);
+    } catch {
+      // the section stays hidden: the mission itself is what the drawer is for
+    }
+  }, [id]);
+  useEffect(() => { void loadDecisions(); }, [loadDecisions]);
   useEffect(() => { if (moveTo) setTo(moveTo); }, [moveTo]);
 
   async function send(path: string, body: unknown): Promise<boolean> {
@@ -200,6 +213,25 @@ export function MissionDrawer({ id, moveTo, people, canWork, onClose, onChanged 
           )}
         </div>
 
+        {decisions !== null && (
+          <section aria-labelledby="ms-decisions-title" className="ms-decisions">
+            <h3 id="ms-decisions-title">{t.decisions.mission.title}</h3>
+            {decisions.length === 0 ? <p className="muted small">{t.decisions.mission.none}</p> : (
+              <ul>
+                {decisions.map((d) => (
+                  <li key={d.id} data-withdrawn={d.withdrawn ? "true" : undefined}>
+                    <Link className="link num" href="/decisions" dir="ltr">{decisionNo(d.id)}</Link>{" "}
+                    <span dir="auto">{d.text}</span>
+                    <small className="muted"> · {d.decided_by.name} · <bdi dir="ltr">{formatDate(d.decided_on, lang, "UTC")}</bdi>
+                      {d.standing && <> · {t.decisions.standing}</>}{d.withdrawn && <> · {t.decisions.withdrawn}</>}</small>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {canWork && <button type="button" className="btn btn-quiet" onClick={() => setDeciding(true)}>{t.decisions.mission.record}</button>}
+          </section>
+        )}
+
         <section aria-labelledby="ms-trail-title">
           <h3 id="ms-trail-title">{m.trailTitle}</h3>
           {canWork && (
@@ -219,6 +251,7 @@ export function MissionDrawer({ id, moveTo, people, canWork, onClose, onChanged 
           </ul>
         </section>
       </div>
+      {deciding && <DecisionForm draft={{ mission_id: x.id }} missionTitle={x.title} onClose={() => setDeciding(false)} onSaved={() => { setDeciding(false); void loadDecisions(); }} />}
       {editing && <MissionForm mission={x} people={people} onClose={() => setEditing(false)} onSaved={(d) => { setX(d); setEditing(false); onChanged(); }} />}
     </Drawer>
   );

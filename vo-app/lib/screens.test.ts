@@ -23,16 +23,16 @@ describe("menu by role", () => {
     }
   });
   it("management: dashboard, overview, the insight board, the control tower, findings, reports and the audit summary", () => {
-    expect(keys(ROLES.management)).toEqual(["dashboard", "overview", "missions", "messenger", "briefing", "dashboards", "boards", "receivables", "invoices", "control", "kpis", "alerts", "reports", "audit", "permissions", "settings"]);
+    expect(keys(ROLES.management)).toEqual(["dashboard", "overview", "missions", "decisions", "messenger", "briefing", "dashboards", "boards", "receivables", "invoices", "control", "kpis", "alerts", "reports", "audit", "permissions", "settings"]);
   });
   it("reviewer: dashboard, overview, the insight board, My queue, findings and rules; no Automation group, no admin, no control tower", () => {
-    expect(keys(ROLES.reviewer)).toEqual(["dashboard", "overview", "missions", "messenger", "briefing", "dashboards", "boards", "receivables", "invoices", "review", "alerts", "reports", "rules", "audit", "settings"]);
+    expect(keys(ROLES.reviewer)).toEqual(["dashboard", "overview", "missions", "decisions", "messenger", "briefing", "dashboards", "boards", "receivables", "invoices", "review", "alerts", "reports", "rules", "audit", "settings"]);
   });
   it("auditor: read-only screens", () => {
-    expect(keys(ROLES.auditor)).toEqual(["dashboard", "overview", "missions", "messenger", "briefing", "dashboards", "boards", "receivables", "invoices", "alerts", "reports", "rules", "audit", "permissions", "settings"]);
+    expect(keys(ROLES.auditor)).toEqual(["dashboard", "overview", "missions", "decisions", "messenger", "briefing", "dashboards", "boards", "receivables", "invoices", "alerts", "reports", "rules", "audit", "permissions", "settings"]);
   });
   it("icx admin: the Dashboard, the insight board (it has view_dashboards, decided 2026-12-06), the control tower, the Automation group, rules, audit, admin, sync status and settings (no Overview: that needs findings)", () => {
-    expect(keys(ROLES.icx_admin)).toEqual(["dashboard", "missions", "messenger", "briefing", "dashboards", "boards", "receivables", "invoices", "control", "kpis", "reports", "agents", "tools", "queues", "jobs", "activity", "rules", "audit", "permissions", "admin", "sync", "settings"]);
+    expect(keys(ROLES.icx_admin)).toEqual(["dashboard", "missions", "decisions", "messenger", "briefing", "dashboards", "boards", "receivables", "invoices", "control", "kpis", "reports", "agents", "tools", "queues", "jobs", "activity", "rules", "audit", "permissions", "admin", "sync", "settings"]);
   });
   it("owner: every screen management and the ICX admin have, and nothing more; lands on the Overview", () => {
     const both = new Set([...keys(ROLES.management), ...keys(ROLES.icx_admin)]);

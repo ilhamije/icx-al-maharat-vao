@@ -813,3 +813,19 @@ html[lang="en"] .br-paper h3 { letter-spacing: .14em; text-transform: uppercase;
 .ms-person-closed summary:hover { color: var(--text); }
 .ms-person-closed[open] summary { border-block-end: 1px solid var(--border); }
 .ms-idle { margin: 0; }
+
+/* The decision log (SOW S06, 2026-12-19): one decision per row; a withdrawn one stays, quieter, with its reason. */
+.dl-item { display: grid; gap: var(--sp-1); padding: var(--sp-3) var(--sp-4); }
+.dl-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.dl-when { margin-inline-start: auto; font-size: var(--fs-sm); color: var(--muted); }
+.dl-when b { color: var(--text); font-weight: 600; }
+.dl-text { margin: 0; font-size: var(--fs-md); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dl-item[data-withdrawn="true"] .dl-text { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+.dl-links { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); margin: 0; }
+.dl-item > p { margin: 0; }
+.dl-withdrawn { padding: var(--sp-2) var(--sp-3); background: var(--surface-subtle); border-radius: var(--radius-sm); }
+.dl-withdraw { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-2); }
+.dl-withdraw .field { margin: 0; min-width: min(320px, 100%); }
+.dl-withdraw-btn { justify-self: start; min-height: 32px; padding-block: 0; }
+.ms-decisions ul { list-style: none; margin: 0 0 var(--sp-2); padding: 0; display: grid; gap: var(--sp-2); }
+.ms-decisions li[data-withdrawn="true"] > span { color: var(--muted); text-decoration: line-through; }

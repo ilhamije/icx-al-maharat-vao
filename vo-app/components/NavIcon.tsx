@@ -4,6 +4,7 @@ import type { ScreenKey } from "@/lib/screens";
 const PATHS: Record<ScreenKey, string[]> = {
   dashboard: ["M3 4h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z", "M8 21h8", "M12 17v4", "M6 12l3-3 3 3 5-5"],
   missions: ["M4 4h4v16H4z", "M10 4h4v10h-4z", "M16 4h4v13h-4z"],
+  decisions: ["M9 3h6l1 4H8z", "M5 7h14v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z", "M9 12h6", "M9 16h4"],
   messenger: ["M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z", "M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"],
   office: ["M3 3h7v7H3z", "M14 3h7v7h-7z", "M14 14h7v7h-7z", "M3 14h7v7H3z"],
   overview: ["M3 3h7v7H3z", "M14 3h7v7h-7z", "M14 14h7v7h-7z", "M3 14h7v7H3z"],

@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { DecisionForm } from "@/components/DecisionForm";
 import { MissionForm } from "@/components/MissionForm";
 import { apiFetch } from "@/lib/api";
+import { decisionDraftOf, decisionNo } from "@/lib/decisions";
 import { useAuth } from "@/lib/auth";
 import { fill } from "@/lib/findings";
 import { formatDateTime } from "@/lib/format";
@@ -47,6 +49,8 @@ export function MessageItem({ message: x, me, members, archived, compact, hasNew
   const [mode, setMode] = useState<"read" | "edit" | "remove" | "remind">("read");
   const [making, setMaking] = useState(false);
   const [made, setMade] = useState<number | null>(null);
+  const [deciding, setDeciding] = useState(false);
+  const [decided, setDecided] = useState<number | null>(null);
   const [remText, setRemText] = useState("");
   const [remWhen, setRemWhen] = useState("");
   const [reminded, setReminded] = useState<string | null>(null);
@@ -126,6 +130,8 @@ export function MessageItem({ message: x, me, members, archived, compact, hasNew
         </form>
       )}
       {made !== null && <p role="status" className="small mg-made">{m.missionMade} <Link className="link" href={`/missions?m=${made}`}><bdi dir="ltr">{missionNo(made)}</bdi></Link></p>}
+      {decided !== null && <p role="status" className="small mg-made">{m.decisionMade} <Link className="link" href="/decisions"><bdi dir="ltr">{decisionNo(decided)}</bdi></Link></p>}
+      {deciding && <DecisionForm draft={decisionDraftOf(x)} onClose={() => setDeciding(false)} onSaved={(saved) => { setDecided(saved.id); setDeciding(false); }} />}
       {reminded && <p role="status" className="small mg-made">{fill(m.remind.made, { when: formatDateTime(reminded, lang) })} <Link className="link" href="/missions">{m.remind.where}</Link></p>}
       {making && (
         <MissionForm draft={missionDraftOf(x, m.fromLine, writtenAt(x.created_at, lang))} onClose={() => setMaking(false)}
@@ -155,6 +161,7 @@ export function MessageItem({ message: x, me, members, archived, compact, hasNew
             {mine && !archived && <button type="button" onClick={() => { setText(x.body); setMode("edit"); }}>{m.edit}</button>}
             {mine && <button type="button" onClick={() => setMode("remove")}>{m.remove}</button>}
             {canWork && <button type="button" onClick={() => { setOpen(false); setMaking(true); }}>{m.toMission}</button>}
+            {canWork && <button type="button" onClick={() => { setOpen(false); setDeciding(true); }}>{m.toDecision}</button>}
             {canRemind && (
               <button type="button" onClick={() => { setOpen(false); setRemText(messageTitle(x.body)); setRemWhen(tomorrowAtNine()); setMode("remind"); }}>{m.remindMe}</button>
             )}
