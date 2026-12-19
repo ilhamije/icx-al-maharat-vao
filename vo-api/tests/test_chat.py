@@ -280,3 +280,58 @@ async def test_anthropic_client_shape_and_error_hides_body():
     with pytest.raises(LLMError) as e:
         await bad.complete("s", [], [])
     assert "k-123" not in str(e.value) and "BODY" not in str(e.value)
+    assert str(e.value) == "model returned HTTP 500" and e.value.audit_detail() == {"status": 500}
+
+
+def refusing(status, body, headers=None, key="sk-ant-api03-SECRETKEY"):
+    """A real client whose provider answers `status` with `body` (a dict is sent as JSON, a str as text)."""
+    def handler(req):
+        if isinstance(body, str):
+            return httpx.Response(status, text=body, headers=headers)
+        return httpx.Response(status, json=body, headers=headers)
+    return AnthropicLLM(key, "m", client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+
+
+async def test_a_refusal_carries_the_providers_type_and_message():
+    # known-bugs/007: the 18 Dec refusal ("not scoped to a workspace") could not be read from the server
+    body = {"type": "error", "error": {"type": "invalid_request_error", "message": "This API key is not scoped to a workspace, so this "
+                                       "request must include the anthropic-workspace-id header"}}
+    with pytest.raises(LLMError) as e:
+        await refusing(400, body, headers={"request-id": "req_011ABC"}).complete("s", [{"role": "user", "content": "secret q"}], [])
+    err = e.value
+    assert str(err) == ("model returned HTTP 400 (invalid_request_error): This API key is not scoped to a workspace, so this request must "
+                        "include the anthropic-workspace-id header [request req_011ABC]")
+    assert err.audit_detail() == {"status": 400, "error_type": "invalid_request_error", "request_id": "req_011ABC",
+                                  "error_message": body["error"]["message"]}
+    assert "secret" not in str(err)
+
+
+async def test_a_refusal_never_carries_the_key_and_stays_one_short_line():
+    key = "sk-ant-api03-SECRETKEY"
+    long = f"line one\nline two {key} and another sk-ant-admin01-OTHERKEY " + "x" * 400
+    with pytest.raises(LLMError) as e:
+        await refusing(401, {"type": "error", "error": {"type": "authentication_error", "message": long}}, key=key).complete("s", [], [])
+    msg = e.value.provider_message
+    assert "SECRETKEY" not in str(e.value) and "OTHERKEY" not in str(e.value) and "[key]" in msg
+    assert "\n" not in str(e.value) and msg.startswith("line one line two [key]")
+    assert len(msg) == 200 and msg.endswith("…")
+
+
+@pytest.mark.parametrize("body", ["<html>bad gateway</html>", "", {"error": "overloaded"}, {"error": {"type": 5, "message": None}},
+                                  ["not", "a", "dict"]])
+async def test_a_refusal_in_an_unexpected_shape_adds_nothing(body):
+    with pytest.raises(LLMError) as e:
+        await refusing(529, body).complete("s", [], [])
+    assert str(e.value) == "model returned HTTP 529" and e.value.audit_detail() == {"status": 529}
+
+
+async def test_the_failed_question_audit_row_names_the_providers_reason(client, make_user, login, synced, sessionmaker):
+    use([LLMError("model returned HTTP 400 (invalid_request_error): no credit", status=400, error_type="invalid_request_error",
+                  provider_message="Your credit balance is too low", request_id="req_1")])
+    r = await client.post("/chat", json={"message": "secret question"}, headers=await headers(make_user, login))
+    assert r.status_code == 502 and "credit" not in r.text  # the person sees the plain sentence; the reason is for the office's admins
+    async with sessionmaker() as s:
+        ev = (await s.execute(select(AuditEvent).where(AuditEvent.event == "question_failed"))).scalar_one()
+    assert ev.detail["reason"] == "LLMError" and ev.detail["status"] == 400 and ev.detail["error_type"] == "invalid_request_error"
+    assert ev.detail["error_message"] == "Your credit balance is too low" and ev.detail["request_id"] == "req_1"
+    assert "secret" not in str(ev.detail)

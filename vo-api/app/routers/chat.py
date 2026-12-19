@@ -412,9 +412,11 @@ async def chat(
             await session.delete(a)
         spend.record(session, user_id=user.id, department=CHAT_DEPARTMENT, purpose="chat", model=model, usage=turn.usage, calls=turn.steps,
                      ok=False, ref=f"chat_session:{conv.id}" if conv else None)
+        # the provider's own error type and message, when it refused (known-bugs/007); never the question
+        provider = exc.audit_detail() if isinstance(exc, LLMError) else {}
         audit(session, "question_failed", user=user, request=request,
               detail={"reason": type(exc).__name__, "session": str(conv.id) if conv else None, "steps": turn.steps,
-                      "ms": elapsed_ms(started), **turn.usage})
+                      "ms": elapsed_ms(started), **turn.usage, **provider})
         await session.commit()
         raise HTTPException(502, "The assistant could not answer right now. Try again in a moment.") from None
 
