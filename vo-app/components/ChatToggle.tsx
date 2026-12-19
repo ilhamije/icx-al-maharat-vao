@@ -5,7 +5,7 @@ import { AgentMark } from "@/components/AgentMark";
 import { useChatPane } from "@/lib/chatDock";
 import { useI18n } from "@/lib/i18n/provider";
 
-// The header button that opens and closes the chat pane beside the sidebar. Shown only to roles that may use Ask the Accountant (view_dashboards).
+// The header button that opens and closes the chat pane beside the rail. Shown only to roles that may use Ask the Accountant (view_dashboards).
 // Ctrl K (⌘K on a Mac) opens the pane from any page, as the scope of work's command bar asks ("⌘K from anywhere"); the pane focuses its input.
 export function ChatToggle() {
   const { t } = useI18n();

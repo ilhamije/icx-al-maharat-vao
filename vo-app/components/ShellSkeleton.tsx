@@ -7,12 +7,11 @@ export function ShellSkeleton() {
   const { t } = useI18n();
   return (
     <div className="shell" role="status" aria-busy="true" aria-label={t.shell.loading}>
-      <nav className="sidebar" aria-hidden="true">
-        <div className="brand">{t.appName}</div>
-        {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="skeleton skeleton-nav" />)}
+      <nav className="rail" aria-hidden="true">
+        {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="skeleton skeleton-rail" />)}
       </nav>
       <div className="main">
-        <header className="topbar" aria-hidden="true"><div className="spacer" /></header>
+        <header className="topbar" aria-hidden="true"><span className="top-brand"><b>{t.appName}</b></span><div className="spacer" /></header>
         <main className="content" aria-hidden="true">
           <div className="skeleton skeleton-title" />
           <div className="skeleton skeleton-block" />

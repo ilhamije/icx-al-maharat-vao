@@ -119,3 +119,42 @@ export function homeFor(capabilities: readonly string[]): string {
 export function backTarget(capabilities: readonly string[]): string {
   return capabilities.includes("decide_findings") ? "/review" : homeFor(capabilities);
 }
+
+// The Diwan rail (design/Diwan-Handoff/docs/DESIGN-SYSTEM.md, "the shell", 2026-12-20): a few sections, not one item per screen. A section
+// with more than one screen shows them as tabs at the top of the page (Diwan's .dtabs, as its Departments and Governance do). Every screen is
+// in exactly one section; settings is the rail's foot. A phone shows the sections as a bottom bar: the first four, then More.
+export type SectionKey = "home" | "missions" | "messenger" | "finance" | "reports" | "alerts" | "control" | "automation" | "admin" | "settings";
+export const SECTIONS: { key: SectionKey; screens: ScreenKey[] }[] = [
+  { key: "home", screens: ["overview", "dashboard"] },
+  { key: "missions", screens: ["missions", "decisions"] },
+  { key: "messenger", screens: ["messenger"] },
+  { key: "finance", screens: ["invoices", "receivables"] },
+  { key: "reports", screens: ["briefing", "dashboards", "boards", "reports"] },
+  { key: "alerts", screens: ["review", "alerts"] },
+  { key: "control", screens: ["control", "kpis", "rules", "permissions", "audit"] },
+  { key: "automation", screens: ["agents", "tools", "queues", "jobs", "activity"] },
+  { key: "admin", screens: ["admin", "sync"] },
+  { key: "settings", screens: ["settings"] },
+];
+
+export type Section = { key: SectionKey; screens: Screen[] };
+
+// The sections this person has, each with the screens of it they may open (in the section's order). A section with none is left out.
+export function sectionsFor(screens: readonly Screen[]): Section[] {
+  return SECTIONS.map((sec) => ({
+    key: sec.key,
+    screens: sec.screens.map((k) => screens.find((s) => s.key === k)).filter((s): s is Screen => s !== undefined),
+  })).filter((sec) => sec.screens.length > 0);
+}
+
+// The section of the page being shown, if any (a page under a screen counts, as in isCurrent).
+export function currentSection(sections: readonly Section[], pathname: string): Section | undefined {
+  return sections.find((sec) => sec.screens.some((s) => isCurrent(pathname, s.path)));
+}
+
+// The phone's bottom bar: up to five places. With more than five sections, the first four and a More button for the rest.
+export const BAR_MAX = 5;
+export function splitForBar<T>(items: readonly T[]): { bar: T[]; more: T[] } {
+  if (items.length <= BAR_MAX) return { bar: [...items], more: [] };
+  return { bar: items.slice(0, BAR_MAX - 1), more: items.slice(BAR_MAX - 1) };
+}

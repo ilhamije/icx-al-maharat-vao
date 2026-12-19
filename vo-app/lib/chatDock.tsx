@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
-// The chat lives in a pane beside the sidebar. The Shell draws the pane (an element) and publishes it here as the slot; the chat widget draws its
+// The chat lives in a pane beside the rail. The Shell draws the pane (an element) and publishes it here as the slot; the chat widget draws its
 // panel into that element. The header button flips `open`. The widget itself stays mounted while the pane is closed, so the conversation is kept
 // while people move between pages. Whether the pane is open is a per-browser convenience, saved in localStorage and never required.
 const OPEN_KEY = "vo_chat_open";
@@ -89,7 +89,7 @@ export function usePendingQuestion(): { pending: string | null; takePending: () 
   return { pending, takePending };
 }
 
-// The element the Shell renders beside the sidebar. `hidden` while closed: the panel inside it stays mounted.
+// The element the Shell renders beside the rail. `hidden` while closed: the panel inside it stays mounted.
 export function ChatPaneSlot({ className, label }: { className?: string; label: string }) {
   const { setSlot, open } = useContext(Ctx);
   return <aside className={className} ref={setSlot} hidden={!open} aria-label={label} data-open={open} />;

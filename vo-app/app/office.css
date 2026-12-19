@@ -8,7 +8,7 @@
 .office-side { grid-area: side; display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
 .office-side > .card + .card { margin-block-start: 0; }
 /* by the width of the page area (the content container, globals.css), not of the window: a docked chat pane narrows it too. Every page's columns
-   below follow the same rule; a window width less the sidebar (212 px up to 1100, then 248) and 48 px of padding is the page area. */
+   below follow the same rule; a window width less the rail (84 px) and 48 px of padding is the page area. */
 @container content (max-width: 968px) { .office { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "side" "main"; } } /* what needs you before the floor */
 
 /* ---- Head: greeting, date and count; the command bar; whether the books are fresh ---- */
@@ -58,7 +58,7 @@ html[lang="ar"] .of-hello h2 { letter-spacing: 0; }
 .of-pulse-fig small { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); margin-inline-start: var(--sp-1); letter-spacing: 0; }
 .of-pulse-sub { color: var(--muted); font-size: var(--fs-xs); }
 .of-pulse-how { margin: var(--sp-3) 0 0; color: var(--muted); font-size: var(--fs-xs); line-height: var(--lh-snug); }
-@container content (max-width: 840px) { .of-kcards { grid-template-columns: repeat(2, minmax(0, 1fr)); } } /* the page area, as for .office: 840 px is a 1100 px window beside the narrow sidebar */
+@container content (max-width: 840px) { .of-kcards { grid-template-columns: repeat(2, minmax(0, 1fr)); } } /* the page area, as for .office: 840 px is a 970 px window beside the rail */
 @media (max-width: 520px) { /* a phone: still two by two, so the four numbers fit on one screen; the lines are left to the Overview */
   .of-kcards { gap: var(--sp-3); }
   .card.of-kcard { padding: var(--sp-3) var(--sp-4); }
@@ -451,7 +451,7 @@ html[lang="en"] .br-paper h3 { letter-spacing: .14em; text-transform: uppercase;
 
 /* Printing the briefing: only the document, on white, whatever the look on screen. */
 @media print {
-  .sidebar, .topbar, .chat-toggle, .chat-panel, .br-bar, .br-side, .banner { display: none !important; }
+  .rail, .bottom-bar, .section-tabs, .topbar, .chat-toggle, .chat-panel, .br-bar, .br-side, .banner { display: none !important; }
   .shell, .main, .content { display: block !important; margin: 0 !important; padding: 0 !important; background: none !important; }
   .br-wrap { display: block; }
   /* the light look's colours on paper, also when the screen is dark (light grey text would print faint) */

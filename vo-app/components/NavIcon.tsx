@@ -1,4 +1,4 @@
-import type { ScreenKey } from "@/lib/screens";
+import type { ScreenKey, SectionKey } from "@/lib/screens";
 
 // One line icon per screen (24 px grid, drawn with the text colour). Decorative: the link text carries the name.
 const PATHS: Record<ScreenKey, string[]> = {
@@ -36,6 +36,28 @@ export function NavIcon({ name }: { name: ScreenKey }) {
   return (
     <svg className="nav-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
       {PATHS[name].map((d, i) => <path key={i} d={d} />)}
+    </svg>
+  );
+}
+
+// The rail's sections (lib/screens.ts SECTIONS): most borrow the icon of their main screen; home, alerts and control get their own.
+const SECTION_PATHS: Record<SectionKey, string[]> = {
+  home: ["M3 10.5 12 3l9 7.5", "M5 9v12h14V9", "M10 21v-6h4v6"],
+  missions: PATHS.missions,
+  messenger: PATHS.messenger,
+  finance: PATHS.receivables,
+  reports: PATHS.dashboards,
+  alerts: ["M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9", "M13.73 21a2 2 0 0 1-3.46 0"],
+  control: ["M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z", "M9 12l2 2 4-4"],
+  automation: PATHS.agents,
+  admin: PATHS.admin,
+  settings: PATHS.settings,
+};
+
+export function SectionIcon({ name, size = 22 }: { name: SectionKey; size?: number }) {
+  return (
+    <svg className="nav-icon" viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      {SECTION_PATHS[name].map((d, i) => <path key={i} d={d} />)}
     </svg>
   );
 }

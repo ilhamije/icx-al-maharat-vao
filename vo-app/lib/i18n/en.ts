@@ -7,7 +7,18 @@ export const en = {
   languageName: { ar: "العربية", en: "English" },
 
   login: {
-    tagline: "Your virtual accounting office.",
+    tagline: "Sales, money owed, missions and your team, in one office.",
+    points: [
+      "Figures read from Odoo and checked against it every 20 minutes.",
+      "Ask in Arabic or English: every answer shows where it came from.",
+      "Missions and decisions keep who did what, and when.",
+    ],
+    usernameHint: "Your username is the part of your email before the @.",
+    capsLock: "Caps Lock is on.",
+    forgot: "Forgot your password? Ask your administrator to set a new one.",
+    lockNote: "After 5 wrong tries, sign-in pauses for 15 minutes.",
+    tooMany: "Too many tries. Wait a few minutes, then try again.",
+    server: "The server had a problem. Try again in a moment.",
     showPassword: "Show",
     hidePassword: "Hide",
     title: "Sign in",
@@ -140,6 +151,24 @@ export const en = {
     offlineTitle: "Cannot reach the server",
     offlineBody: "The server did not answer. You are still signed in. Check your connection and try again.",
     retry: "Try again",
+    more: "More",
+    moreTitle: "All sections",
+    close: "Close",
+    sectionTabs: "Pages in {section}",
+    home: "Home",
+  },
+
+  sections: {
+    home: "Home",
+    missions: "Missions",
+    messenger: "Messages",
+    finance: "Finance",
+    reports: "Reports",
+    alerts: "Alerts",
+    control: "Control",
+    automation: "Automation",
+    admin: "Admin",
+    settings: "Settings",
   },
 
 

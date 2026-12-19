@@ -13,7 +13,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import { useCurrentPageContext } from "@/lib/pageContext";
 import { useChat } from "@/lib/useChat";
 
-// "Ask the Accountant": the chat pane beside the sidebar. Mounted once in the Shell, so the conversation is kept while people move between pages
+// "Ask the Accountant": the chat pane beside the rail. Mounted once in the Shell, so the conversation is kept while people move between pages
 // and while the pane is closed. The pane is opened by the button in the header (see ChatToggle); this component only draws the panel into it.
 export function ChatWidget() {
   const { t, lang } = useI18n();

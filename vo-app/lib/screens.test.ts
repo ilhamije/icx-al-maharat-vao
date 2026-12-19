@@ -141,3 +141,26 @@ describe("the menu item of the page being shown", () => {
     expect(groupOf("reports")).toBe("work");
   });
 });
+
+describe("the Diwan rail's sections", () => {
+  it("every screen in the menu is in exactly one section", async () => {
+    const { SCREENS, SECTIONS } = await import("./screens");
+    for (const s of SCREENS.filter((x) => x.built)) {
+      expect(SECTIONS.filter((sec) => sec.screens.includes(s.key)).length, s.key).toBe(1);
+    }
+  });
+  it("a person sees only the sections with a screen they may open, and the section of a sub-page", async () => {
+    const { sectionsFor, currentSection } = await import("./screens");
+    const staff = sectionsFor(screensFor(["use_messenger"]));
+    expect(staff.map((s) => s.key)).toEqual(["messenger", "settings"]);
+    const all = sectionsFor(screensFor(["view_dashboards", "view_findings", "decide_findings", "view_missions", "use_messenger", "view_control", "manage_users", "view_automation", "view_rules", "read_audit_log", "view_permissions"]));
+    expect(currentSection(all, "/invoices/statement")?.key).toBe("finance");
+    expect(currentSection(all, "/kpis")?.key).toBe("control");
+    expect(currentSection(all, "/nowhere")).toBeUndefined();
+  });
+  it("the phone's bar holds five places: four sections and More when there are more", async () => {
+    const { splitForBar } = await import("./screens");
+    expect(splitForBar([1, 2, 3, 4, 5])).toEqual({ bar: [1, 2, 3, 4, 5], more: [] });
+    expect(splitForBar([1, 2, 3, 4, 5, 6, 7])).toEqual({ bar: [1, 2, 3, 4], more: [5, 6, 7] });
+  });
+});
