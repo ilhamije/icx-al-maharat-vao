@@ -163,6 +163,15 @@ html[lang="ar"] .of-hello h2 { letter-spacing: 0; }
 html[lang="en"] .ct-table th { text-transform: uppercase; letter-spacing: .06em; }
 .ct-table td { padding: var(--sp-3) var(--sp-5); border-block-end: 1px solid var(--border); vertical-align: middle; line-height: var(--lh-snug); }
 .ct-table tr:last-child td { border-block-end: 0; }
+/* a phone: three columns left one or two words a line (found 19 Dec 2026); each action becomes a row of its own: the action and its level, the evidence under them */
+@container content (max-width: 560px) {
+  .ct-table thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .ct-table, .ct-table tbody { display: block; }
+  .ct-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-1) var(--sp-3); align-items: center; padding: var(--sp-3) var(--sp-5); border-block-end: 1px solid var(--border); }
+  .ct-table tr:last-child { border-block-end: 0; }
+  .ct-table td { display: block; padding: 0; border: 0; }
+  .ct-table td:nth-child(3) { grid-column: 1 / -1; font-size: var(--fs-xs); }
+}
 
 /* the level and state colours: the scope's green / amber / blue / red, on their tints */
 .ct-tone-ok { --tone: var(--ok); --tone-bg: var(--ok-bg); }
@@ -472,6 +481,23 @@ html[lang="en"] .br-paper h3 { letter-spacing: .14em; text-transform: uppercase;
 .iv-type { display: block; font-size: var(--fs-xs); }
 .iv-late { color: var(--danger); font-size: var(--fs-xs); font-weight: 600; }
 .iv-table .iv-late { display: block; }
+/* a phone: seven columns needed a sideways swipe that nothing showed, so the amounts and the status were off screen (found 19 Dec 2026).
+   Each invoice becomes a card: number and status, the customer, the dates, the amounts; each date and amount says what it is (data-label). */
+@container content (max-width: 560px) {
+  .iv-table thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .iv-table, .iv-table tbody { display: block; }
+  .iv-table tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "num status" "who who" "date due" "total open"; gap: var(--sp-1) var(--sp-3); padding-block: var(--sp-3); border-block-end: 1px solid var(--border); }
+  .iv-table tr:last-child { border-block-end: 0; }
+  .iv-table td { display: block; padding: 0; border: 0; white-space: normal; min-inline-size: 0; }
+  .iv-table td:nth-child(1) { grid-area: num; }
+  .iv-table td:nth-child(2) { grid-area: who; min-inline-size: 0; }
+  .iv-table td:nth-child(3) { grid-area: date; }
+  .iv-table td:nth-child(4) { grid-area: due; text-align: end; }
+  .iv-table td:nth-child(5) { grid-area: total; text-align: start; }
+  .iv-table td:nth-child(6) { grid-area: open; }
+  .iv-table td:nth-child(7) { grid-area: status; text-align: end; }
+  .iv-table td[data-label]::before { content: attr(data-label); display: block; color: var(--muted); font-size: var(--fs-xs); }
+}
 .iv-back { justify-self: start; font-size: var(--fs-sm); }
 /* one invoice: the facts beside the four figures, then the lines and the payments full width */
 .iv-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: var(--sp-4); align-items: start; }
@@ -666,12 +692,21 @@ html[lang="en"] .br-paper h3 { letter-spacing: .14em; text-transform: uppercase;
 .mg-actions button:focus-visible { outline-offset: -2px; }
 .mg-msg:is(:hover, :focus-within, [data-actions="true"]) .mg-actions { opacity: 1; pointer-events: auto; }
 .mg-more { display: none; }
-/* a touch screen has no hover: a button on each message opens its actions, under the text */
+/* a touch screen has no hover, and a narrow pane has no room for the bar over the text: a button on each message opens its actions under the
+   text, wrapping onto more lines when they do not fit (found 19 Dec 2026: the seven actions on your own message ran off the edge of a phone,
+   and the bar over the text hid the message it acts on). The same rules twice: a media query and a container query cannot be joined. */
 @media (hover: none) {
   .mg-more { display: grid; place-items: center; position: absolute; inset-block-start: 0; inset-inline-end: 0; width: 40px; height: 36px; background: transparent; border: 0; color: var(--muted); }
   .mg-msg[data-compact="true"] .mg-text { padding-inline-end: var(--sp-8); }
   .mg-msg .mg-actions { display: none; }
-  .mg-msg[data-actions="true"] .mg-actions { display: flex; position: static; width: fit-content; margin-block-start: var(--sp-1); margin-inline-start: 34px; }
+  .mg-msg[data-actions="true"] .mg-actions { display: flex; flex-wrap: wrap; position: static; width: fit-content; max-inline-size: calc(100% - 34px); margin-block-start: var(--sp-1); margin-inline-start: 34px; }
+  .mg-actions button { min-height: 40px; }
+}
+@container content (max-width: 560px) {
+  .mg-more { display: grid; place-items: center; position: absolute; inset-block-start: 0; inset-inline-end: 0; width: 40px; height: 36px; background: transparent; border: 0; color: var(--muted); }
+  .mg-msg[data-compact="true"] .mg-text { padding-inline-end: var(--sp-8); }
+  .mg-msg .mg-actions { display: none; }
+  .mg-msg[data-actions="true"] .mg-actions { display: flex; flex-wrap: wrap; position: static; width: fit-content; max-inline-size: calc(100% - 34px); margin-block-start: var(--sp-1); margin-inline-start: 34px; }
   .mg-actions button { min-height: 40px; }
 }
 .mg-edit { display: grid; gap: var(--sp-2); }

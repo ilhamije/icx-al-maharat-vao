@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { barPercent, formatSpend, healthTone, levelTone, spendTone, type ControlTower as Tower, type Health } from "@/lib/control";
+import { barPercent, healthTone, levelTone, spendText, spendTone, type ControlTower as Tower, type Health } from "@/lib/control";
 import { fill } from "@/lib/findings";
 import { formatDate, formatDateTime, formatRelative } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/provider";
@@ -176,14 +176,14 @@ export function ControlTower() {
                   </div>
                   <b className="num">{d.percent === null ? "-" : `${Math.round(d.percent)}%`}</b>
                   <small className="muted ct-bar-of">
-                    {fill(c.spend.of, { spent: formatSpend(d.spent, lang), cap: formatSpend(d.cap, lang) })}
+                    {fill(c.spend.of, { spent: spendText(d.spent, lang), cap: spendText(d.cap, lang) })}
                     {" · "}{countText(c.spend.calls, d.calls, lang)}
                     {d.blocked && <> · <span className="ct-text-bad">{c.spend.reached}</span></>}
                   </small>
                 </div>
               ))}
               <p className="ct-note ct-today">
-                {fill(c.spend.today, { spent: formatSpend(data.spend.today.spent, lang), cap: formatSpend(data.spend.today.cap, lang) })}
+                {fill(c.spend.today, { spent: spendText(data.spend.today.spent, lang), cap: spendText(data.spend.today.cap, lang) })}
                 {data.spend.today.blocked && <> · <span className="ct-text-bad">{c.spend.reached}</span></>}
               </p>
               {data.spend.people.length > 0 && (
@@ -191,7 +191,7 @@ export function ControlTower() {
                   <summary>{c.spend.byPerson}</summary>
                   <ul>
                     {data.spend.people.map((p) => (
-                      <li key={p.user_id}><span dir="auto">{p.name}</span> <span className="muted">{formatSpend(p.spent, lang)} · {countText(c.spend.calls, p.calls, lang)}</span></li>
+                      <li key={p.user_id}><span dir="auto">{p.name}</span> <span className="muted">{spendText(p.spent, lang)} · {countText(c.spend.calls, p.calls, lang)}</span></li>
                     ))}
                   </ul>
                 </details>

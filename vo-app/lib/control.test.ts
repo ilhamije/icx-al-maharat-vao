@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barPercent, formatSpend, healthTone, levelTone, spendTone } from "./control";
+import { barPercent, formatSpend, healthTone, levelTone, spendText, spendTone } from "./control";
 import { formatMoney } from "./format";
 
 describe("the control tower", () => {
@@ -15,6 +15,11 @@ describe("the control tower", () => {
     expect(healthTone("ok")).toBe("ok");
     expect(healthTone("bad")).toBe("bad");
     for (const s of ["off", "none", "unknown"] as const) expect(healthTone(s)).toBe("muted");
+  });
+  it("isolates the spend inside a sentence, so an Arabic line cannot join it to the count after it", () => {
+    for (const lang of ["en", "ar"] as const) {
+      for (const v of [0, 0.0034, 225]) expect(spendText(v, lang)).toBe(`\u2068${formatSpend(v, lang)}\u2069`);
+    }
   });
   it("writes the AI spend in riyals like every other amount, and a few tenths of a halala as less than one", () => {
     for (const lang of ["en", "ar"] as const) {

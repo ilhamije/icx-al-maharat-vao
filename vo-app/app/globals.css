@@ -129,6 +129,8 @@ h1, h2, h3, h4 { font-family: var(--font-body); margin: 0; }
 h1 { font-family: var(--font-head); } /* Diwan: Reem Kufi for the page title */
 /* its Latin space is so narrow that "Sales and customers" read as one word; the toned look has Plex Sans titles in English, which need nothing */
 html[lang="en"]:not([data-palette="toned"]) :is(h1, .of-hello h2) { word-spacing: .2em; }
+/* and its Arabic space is as narrow: "مساء الخير يا" read as "الخيريا", "لفتح هذه" as one word (found 19 Dec 2026). Every look has Reem Kufi titles in Arabic */
+html[lang="ar"] :is(h1, .of-hello h2) { word-spacing: .2em; }
 h1 { font-size: var(--fs-2xl); font-weight: 700; line-height: var(--lh-tight); letter-spacing: -.02em; margin-block-end: var(--sp-4); }
 h2 { font-size: var(--fs-lg); font-weight: 650; line-height: var(--lh-tight); letter-spacing: -.01em; margin-block-end: var(--sp-3); }
 h3 { font-size: var(--fs-md); font-weight: 600; line-height: var(--lh-snug); margin-block-end: var(--sp-2); }
@@ -285,6 +287,20 @@ html[lang="en"] thead th { font-family: var(--font-mono); font-size: var(--fs-xs
 tbody tr:last-child td { border-block-end: 0; }
 tbody tr:hover { background: color-mix(in srgb, var(--surface-subtle) 70%, transparent); }
 .table-wrap { position: relative; overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+/* Users and roles on a phone: the role, the status and Edit were off screen behind a sideways swipe that nothing showed (found 19 Dec 2026).
+   Each person becomes a card: name and Edit, the email, the role and the status. */
+@container content (max-width: 560px) {
+  .ad-users thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .ad-users, .ad-users tbody { display: block; }
+  .ad-users tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name edit" "email email" "role status"; gap: var(--sp-1) var(--sp-3); align-items: center; padding-block: var(--sp-3); border-block-end: 1px solid var(--border); }
+  .ad-users tr:last-child { border-block-end: 0; }
+  .ad-users td { display: block; padding: 0; border: 0; min-inline-size: 0; }
+  .ad-users td:nth-child(1) { grid-area: name; font-weight: 600; }
+  .ad-users td:nth-child(2) { grid-area: email; overflow-wrap: anywhere; color: var(--muted); }
+  .ad-users td:nth-child(3) { grid-area: role; }
+  .ad-users td:nth-child(4) { grid-area: status; text-align: end; }
+  .ad-users td:nth-child(5) { grid-area: edit; }
+}
 .row-link { background: none; border: 0; padding: 0; text-align: start; font-weight: 600; color: var(--brand); text-decoration: underline; text-underline-offset: 3px; min-height: 36px; }
 .row-click[data-selected="true"] { background: var(--accent-bg); }
 .pager { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; justify-content: space-between; margin-block-start: var(--sp-3); }

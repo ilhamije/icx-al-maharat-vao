@@ -45,7 +45,7 @@ export default function AdminPage() {
       {users && users.length === 0 && <p className="muted">{t.admin.empty}</p>}
       {users && users.length > 0 && (
         <div className="card table-wrap">
-          <table>
+          <table className="ad-users">
             <thead>
               <tr>
                 <th>{t.admin.name}</th>

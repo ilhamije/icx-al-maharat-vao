@@ -55,6 +55,12 @@ export function formatSpend(amount: number, lang: "en" | "ar"): string {
   return formatMoney(amount, "SAR", lang);
 }
 
+// The spend inside a sentence, isolated (FSI ... PDI) so the bidi order of an Arabic line cannot join the riyal amount to the count after it
+// (found 19 Dec 2026: "< SAR 0.01 of SAR 225.00 · 3 questions" came out in Arabic as "...225.00 3 · SAR", which reads like a cap of 3,225).
+export function spendText(amount: number, lang: "en" | "ar"): string {
+  return `\u2068${formatSpend(amount, lang)}\u2069`;
+}
+
 // The width of a spend bar, 0 to 100 (a cap passed by the last call shows a full bar, not a longer one).
 export function barPercent(percent: number | null): number {
   if (percent === null || !Number.isFinite(percent)) return 0;

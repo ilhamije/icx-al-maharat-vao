@@ -167,14 +167,14 @@ export function InvoicesView() {
                       {(r.type === "credit_note" || r.type === "refund") && <small className="muted iv-type">{words.type(r.type)}</small>}
                     </td>
                     <td><bdi>{r.partner ?? ""}</bdi></td>
-                    <td><span dir="ltr">{day(r.invoice_date)}</span></td>
-                    <td>
+                    <td data-label={w.cols.date}><span dir="ltr">{day(r.invoice_date)}</span></td>
+                    <td data-label={w.cols.due}>
                       <span dir="ltr">{day(r.due_date)}</span>
                       {rowStatus(r) === "overdue" && <small className="iv-late">{countText(w.daysOverdue, r.days_overdue ?? 0, lang)}</small>}
                     </td>
                     {/* the cell keeps the page's direction, so its figure lines up with the column's heading; the figure itself reads left to right */}
-                    <td className="rc-n"><span className="num">{amountText(r.total, amount)}</span></td>
-                    <td className="rc-n"><span className="num">{amountText(r.open_amount, amount, "dash")}</span></td>
+                    <td className="rc-n" data-label={w.cols.total}><span className="num">{amountText(r.total, amount)}</span></td>
+                    <td className="rc-n" data-label={w.cols.open}><span className="num">{amountText(r.open_amount, amount, "dash")}</span></td>
                     <td><StatusPill row={r} /></td>
                   </tr>
                 ))}
