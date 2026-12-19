@@ -7,7 +7,7 @@ from app.permissions import Role
 
 
 class LoginIn(BaseModel):
-    email: EmailStr
+    email: str = Field(min_length=1, max_length=254)  # the full email or the part before the @ (app/logins.py)
     password: str = Field(min_length=1, max_length=256)
 
 

@@ -222,3 +222,18 @@ def test_every_admin_level_role_can_open_the_dashboard_and_the_chat():
     assert Role.ICX_ADMIN in admin_roles  # the check is looking at something
     for role in admin_roles:
         assert C.VIEW_DASHBOARDS in ROLE_CAPABILITIES[role], f"{role} is admin-level but cannot open the Dashboard and the chat"
+
+
+async def test_a_second_account_with_the_same_handle_is_refused(client, make_user, login):
+    # the part before the @ signs in (app/logins.py), so it must be unique; a deactivated account keeps its handle
+    await make_user(Role.ICX_ADMIN)
+    await make_user(Role.AUDITOR, email="naeem@old.com", is_active=False)
+    a = await login("icx_admin@example.com")
+    body = {"full_name": "Naeem", "password": "twelve chars plus", "role": "management", "language": "ar"}
+    r = await client.post("/admin/users", headers=bearer(a), json={**body, "email": "Naeem@al-muharat.com"})
+    assert r.status_code == 409 and "'naeem'" in r.json()["detail"] and "before the @" in r.json()["detail"]
+    r = await client.post("/admin/users", headers=bearer(a), json={**body, "email": "naeem.s@al-muharat.com"})
+    assert r.status_code == 201
+    assert (await login("naeem.s", "twelve chars plus")).status_code == 200
+    r = await client.post("/admin/users", headers=bearer(a), json={**body, "email": "naeem.s@al-muharat.com"})
+    assert r.status_code == 409  # the same email: the old answer

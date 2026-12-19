@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
 from app.deps import audit, require
+from app.logins import handle_of, handle_owner
 from app.models import User
 from app.permissions import Capability, Role
 from app.routers.auth import _revoke_all
@@ -46,6 +47,9 @@ async def create_user(
     problem = password_problem(body.password)
     if problem:
         raise HTTPException(422, problem)
+    owner = await handle_owner(session, body.email)
+    if owner is not None:  # the handle is a sign-in name, so it must be unique (app/logins.py)
+        raise HTTPException(status.HTTP_409_CONFLICT, f"Another account already signs in as {handle_of(body.email)!r} (the part before the @)")
     user = User(
         email=body.email.lower(),
         full_name=body.full_name,

@@ -15,6 +15,7 @@ from email_validator import EmailNotValidError, validate_email
 from sqlalchemy.exc import IntegrityError
 
 from app.db import get_sessionmaker
+from app.logins import handle_of, handle_owner
 from app.models import User
 from app.permissions import Role
 from app.security import hash_password, password_problem
@@ -22,6 +23,8 @@ from app.security import hash_password, password_problem
 
 async def _create(email: str, name: str, role: Role, language: str, password: str) -> None:
     async with get_sessionmaker()() as session:
+        if await handle_owner(session, email) is not None:  # the handle is a sign-in name: unique (app/logins.py)
+            sys.exit(f"Another account already signs in as {handle_of(email)!r} (the part before the @): use another email")
         session.add(
             User(
                 email=email.lower(),

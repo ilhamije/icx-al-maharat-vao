@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.db import get_session
 from app.deps import audit, get_current_user
+from app.logins import find_for_login
 from app.models import RefreshToken, User, as_utc, utcnow
 from app.permissions import Role, capabilities_for
 from app.schemas import LoginIn, MeOut, MeUpdateIn, PasswordChangeIn, TokenOut
@@ -28,7 +29,7 @@ REFRESH_COOKIE_PATH = "/auth"
 
 
 def _bad_login() -> HTTPException:
-    return HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
+    return HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email, username or password")
 
 
 def _set_refresh_cookie(response: Response, token: str) -> None:
@@ -82,13 +83,13 @@ async def login(
     session: AsyncSession = Depends(get_session),
 ) -> TokenOut:
     s = get_settings()
-    email = body.email.lower()
-    user = (await session.execute(select(User).where(User.email == email))).scalar_one_or_none()
+    typed = body.email.strip().lower()  # a full email or a handle (app/logins.py)
+    user, why = await find_for_login(session, typed)
 
     password_ok = verify_password(body.password, user.password_hash if user else None)
 
     if user is None:
-        audit(session, "login_failed", email=email, request=request, detail={"why": "unknown"})
+        audit(session, "login_failed", email=typed, request=request, detail={"why": why})
         await session.commit()
         raise _bad_login()
 

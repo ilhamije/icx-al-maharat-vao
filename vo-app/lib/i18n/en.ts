@@ -12,11 +12,11 @@ export const en = {
     hidePassword: "Hide",
     title: "Sign in",
     subtitle: "Accounting office",
-    email: "Email",
+    email: "Email or username",
     password: "Password",
     submit: "Sign in",
     submitting: "Signing in…",
-    invalid: "Wrong email or password.",
+    invalid: "Wrong email, username or password.",
     network: "Cannot reach the server. Try again in a moment.",
   },
 
@@ -172,6 +172,7 @@ export const en = {
     selfNote: "You cannot change your own role or deactivate yourself.",
     errors: {
       duplicate: "A user with this email already exists.",
+      handleTaken: "Another user already signs in with the part before the @. Use a different email address.",
       invalidEmail: "This email address is not valid.",
       passwordShort: "The password must be at least 12 characters.",
       self: "You cannot change your own role or deactivate yourself.",

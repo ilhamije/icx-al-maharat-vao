@@ -229,3 +229,56 @@ async def test_user_can_save_language(client, make_user, login):
     assert p.status_code == 200 and p.json()["language"] == "en"
     assert (await client.patch("/me", headers=bearer(r), json={"language": "fr"})).status_code == 422
     assert (await client.get("/me", headers=bearer(r))).json()["language"] == "en"
+
+
+# ---- signing in with the part before the @ (app/logins.py; Ilham 2026-12-19) --------------------------------------------------------
+
+async def test_the_handle_or_the_full_email_signs_in(client, make_user, login):
+    await make_user(Role.MANAGEMENT, email="naeem@al-muharat.com")
+    for typed in ("naeem", "Naeem", " naeem ", "naeem@al-muharat.com", "NAEEM@Al-Muharat.com"):
+        r = await login(typed)
+        assert r.status_code == 200, typed
+        assert (await client.get("/me", headers=bearer(r))).json()["email"] == "naeem@al-muharat.com"
+    for typed in ("nae", "naeem@", "naeem@gmail.com", "al-muharat.com", "@al-muharat.com", " "):
+        assert (await login(typed)).status_code in (401, 422), typed
+
+
+async def test_a_handle_is_matched_literally(client, make_user, login):
+    # LIKE's own wildcards in what is typed must not widen the match
+    await make_user(Role.AUDITOR, email="ab_c@x.com")
+    await make_user(Role.REVIEWER, email="abxc@x.com")
+    for typed in ("ab%", "a_", "ab_", "%", "_", "ab\\_c"):
+        assert (await login(typed)).status_code == 401, typed
+    r = await login("ab_c")
+    assert r.status_code == 200 and (await client.get("/me", headers=bearer(r))).json()["email"] == "ab_c@x.com"
+    r = await login("abxc")
+    assert r.status_code == 200 and (await client.get("/me", headers=bearer(r))).json()["email"] == "abxc@x.com"
+
+
+async def test_a_shared_handle_signs_in_the_active_one_or_nobody(client, make_user, login, sessionmaker):
+    # accounts made before handles had to be unique (or straight in the database)
+    await make_user(Role.AUDITOR, email="mohamed@a.com")
+    await make_user(Role.REVIEWER, email="mohamed@b.com", is_active=False)
+    r = await login("mohamed")
+    assert r.status_code == 200 and (await client.get("/me", headers=bearer(r))).json()["email"] == "mohamed@a.com"
+
+    await make_user(Role.MANAGEMENT, email="mohamed@c.com")  # now two active: the handle names nobody
+    wrong = await login("mohamed@a.com", "wrong wrong wrong")
+    shared = await login("mohamed")
+    assert shared.status_code == wrong.status_code == 401 and shared.json() == wrong.json()
+    assert (await login("mohamed@a.com")).status_code == 200 and (await login("mohamed@c.com")).status_code == 200
+    async with sessionmaker() as s:
+        whys = [e.detail.get("why") for e in (await s.execute(select(AuditEvent).where(AuditEvent.event == "login_failed"))).scalars()]
+    assert "ambiguous" in whys
+
+
+async def test_wrong_passwords_through_the_handle_lock_the_account(make_user, login):
+    await make_user(Role.AUDITOR)
+    for _ in range(5):  # max_failed_logins
+        assert (await login("auditor", "wrong wrong wrong")).status_code == 401
+    assert (await login("auditor@example.com")).status_code == 401  # locked, also by the full email
+
+
+async def test_inactive_account_cannot_sign_in_with_its_handle(make_user, login):
+    await make_user(Role.AUDITOR, is_active=False)
+    assert (await login("auditor")).status_code == 401

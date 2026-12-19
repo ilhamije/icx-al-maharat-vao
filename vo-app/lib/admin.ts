@@ -21,7 +21,7 @@ export function adminErrorMessage(
   t: Messages["admin"]["errors"],
 ): string {
   const text = typeof detail === "string" ? detail.toLowerCase() : "";
-  if (status === 409) return t.duplicate;
+  if (status === 409) return text.includes("before the @") ? t.handleTaken : t.duplicate; // the handle signs in, so it is unique (vo-api app/logins.py)
   if (status === 400 && text.includes("yourself")) return t.self;
   if (status === 422) {
     if (text.includes("password")) return t.passwordShort;

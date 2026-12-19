@@ -56,7 +56,9 @@ export default function LoginPage() {
           <p className="muted">{client || t.login.subtitle}</p>
           <label className="field">
             <span>{t.login.email}</span>
-            <input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} dir="ltr" />
+            {/* the full email or the part before the @ (vo-api app/logins.py): text, not email, so "naeem" is accepted */}
+            <input type="text" inputMode="email" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required
+              value={email} onChange={(e) => setEmail(e.target.value)} dir="ltr" />
           </label>
           <label className="field">
             <span>{t.login.password}</span>
